@@ -1,0 +1,1449 @@
+/*-------------------------------------------------------------------------
+  The MIT License (MIT)
+  Copyright © 2025 Avans Hogeschool Lectoraat Smart Energy
+
+  Permission is hereby granted, free of charge, to any person obtaining a
+  copy of this software and associated documentation files (the “Software”),
+  to deal in the Software without restriction, including without limitation
+  the rights to use, copy, modify, merge, publish, distribute, sublicense,
+  and/or sell copies of the Software, and to permit persons to whom the
+  Software is furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+  THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+  THE SOFTWARE.
+
+  -------------------------------------------------------------------------
+
+  Arduino sketch to mqtt Dutch Smart Meter P1 datagrams.
+
+  See for more information: https://github.com/AvansETI/SmartMeter_DIY.
+
+  Hardware: SmartMeter v3.0 with a LOLIN C3 Mini v2.1.0 (ESP32-C3).
+
+  V1.0: Initial: dkroeske(dkroeske@gmail.com), august 2019
+  V1.1: Reroute pinning PCB, updated bootsequence
+  V1.2: Updated to latest version ArduinoJson library (feb 2020)
+  V1.3: Updated to latest PubSubClient (jan 2021)
+  V1.4: Changed server location (sendlab.nl), removed credentials
+  V1.5: Added webserver to get insight into the smartmeter readings, added
+        TCP/IP service (port 3141) to get actual P1 message and fixed mDNS
+        so devices can be found by diy_smartmeter.local on your network (ms: jan 2025)
+  V1.6: Migrated from SPIFSS (deprecated) to LittleFS and changed WiFiServer.availble (deprecated) to .accept.
+        Migrated ArduinoJSON 6 to 7: https://arduinojson.org/v7/how-to/upgrade-from-v6/
+        Added extra information to serial about the mDNS service and updated libraries.
+  V1.7: Improved TCP data server and added the configuration for more than one client to connect.
+  V2.0: Ported to the ESP32-C3 (SmartMeter hardware v3.0, LOLIN C3 Mini):
+        - P1 data on UART1 RX = GPIO10, inverted by the UART (no inverter transistor any more)
+        - RGB led (common anode) on GPIO3/1/0 with PWM, mirrored on the WS2812 of the board (GPIO7);
+          brightness limited so the led draws at most ~6 mA on average (power budget of the P1 port)
+        - Factory reset: hold the button on GPIO9 for 5 s while running (GPIO9 low at power-up
+          starts the ROM download mode, so the old 'press during power-up' cannot be used)
+        - WiFi power save on and 802.11b rates off: keeps transmit bursts short, see the
+          hardware design (the P1 port delivers at most 250 mA)
+        - New signature 2026-MNEXT-EMON-V02-AABBCC-DDEEFF (full station MAC address)
+        - MQTT payload reduced to {"datagram":{"signature":"...","p1":"..."}} (no s0/s1 stubs)
+        - Debug and configuration output on the USB-C port (Serial = USB CDC)
+        - Event log (debug/info/warning/error, last SM_LOG_SIZE entries in RAM) on the USB
+          serial output and as JSON on http://<ip>/logging
+
+  Installation Arduino IDE:
+  - Install the ESP32 boards (Espressif, version 3.x) and select "LOLIN C3 Mini",
+    set "USB CDC On Boot" to "Enabled"
+  - Install library WiFiManager by tablatronics: https://github.com/tzapu/WiFiManager
+  - Install library JsonArduino by Banoit Blanchon: https://arduinojson.org/?utm_source=meta&utm_medium=library.properties
+  - Install library knolleary/PubSubClient by Nick O'Leary: https://github.com/knolleary/pubsubclient
+
+  Happy Coding
+  -------------------------------------------------------------------------*/
+#include <WiFi.h>
+#include <WebServer.h>
+#include <WiFiClient.h>
+#include <WiFiManager.h>
+#include <ESPmDNS.h>
+#include <ArduinoJson.h>
+#include <LittleFS.h>
+#include <memory>
+#include "esp_wifi.h"
+#include "esp_mac.h"
+#include "esp_system.h"
+
+#include "PubSubClient.h"
+
+// Homeserver credentials
+#include "MqttSendlab.h"
+
+#define DEBUG
+
+#ifdef DEBUG
+ #define DEBUG_PRINTF(format, ...) (Serial.printf(format, __VA_ARGS__))
+#else
+ #define DEBUG_PRINTF(format, ...)
+#endif
+
+// Event log (V2.0): the last SM_LOG_SIZE events in RAM, also printed on the USB serial output
+// and offered as JSON on /logging. The log is lost on a restart. DEBUG_PRINTF stays for the
+// FSM trace on the serial output only, so the log is not flooded every heartbeat.
+#define SM_LOG_SIZE         40
+#define SM_LOG_MESSAGE_SIZE 96
+typedef enum { SM_LOG_DEBUG, SM_LOG_INFO, SM_LOG_WARNING, SM_LOG_ERROR } ENUM_SM_LOG_LEVEL;
+const char *smLogLevelNames[] = { "debug", "info", "warning", "error" };
+typedef struct {
+   uint32_t uptime_ms;
+   ENUM_SM_LOG_LEVEL level;
+   char message[SM_LOG_MESSAGE_SIZE];
+} SM_LOG_ENTRY_STRUCT;
+SM_LOG_ENTRY_STRUCT smLogEntries[SM_LOG_SIZE];
+uint16_t smLogHead = 0;  // Next write position in the ring buffer
+uint32_t smLogTotal = 0; // Number of events since start-up (entries beyond SM_LOG_SIZE are dropped)
+void smLog(ENUM_SM_LOG_LEVEL level, const char *format, ...);
+void logResetReason();
+
+//
+// LOLIN C3 Mini   Use on SmartMeter v3.0                Warning
+// GPIO0           RGB led blue  (via 100 ohm, low = on)
+// GPIO1           RGB led green (via 100 ohm, low = on)
+// GPIO3           RGB led red   (via 100 ohm, low = on)
+// GPIO7           WS2812 on the board
+// GPIO9           Button on the board                   Strapping: low at reset = download mode
+// GPIO10          P1 data (RXD, inverted)
+// GPIO2, GPIO8                                          Strapping pins, not used
+// EN              MCP130/MCP120 supervisor (open drain)
+
+#define RST_PIN          9  // Button on the board (factory reset, hold 5 s)
+#define RGB_R_PIN        3
+#define RGB_G_PIN        1
+#define RGB_B_PIN        0
+#define ONBOARD_RGB_PIN  7  // WS2812 on the LOLIN C3 Mini
+#define P1_RX_PIN       10
+
+#define FACTORY_RESET_HOLD_MS 5000
+
+// Led brightness (0-255). The led is powered from the 3.3 V of the board; with 100 ohm red draws
+// ~12 mA and green/blue ~5 mA at full brightness. Red is limited to 50 % so one colour never
+// draws more than ~6 mA. Only one colour is on at a time.
+#define LED_LEVEL_RED    128
+#define LED_LEVEL_GREEN  255
+#define LED_LEVEL_BLUE   255
+#define LED_PWM_FREQ    5000
+#define LED_PWM_BITS       8
+#define ONBOARD_LED_LEVEL 16  // WS2812 mirror, low brightness
+
+// Static part of the signature; the dynamic part is the station MAC address (XXXXXX-XXXXXX)
+#define SIGNATURE_PREFIX "2026-MNEXT-EMON-V02"
+
+// Minimun delay between mqtt publish events. Prevents mqtt spam e.g. DSMR 5.0 updates every second!
+#define MQTT_TOPIC_UPDATE_RATE_MS  20000
+
+// Local variables
+uint32_t cur=0, prev=0;
+WiFiManager wifiManager;
+
+typedef enum {
+  RED = 0, GREEN, BLUE
+} RGB_COLOR_ENUM;
+
+typedef enum {
+  ON = 0, OFF
+} RGB_STATE_ENUM;
+
+// Application configs struct.
+bool shouldSaveConfig;
+
+#define MQTT_USERNAME_LENGTH       32
+#define MQTT_PASSWORD_LENGTH       32
+#define MQTT_ID_TOKEN_LENGTH       64
+#define MQTT_TOPIC_STRING_LENGTH   64
+#define MQTT_REMOTE_HOST_LENGTH   128
+#define MQTT_REMOTE_PORT_LENGTH    10
+#define P1_BAUDRATE_LENGTH         10
+
+typedef struct {
+   char     mqtt_username[MQTT_USERNAME_LENGTH];
+   char     mqtt_password[MQTT_PASSWORD_LENGTH];
+   char     mqtt_id[MQTT_ID_TOKEN_LENGTH];
+   char     mqtt_topic[MQTT_TOPIC_STRING_LENGTH];
+   char     mqtt_remote_host[MQTT_REMOTE_HOST_LENGTH];
+   char     mqtt_remote_port[MQTT_REMOTE_PORT_LENGTH];
+   char     p1_baudrate[P1_BAUDRATE_LENGTH];
+} APP_CONFIG_STRUCT;
+
+APP_CONFIG_STRUCT app_config;
+
+// Wifi client used for the MQTT library
+WiFiClient mqttWifiClient;
+
+// Only with some dummy values seems to work ... instead of mqttClient();
+PubSubClient mqttClient("", 0, mqttWifiClient);
+uint32_t mqttTimer = 0; // Time used to reconnect to the mqtt server, when disconnected (#26)
+
+#define P1_TELEGRAM_SIZE   2048
+
+// Datagram P1 buffer
+#define P1_MAX_DATAGRAM_SIZE 2048
+char p1_buf[P1_MAX_DATAGRAM_SIZE]; // Complete P1 telegram
+char *p1;
+
+// TCP/IP server to implement the P1 datagram provider variables
+WiFiServer tcpServer(TCP_DATA_SERVER_PORT); // TCP/IP server
+WiFiClient tcpServerClient[TCP_DATA_SERVER_MAX_CLIENTS]; // TCP/IP connected clients
+
+// HTTP Web server variables
+#define WEBSERVERDATALENGTH HTTP_SERVER_DATA_LENGTH // Data points that will be stored
+#define WEBSERVERDATASAMPLERATE HTTP_SERVER_SAMPLE_RATE // Sample rate to collect the data points in ms
+WebServer server(80);   // WebServer
+bool webServerInitialized = false;
+uint16_t webDataPointer = 0; // Pointer to the insert point
+uint32_t webserverTimer = 0; // Time used to implement the sample rate
+void addWebDataP1(char* p1); // Add data point to the data store from P1 message
+void handleRoot(); // Handle root page callback
+void handleDataApi(); // Handle data page/api callback
+void handleNotFound(); // Handle not found page callback
+void handleLoggingApi(); // Handle logging api callback
+
+// Varibles to store the P1 data that is provided to the webpage
+char DSMRVersion[5] = "-";
+char DSMRTimestamp[14] = "-";
+float dataActualPowerConsumption[WEBSERVERDATALENGTH];  // Actual power consumption kW
+float dataActualPowerProduction[WEBSERVERDATALENGTH];  // Actual power production kW
+float dataEnergyConsumption1[WEBSERVERDATALENGTH]; // Energy consumption 1 kWh
+float dataEnergyConsumption2[WEBSERVERDATALENGTH]; // Energy consumption 2 kWh
+float dataEnergyProduction1[WEBSERVERDATALENGTH]; // Energy production 1 kWh
+float dataEnergyProduction2[WEBSERVERDATALENGTH]; // Energy production 1 kWh
+
+// Factory reset button (held while running)
+uint32_t resetPressedSince = 0;
+
+// Connection and P1 watchdogs for the event log
+#define P1_SILENCE_WARNING_MS 60000
+bool wifiWasConnected = true;
+bool p1Silent = false;
+bool p1Overflow = false;
+uint32_t p1LastTelegramMs = 0;
+
+/* Prototype FSM functions. */
+void start_pre(void);
+void start_heartbeat(void);
+void start_post(void);
+
+void idle_pre(void);
+void idle_heartbeat(void);
+void idle_post(void);
+
+void mqtt_pre(void);
+void mqtt_heartbeat(void);
+void mqtt_post(void);
+
+/* Define FSM (states, events) */
+typedef enum { EV_P1_AVAILABLE, EV_IDLE } ENUM_EVENT;
+typedef enum { STATE_START, STATE_IDLE, STATE_MQTT } ENUM_STATE;
+
+/* Define FSM transition */
+typedef struct {
+   void (*pre)(void);
+   void (*heartbeat)(void);
+   void (*post)(void);
+   ENUM_STATE nextState;
+} STATE_TRANSITION_STRUCT;
+
+// SmartMeter reader FSM definition (see statemachine diagram)
+//
+//        | EV_P1_AVAILABLE  EV_IDLE
+// -----------------------------------------------------------------
+// START  | -                ILDE   Handle STARTUP
+// IDLE   | MQTT             -      Handle IDLE loop
+// MQTT   | -                IDLE   Handle Sending P1 message to broker
+STATE_TRANSITION_STRUCT fsm[3][2] = {
+  {
+    {start_pre, start_heartbeat, start_post, STATE_START},
+    {start_pre, start_heartbeat, start_post, STATE_IDLE}
+  },  // State START
+  {
+    {idle_pre, idle_heartbeat, idle_post, STATE_MQTT},
+    {idle_pre, idle_heartbeat, idle_post, STATE_IDLE}
+  },  // State IDLE
+  {
+    {mqtt_pre, mqtt_heartbeat, mqtt_post, STATE_MQTT},
+    {mqtt_pre, mqtt_heartbeat, mqtt_post, STATE_IDLE}
+  },  // State MQTT
+};
+
+// State holder
+ENUM_STATE state;
+ENUM_EVENT event;
+
+// Heartbeat (polling)
+#define HEARTBEAT_UPDATE_INTERVAL_SEC 1000 * 1
+uint32_t heartbeat_prev=0, mqtt_throttle_prev = 0;
+
+// P1 statemachine
+typedef enum {
+   P1_MSG_S0,
+   P1_MSG_S1,
+   P1_MSG_S2
+} ENUM_P1_MSG_STATE;
+ENUM_P1_MSG_STATE p1_msg_state = P1_MSG_S0;
+
+//
+typedef struct {
+   char p1_telegram[P1_TELEGRAM_SIZE];
+} MEASUREMENT_STRUCT;
+MEASUREMENT_STRUCT payload = {""};
+
+// mqtt topic strings: eti-sm
+char mqtt_topic[128];
+
+/******************************************************************/
+void saveConfigCallback ()
+/*
+short:
+inputs:
+outputs:
+notes:
+Version :      DMK, Initial code
+*******************************************************************/
+{
+   shouldSaveConfig = true;
+}
+
+/******************************************************************/
+void configPortalStarted(WiFiManager *wm)
+/*
+short:         The configuration portal (access point) starts
+inputs:
+outputs:
+notes:         No 802.11b rates for the access point either: its beacons would otherwise be
+               sent at 1 Mbit/s. Tip: do the first configuration on USB power.
+Version :      V2.0: ESP32-C3 port
+*******************************************************************/
+{
+   esp_wifi_config_11b_rate(WIFI_IF_AP, true);
+}
+
+/******************************************************************/
+void setup()
+/*
+short:         initial setup(), runes only one time
+inputs:
+outputs:
+notes:         The MCP130/MCP120 supervisor keeps the chip in reset until the buffer capacitor
+               is charged, so no extra start-up delay is needed here.
+Version :      DMK, Initial code
+               V2.0: ESP32-C3 port
+*******************************************************************/
+{
+  // Debug and configuration output on the USB-C port; never block when no computer is attached
+  Serial.begin(115200);
+#if ARDUINO_USB_CDC_ON_BOOT
+  Serial.setTxTimeoutMs(0);
+#endif
+
+  logResetReason();
+
+  // Define I/O
+  pinMode(RST_PIN, INPUT_PULLUP); // Button on the board (also pulled up on the board)
+  smartLedSetup();
+
+  // Init with red led
+  smartLedInit();
+
+  // Say Hello to user
+  for(uint8_t idx = 0; idx < 2; idx++ ) {
+    smartLedFlash(BLUE);
+    delay(150);
+  }
+
+  // Setup unique mqtt id and mqtt topic string
+  create_unique_mqtt_topic_string(app_config.mqtt_topic);
+  create_unigue_mqtt_id(app_config.mqtt_id);
+  sprintf(mqtt_topic, MQTT_TOPIC);
+
+  // Read config file or generate default
+  if( !readAppConfig(&app_config) ) {
+    strcpy(app_config.mqtt_username, MQTT_USERNAME);
+    strcpy(app_config.mqtt_password, MQTT_PASSWORD);
+    strcpy(app_config.mqtt_remote_host, MQTT_REMOTE_HOST);
+    strcpy(app_config.mqtt_remote_port, MQTT_REMOTE_PORT);
+    strcpy(app_config.p1_baudrate, "115200");
+    writeAppConfig(&app_config);
+  }
+
+  wifiManager.setMinimumSignalQuality(20);
+  wifiManager.setTimeout(300);
+  wifiManager.setSaveConfigCallback(saveConfigCallback);
+  shouldSaveConfig = false;
+
+  // Adds some parameters to the default webpage
+  WiFiManagerParameter wmp_text("<br/>MQTT setting:</br>");
+  wifiManager.addParameter(&wmp_text);
+  WiFiManagerParameter custom_mqtt_username("mqtt_username", "Username", app_config.mqtt_username, MQTT_USERNAME_LENGTH);
+  WiFiManagerParameter custom_mqtt_password("mqtt_password", "Password", app_config.mqtt_password, MQTT_PASSWORD_LENGTH);
+  WiFiManagerParameter custom_mqtt_remote_host("mqtt_remote_host", "Host", app_config.mqtt_remote_host, MQTT_REMOTE_HOST_LENGTH);
+  WiFiManagerParameter custom_mqtt_remote_port("mqtt_remote_port", "Port", app_config.mqtt_remote_port, MQTT_REMOTE_PORT_LENGTH);
+  WiFiManagerParameter custom_p1_baudrate("p1_baudrate", "Baudrate", app_config.p1_baudrate, P1_BAUDRATE_LENGTH);
+
+  wifiManager.addParameter(&custom_mqtt_username);
+  wifiManager.addParameter(&custom_mqtt_password);
+  wifiManager.addParameter(&custom_mqtt_remote_host);
+  wifiManager.addParameter(&custom_mqtt_remote_port);
+  wifiManager.addParameter(&custom_p1_baudrate);
+
+  // Add the unit ID to the webpage
+  char fd_str[128]="<p>Your EMON ID: <b>";
+  strcat(fd_str, app_config.mqtt_id);
+  strcat(fd_str, "</b> Make a SCREENSHOT - you will need this info later!</p>");
+  WiFiManagerParameter mqqt_topic_text(fd_str);
+  wifiManager.addParameter(&mqqt_topic_text);
+
+  // No 802.11b rates, also while connecting and for the configuration portal (see below)
+  WiFi.mode(WIFI_STA);
+  esp_wifi_config_11b_rate(WIFI_IF_STA, true);
+  wifiManager.setAPCallback(configPortalStarted);
+
+  // Blue led on. Will go GREEN if WiFi network is available or
+  // stays BLUE when WiFi credentials are needed.
+  smartLedColor(BLUE, ON);
+
+  if( !wifiManager.autoConnect("ETI EMON config")) {
+    delay(1000);
+    ESP.restart();
+  }
+
+  // Keep WiFi transmit bursts short: power save (modem sleep) on and no 802.11b rates.
+  // A 1 Mbit/s 802.11b frame can take >10 ms, longer than the buffer capacitor covers
+  // at the P1 current limit (hardware design v3, section 5.4 and 7).
+  WiFi.setSleep(true);
+  esp_wifi_config_11b_rate(WIFI_IF_STA, true);
+  smLog(SM_LOG_INFO, "WiFi connected to %s, IP %s, RSSI %d dBm", WiFi.SSID().c_str(),
+        WiFi.localIP().toString().c_str(), WiFi.RSSI());
+
+  //
+  // Update config if needed
+  //
+  if(shouldSaveConfig) {
+    strlcpy(app_config.mqtt_username, custom_mqtt_username.getValue(), MQTT_USERNAME_LENGTH);
+    strlcpy(app_config.mqtt_password, custom_mqtt_password.getValue(), MQTT_PASSWORD_LENGTH);
+    strlcpy(app_config.mqtt_remote_host, custom_mqtt_remote_host.getValue(), MQTT_REMOTE_HOST_LENGTH);
+    strlcpy(app_config.mqtt_remote_port, custom_mqtt_remote_port.getValue(), MQTT_REMOTE_PORT_LENGTH);
+    strlcpy(app_config.p1_baudrate, custom_p1_baudrate.getValue(), P1_BAUDRATE_LENGTH);
+    if( !writeAppConfig(&app_config) ) {
+      smLog(SM_LOG_ERROR, "Could not save the configuration");
+    }
+  }
+
+  // Setup TCP/IP server
+  tcpServer.begin();
+
+  // Web server initialization
+  server.on("/", handleRoot);               // Call the 'handleRoot' function when a client requests URI "/"
+  server.on("/data", handleDataApi);        // Call the 'handleDataApi' function when a client requests URI "/data"
+  server.on("/logging", handleLoggingApi);  // Event log as JSON, optional ?level=debug|info|warning|error (minimum)
+  server.onNotFound(handleNotFound);        // When a client requests an unknown URI (i.e. something other than "/"), call function "handleNotFound"
+  server.begin();                           // Actually start the server
+
+  // Initialize the data stores with zero
+  for ( uint16_t i=0; i < WEBSERVERDATALENGTH; i++ ) {
+    dataActualPowerConsumption[i] = 0; // Actual power consumpation kW
+    dataActualPowerProduction[i] = 0; // Actual power production kW
+    dataEnergyConsumption1[i] = 0; // Energy 1 consumption Kwh
+    dataEnergyConsumption2[i] = 0; // Energy 2 consumption kWh
+    dataEnergyProduction1[i] = 0; // Energy 1 production kWh
+    dataEnergyProduction2[i] = 0; // Energy 2 production kWh
+  }
+
+  Serial.printf("\n");
+  Serial.printf("************ DIY Smartmeter KIT********************\n");
+  Serial.printf("ESP32-C3 info\n");
+  Serial.printf("\tSDK Version     : %s\n", ESP.getSdkVersion() );
+  Serial.printf("\tCore Version    : %d.%d.%d\n", ESP_ARDUINO_VERSION_MAJOR, ESP_ARDUINO_VERSION_MINOR, ESP_ARDUINO_VERSION_PATCH);
+  Serial.printf("\tCore Frequency  : %d Mhz\n", ESP.getCpuFreqMHz());
+  Serial.printf("\tLast reset      : %d\n", (int) esp_reset_reason() );
+
+  Serial.printf("MQTT settings\n");
+  Serial.printf("\tmqtt_username   : %s\n", app_config.mqtt_username);
+  Serial.printf("\tmqtt_password   : %s\n", app_config.mqtt_password);
+  Serial.printf("\tmqtt_id         : %s\n", app_config.mqtt_id);
+  Serial.printf("\tmqtt_topic      : %s\n", mqtt_topic);
+  Serial.printf("\tmqtt_remote_host: %s\n", app_config.mqtt_remote_host);
+  Serial.printf("\tmqtt_remote_port: %s\n", app_config.mqtt_remote_port);
+  Serial.printf("\tIP address      : %s\n", WiFi.localIP().toString().c_str());
+
+  Serial.printf("DSMR settings\n");
+  Serial.printf("\tP1 Baudrate     : %s baud\n", app_config.p1_baudrate);
+
+  // Setup mDNS Service
+  if ( MDNS.begin("diy_smartmeter") ) {
+    MDNS.addService("http", "tcp", 80);     // Webserver
+    MDNS.addService("p1data", "tcp", 3141); // TCP/IP P1 data provider server
+    Serial.printf("mDNS\n");
+    Serial.printf("\tmDNS URL        : %s\n", "diy_smartmeter.local");
+    Serial.printf("\tWeb server      : %s\n", "diy_smartmeter.local:80");
+    Serial.printf("\tData server     : %s\n", "diy_smartmeter.local:3141");
+  } else {
+    smLog(SM_LOG_ERROR, "Could not start the mDNS service");
+  }
+
+  Serial.printf("***************************************************\n\n");
+  Serial.flush();
+
+  // P1 port on UART1, receive only. The data line is inverted (DSMR); the UART inverts it back.
+  // DSMR V2 uses 9600 baud 7E1. Otherwise 115200 baud 8N1
+  Serial1.setRxBufferSize(P1_MAX_DATAGRAM_SIZE);
+  long baudrate = atol(app_config.p1_baudrate);
+  switch(baudrate){
+    case 9600:
+      Serial1.begin(9600, SERIAL_7E1, P1_RX_PIN, -1, true);
+      break;
+
+    default:
+      Serial1.begin(115200, SERIAL_8N1, P1_RX_PIN, -1, true);
+      break;
+  }
+
+  p1LastTelegramMs = millis();
+
+  DEBUG_PRINTF("\n\r%s\n\r", "Debug mode ON ..." );
+
+  // Initialise FSM
+  initFSM(STATE_START, EV_IDLE);
+}
+
+/******************************************************************/
+void loop()
+/*
+short:         loop(), runs forever executing FSM
+inputs:
+outputs:
+notes:         MS, Not full implementation of FSM; a lot of logic still in loop()
+Version :      DMK, Initial code
+               V2.0: factory reset by holding the button while running
+*******************************************************************/
+{
+
+  // Factory reset: button held for FACTORY_RESET_HOLD_MS
+  checkFactoryReset();
+
+  // Log WiFi loss and recovery (the ESP32 reconnects by itself)
+  bool wifiConnected = ( WiFi.status() == WL_CONNECTED );
+  if( wifiConnected != wifiWasConnected ) {
+    if( wifiConnected ) {
+      smLog(SM_LOG_INFO, "WiFi reconnected, IP %s, RSSI %d dBm", WiFi.localIP().toString().c_str(), WiFi.RSSI());
+    } else {
+      smLog(SM_LOG_WARNING, "WiFi connection lost");
+    }
+    wifiWasConnected = wifiConnected;
+  }
+
+  // Check for IP connection
+  if( wifiConnected ) {
+
+    // Handle mqtt, if not connected it uses a timer to reconnect every MQTT_RETRY_TIMEOUT ms. (#26)
+    if( !mqttClient.connected() && ( mqttTimer == 0 || millis() > mqttTimer + MQTT_RETRY_TIMEOUT ) ) {
+      smartLedFlash(RED); // Added to see when MQTT is not connected (#26: causing a delay of 150ms)
+      mqtt_connect();
+      //delay(250); #26: removed, while it causes problems for the MDNS, HTTP and TCP server updates
+      mqttTimer = millis(); // Set timer to reconnect over MQTT_RETRY_TIMEOUT ms (#26)
+
+    } else {
+      // Handle MQTT loop
+      mqttClient.loop();
+    }
+
+    // Handle HTTP web server (mDNS runs in its own task on the ESP32)
+    server.handleClient(); // Listen for HTTP requests from clients
+
+    // Handle the TCP data server clients
+    uint8_t i = 0;
+    bool foundOpenWiFiClient = false;
+    WiFiClient client = tcpServer.accept();
+    if (client) { // we have a new client
+      while ( !foundOpenWiFiClient && i < TCP_DATA_SERVER_MAX_CLIENTS ) {
+        if ( !tcpServerClient[i].connected() ) {
+          tcpServerClient[i] = client;
+          tcpServerClient[i].setNoDelay(true);
+          char t[] = "DIY Smartmeter P1\n";
+          tcpServerClient[i].write((const uint8_t *) t, strlen(t));
+          foundOpenWiFiClient = true;
+        }
+        i++;
+      }
+
+      if ( !foundOpenWiFiClient ) { // No client found, all clients are already connected
+        char t[] = "DIY Smartmeter P1 - too many clients connected.\n";
+        client.write((const uint8_t *) t, strlen(t));
+        client.stop();
+      }
+    }
+
+  }
+
+  // Capture P1 messages. If P1 msg is available raise MQTT event
+  if( true == capture_p1() ) {
+    p1LastTelegramMs = millis();
+    if( p1Silent ) {
+      smLog(SM_LOG_INFO, "P1 telegrams received again");
+      p1Silent = false;
+    }
+    if ( millis() > webserverTimer + WEBSERVERDATASAMPLERATE ) {
+      addWebDataP1(p1_buf);
+      webserverTimer = millis();
+    }
+    for ( uint8_t i=0; i < TCP_DATA_SERVER_MAX_CLIENTS; i++ ) {
+      if ( tcpServerClient[i].connected() ) { // Send the P1 data to the connected client
+        tcpServerClient[i].write((const uint8_t *) p1_buf, strlen(p1_buf));
+      }
+    }
+    raiseEvent(EV_P1_AVAILABLE);
+  }
+
+  // Warn once when the meter stops sending
+  if( !p1Silent && millis() - p1LastTelegramMs > P1_SILENCE_WARNING_MS ) {
+    smLog(SM_LOG_WARNING, "No P1 telegram for %d s (cable, baudrate %s?)", P1_SILENCE_WARNING_MS / 1000, app_config.p1_baudrate);
+    p1Silent = true;
+  }
+
+  //
+  // Handle heartbeat (Ticker.h causes crashes)
+  //
+  uint32_t heartbeat_cur = millis();
+  uint32_t heartbeat_elapsed = heartbeat_cur - heartbeat_prev;
+  if( heartbeat_elapsed >= HEARTBEAT_UPDATE_INTERVAL_SEC ) {
+
+    //
+    heartbeat_prev = heartbeat_cur;
+
+    // Call the heartbeat fp
+    if( fsm[state][event].heartbeat != NULL) {
+      fsm[state][event].heartbeat();
+    }
+  }
+}
+
+/******************************************************************/
+void checkFactoryReset()
+/*
+short:      Factory reset when the button is held for FACTORY_RESET_HOLD_MS
+inputs:
+outputs:
+notes:      GPIO9 is a strapping pin: held low at power-up the ESP32-C3 starts the ROM
+            download mode, so the reset is done while the firmware runs.
+Version :   V2.0: ESP32-C3 port
+*******************************************************************/
+{
+  if( 0 != digitalRead(RST_PIN) ) {
+    resetPressedSince = 0;
+    return;
+  }
+  if( resetPressedSince == 0 ) {
+    resetPressedSince = millis() | 1; // never 0 while pressed
+    return;
+  }
+  if( millis() - resetPressedSince < FACTORY_RESET_HOLD_MS ) {
+    return;
+  }
+
+  smLog(SM_LOG_WARNING, "Factory reset");
+  wifiManager.resetSettings();
+  deleteAppConfig();
+  while(0 == digitalRead(RST_PIN)) {
+     smartLedFlash(BLUE);
+     delay(250);
+  }
+  ESP.restart();
+}
+
+
+/******************************************************************
+*
+* MQTT section
+*
+******************************************************************/
+
+/******************************************************************/
+void mqtt_callback(char* topic, byte* payload, unsigned int length)
+/*
+short   : mqtt callback
+inputs  :
+outputs :
+notes   :
+Version : DMK, Initial code
+*******************************************************************/
+{
+}
+
+/******************************************************************/
+void mqtt_connect()
+/*
+short:      Connect to MQTT server UNSECURE
+inputs:
+outputs:
+notes:
+Version :   DMK, Initial code
+*******************************************************************/
+{
+  char *host = app_config.mqtt_remote_host;
+  int port = atoi(app_config.mqtt_remote_port);
+
+  mqttClient.setClient(mqttWifiClient);
+  mqttClient.setServer(host, port );
+  mqttClient.setBufferSize(MQTT_MSGBUF_SIZE);
+  if(mqttClient.connect(app_config.mqtt_id, app_config.mqtt_username, app_config.mqtt_password)){
+
+    // Subscribe to mqtt topic
+    mqttClient.subscribe(mqtt_topic);
+
+    // Set callback
+    mqttClient.setCallback(mqtt_callback);
+
+    // Set timer to zero (#26)
+    mqttTimer = 0;
+
+    smLog(SM_LOG_INFO, "MQTT connected to %s:%d", host, port);
+  } else {
+    smLog(SM_LOG_ERROR, "MQTT connection to %s:%d failed (state %d), retry in %d s", host, port,
+          mqttClient.state(), MQTT_RETRY_TIMEOUT / 1000);
+  }
+}
+
+/******************************************************************/
+void create_unique_mqtt_topic_string(char *topic_string)
+/* 
+short:      Construct unique mqtt_signature    
+inputs:        
+outputs: 
+notes:      V2.0: same as the signature (shown in the configuration portal)
+Version :   DMK, Initial code
+*******************************************************************/
+{
+   create_unigue_mqtt_id(topic_string);
+}
+
+/******************************************************************/
+void create_unigue_mqtt_id(char *signature)
+/* 
+short:      Construct unique mqtt_signature    
+inputs:        
+outputs: 
+notes:      SIGNATURE_PREFIX selects the device profile in the backend and app; the dynamic
+            part is the station MAC address, e.g. 2026-MNEXT-EMON-V02-A1B2C3-D4E5F6.
+Version :   DMK, Initial code
+            V2.0: new prefix, full MAC address
+*******************************************************************/
+{
+   uint8_t mac[6];
+   esp_read_mac(mac, ESP_MAC_WIFI_STA); // also valid before WiFi is started
+   sprintf(signature, "%s-%02X%02X%02X-%02X%02X%02X", SIGNATURE_PREFIX,
+           mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+}
+
+
+/******************************************************************/
+/*
+ * Application signature and config
+ */
+/******************************************************************/
+
+/******************************************************************/
+bool readAppConfig(APP_CONFIG_STRUCT *app_config)
+/*
+short:         loop(), runs forever executing FSM
+inputs:
+outputs:
+notes:
+Version :      DMK, Initial code
+               V2.0: format LittleFS on first use (ESP32)
+*******************************************************************/
+{
+  bool retval = false;
+
+  if( LittleFS.begin(true) ) {
+    if( LittleFS.exists("/config.json") ) {
+       File configFile = LittleFS.open("/config.json","r");
+       if( configFile ) {
+
+          size_t size = configFile.size();
+          if (size > 1024) {
+            smLog(SM_LOG_WARNING, "Config file size is too large (%u bytes)", (unsigned) size);
+          }
+
+          std::unique_ptr<char[]> buf(new char[size + 1]);
+          configFile.readBytes(buf.get(), size);
+          buf[size] = '\0';
+          configFile.close();
+
+          JsonDocument doc;
+          DeserializationError error = deserializeJson(doc, buf.get());
+
+          if( error == DeserializationError::Ok ) {
+             strlcpy(app_config->mqtt_username, doc["MQTT_USERNAME"] | MQTT_USERNAME, MQTT_USERNAME_LENGTH);
+             strlcpy(app_config->mqtt_password, doc["MQTT_PASSWORD"] | MQTT_PASSWORD, MQTT_PASSWORD_LENGTH);
+             strlcpy(app_config->mqtt_remote_host, doc["MQTT_HOST"] | MQTT_REMOTE_HOST, MQTT_REMOTE_HOST_LENGTH);
+             strlcpy(app_config->mqtt_remote_port, doc["MQTT_PORT"] | MQTT_REMOTE_PORT, MQTT_REMOTE_PORT_LENGTH);
+             strlcpy(app_config->p1_baudrate, doc["P1_BAUDRATE"] | "115200", P1_BAUDRATE_LENGTH);
+             retval = true;
+          } else {
+             smLog(SM_LOG_ERROR, "Config file is invalid (%s), defaults used", error.c_str());
+          }
+       }
+    }
+  } else {
+    smLog(SM_LOG_ERROR, "Could not mount LittleFS");
+  }
+  return retval;
+}
+
+/******************************************************************/
+bool writeAppConfig(APP_CONFIG_STRUCT *app_config)
+/*
+short:         Write config to FFS
+inputs:
+outputs:
+notes:
+Version :      DMK, Initial code
+*******************************************************************/
+{
+  bool retval = false;
+
+  deleteAppConfig(); // Delete config file if exists
+
+  JsonDocument doc;
+  doc["MQTT_USERNAME"] = app_config->mqtt_username;
+  doc["MQTT_PASSWORD"] = app_config->mqtt_password;
+  doc["MQTT_HOST"] = app_config->mqtt_remote_host;
+  doc["MQTT_PORT"] = app_config->mqtt_remote_port;
+  doc["P1_BAUDRATE"]= app_config->p1_baudrate;
+
+  File configFile = LittleFS.open("/config.json","w");
+  if( configFile ) {
+     serializeJson(doc, configFile);
+     configFile.close();
+     retval = true;
+  }
+  return retval;
+}
+
+/******************************************************************/
+boolean deleteAppConfig()
+/*
+short:         Erase config to FFS
+inputs:
+outputs:
+notes:
+Version :      DMK, Initial code
+*******************************************************************/
+{
+  boolean retval = false;
+  if( LittleFS.begin(true) ) {
+    if( LittleFS.exists("/config.json") ) {
+      if( LittleFS.remove("/config.json") ) {
+        retval = true;
+      }
+    }
+  }
+  return retval;
+}
+
+/******************************************************************/
+/*
+ * P1 (Smart meter) section
+ */
+/******************************************************************/
+
+/*******************************************************************/
+void p1_store(char ch)
+/*
+short:
+inputs:
+outputs:
+notes:
+Version :      DMK, Initial code
+*******************************************************************/
+{
+   if( (p1 - p1_buf) < P1_MAX_DATAGRAM_SIZE - 1 ) {
+      *p1 = ch;
+      p1++;
+   } else if( !p1Overflow ) {
+      // Once per telegram, otherwise every following character adds an entry
+      smLog(SM_LOG_WARNING, "P1 telegram longer than %d bytes, truncated", P1_MAX_DATAGRAM_SIZE - 1);
+      p1Overflow = true;
+   }
+}
+
+/*******************************************************************/
+void p1_reset()
+/*
+short:
+inputs:
+outputs:
+notes:
+Version :      DMK, Initial code
+*******************************************************************/
+{
+   p1 = p1_buf;
+   *p1='\0';
+   p1Overflow = false;
+}
+
+/*******************************************************************/
+bool capture_p1()
+/*
+short:§        Try to capture single P1 telegram
+inputs:
+outputs:
+notes:
+Version :      DMK, Initial code
+               V2.0: P1 on Serial1 (UART1)
+*******************************************************************/
+{
+   bool retval = false;
+
+   while( !retval && Serial1.available() ) {
+      char ch = Serial1.read();
+      switch(p1_msg_state) {
+         //
+         case P1_MSG_S0:
+            if( ch == '/' ) {
+               p1_msg_state = P1_MSG_S1;
+               p1_reset();
+               p1_store(ch);
+            }
+         break;
+
+         //
+         case P1_MSG_S1:
+            p1_store(ch);
+            if( ch == '!' ) {
+               p1_msg_state = P1_MSG_S2;
+            }
+         break;
+
+         //
+         case P1_MSG_S2:
+            p1_store(ch);
+            if( ch == '\n' ) {
+               *p1 = '\0';  // Add 0 terminator
+               p1_msg_state = P1_MSG_S0;
+               retval = true;
+            }
+         break;
+
+         //
+         default:
+            smLog(SM_LOG_ERROR, "P1 parser in unknown state %d", (int) p1_msg_state);
+            p1_msg_state = P1_MSG_S0;
+            retval = false;
+         break;
+      }
+   }
+   return retval;
+}
+
+
+/******************************************************************/
+/*
+ * RGB LED section
+ */
+/******************************************************************/
+
+/******************************************************************/
+void smartLedSetup()
+/*
+short:      PWM for the RGB led (common anode: low = on)
+inputs:
+outputs:
+notes:
+Version :   V2.0: ESP32-C3 port
+*******************************************************************/
+{
+  ledcAttach(RGB_R_PIN, LED_PWM_FREQ, LED_PWM_BITS);
+  ledcAttach(RGB_G_PIN, LED_PWM_FREQ, LED_PWM_BITS);
+  ledcAttach(RGB_B_PIN, LED_PWM_FREQ, LED_PWM_BITS);
+}
+
+/******************************************************************/
+void smartLedWrite(RGB_COLOR_ENUM color, RGB_STATE_ENUM state)
+/*
+short:      Switch one colour; the others go off (at most one colour on, see power budget)
+inputs:
+outputs:
+notes:
+Version :   V2.0: ESP32-C3 port
+*******************************************************************/
+{
+  uint8_t r = (state == ON && color == RED)   ? LED_LEVEL_RED   : 0;
+  uint8_t g = (state == ON && color == GREEN) ? LED_LEVEL_GREEN : 0;
+  uint8_t b = (state == ON && color == BLUE)  ? LED_LEVEL_BLUE  : 0;
+  ledcWrite(RGB_R_PIN, 255 - r);
+  ledcWrite(RGB_G_PIN, 255 - g);
+  ledcWrite(RGB_B_PIN, 255 - b);
+
+  uint8_t m = ONBOARD_LED_LEVEL;
+  rgbLedWrite(ONBOARD_RGB_PIN, r ? m : 0, g ? m : 0, b ? m : 0);
+}
+
+/******************************************************************/
+void smartLedColor(RGB_COLOR_ENUM color, RGB_STATE_ENUM state)
+/*
+short:
+inputs:
+outputs:
+notes:
+Version :      DMK, Initial code
+               V2.0: PWM, one colour at a time
+*******************************************************************/
+{
+  smartLedWrite(color, state);
+}
+
+/******************************************************************/
+void smartLedFlash(RGB_COLOR_ENUM color)
+/*
+short:      Flash current color
+inputs:
+outputs:
+notes:
+Version :   DMK, Initial code
+*******************************************************************/
+{
+  smartLedWrite(color, ON);
+  delay(50);
+  smartLedWrite(color, OFF);
+}
+
+/******************************************************************/
+void smartLedInit()
+/*
+short:      Init
+inputs:
+outputs:
+notes:
+Version :   DMK, Initial code
+*******************************************************************/
+{
+  smartLedWrite(RED, OFF);
+}
+
+/******************************************************************
+*
+* FSM section
+*
+******************************************************************/
+
+/******************************************************************/
+void initFSM(ENUM_STATE new_state, ENUM_EVENT new_event)
+/*
+short:
+inputs:
+outputs:
+notes:
+Version :      DMK, Initial code
+*******************************************************************/
+{
+  // Set start state
+  state = new_state;
+  event = new_event;
+
+  // and call event.pre
+  if( fsm[state][event].pre != NULL) {
+    fsm[state][event].pre() ;
+  }
+}
+
+/******************************************************************/
+void raiseEvent(ENUM_EVENT new_event)
+/*
+short:
+inputs:
+outputs:
+notes:
+Version :      DMK, Initial code
+*******************************************************************/
+{
+  // call event.post
+  if( fsm[state][event].post != NULL) {
+    fsm[state][event].post() ;
+  }
+
+  // Set new state
+  ENUM_STATE new_state = fsm[state][new_event].nextState;
+
+  // call newstate ev.pre
+  if( fsm[new_state][new_event].pre != NULL) {
+    fsm[new_state][new_event].pre() ;
+  }
+
+  // Set new state
+  state = new_state;
+
+  // Store new event
+  event = new_event;
+}
+
+/******************************************************************
+*
+* FSM callbacks section
+*
+******************************************************************/
+
+/******************************************************************/
+void start_pre(void){
+  DEBUG_PRINTF("%s:\n\r", __FUNCTION__);
+
+  // Enter idle mode. DIsplay GREEN for 2 seconds and go Idle
+  smartLedInit();
+  smartLedColor(GREEN, ON);
+  delay(3000);
+
+  raiseEvent(EV_IDLE);
+}
+
+/******************************************************************/
+void start_heartbeat(void){
+//  DEBUG_PRINTF(">%s:\n\r", __FUNCTION__);
+}
+
+/******************************************************************/
+void start_post(void){
+  DEBUG_PRINTF("%s:\n\r", __FUNCTION__);
+
+  // Turn GREEN LED off
+  smartLedColor(GREEN, OFF);
+}
+
+/******************************************************************/
+void idle_pre(void){
+  DEBUG_PRINTF("%s:\n\r", __FUNCTION__);
+}
+
+/******************************************************************/
+void idle_heartbeat(void){
+//  DEBUG_PRINTF(">%s:\n\r", __FUNCTION__);
+}
+
+/******************************************************************/
+void idle_post(void){
+  DEBUG_PRINTF("%s:\n\r", __FUNCTION__);
+}
+
+
+/******************************************************************/
+void mqtt_pre(void){
+  DEBUG_PRINTF("%s:\n\r", __FUNCTION__);
+}
+
+/******************************************************************/
+void mqtt_heartbeat(void) {
+  DEBUG_PRINTF("%s:\n\r", __FUNCTION__);
+
+  // Throttle mqtt topic speed: check if previous send MQTT
+  // is at least MQTT_TOPIC_UPDATE_RATE_MS seconds ago
+  //
+  uint32_t mqtt_throttle_cur = millis();
+  uint32_t mqtt_throttle_elapsed = mqtt_throttle_cur - mqtt_throttle_prev;
+  if( mqtt_throttle_elapsed >= MQTT_TOPIC_UPDATE_RATE_MS ) {
+
+    //
+    mqtt_throttle_prev = mqtt_throttle_cur;
+
+    // Construct json object and publish: {"datagram":{"signature":"...","p1":"..."}}
+    // V2.0: the unused s0/s1 stubs of V1.x are gone; add attributes when they are needed.
+    JsonDocument doc;
+    JsonObject root = doc.to<JsonObject>();
+
+    JsonObject datagram = root["datagram"].to<JsonObject>();
+    datagram["signature"] = app_config.mqtt_id;
+    datagram["p1"] = p1_buf;
+
+    String payload = "";
+    serializeJson(doc, payload);
+    if( !mqttClient.publish(mqtt_topic, payload.c_str()) ) {
+      smLog(SM_LOG_ERROR, "MQTT publish failed (%u bytes, connected %d)", (unsigned) payload.length(), (int) mqttClient.connected());
+    }
+
+    // Flash LED
+    smartLedFlash(GREEN);
+  }
+
+  // Always back to idle
+  raiseEvent(EV_IDLE);
+}
+
+/******************************************************************/
+void mqtt_post(void){
+  DEBUG_PRINTF("%s:\n\r", __FUNCTION__);
+}
+
+/******************************************************************
+*
+* HTTP Web Server section
+*
+******************************************************************/
+
+/******************************************************************/
+void handleRoot() {
+  String rootHtml = R"(
+<!doctype html>
+<html lang="en" data-bs-theme="dark">
+<html>
+ <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>SmartMeter DIY</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.11.8/dist/umd/popper.min.js" integrity="sha384-I7E8VVD/ismYTF4hNIPjVp/Zjvgyol6VFvRkX/vR+Vc4jQkC+hVqc2pM8ODewa9r" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js" integrity="sha384-Sse/HDqcypGpyTDpvZOJNnG0TT3feGQUkF9H+mnRvic+LjR+K1NhTt8f51KIQ3v3" crossorigin="anonymous"></script>
+ </head>
+ <body>
+  <script>
+$(document).ready(function(){
+ $.ajax({
+    url: "https://raw.githubusercontent.com/AvansETI/SmartMeter_DIY/refs/heads/master/Firmware/sm-esp8266/web/body.html",
+    success: function (data) { $('body').append(data); },
+    dataType: 'html'
+ });
+});
+  </script>
+ </body>
+</html>)";
+  server.send(200, "text/html", rootHtml);
+}
+
+/******************************************************************/
+void appendSeries(String &json, const char *name, float *data) {
+  json = json + "\"" + name + "\":[";
+  for ( uint16_t i=0; i < webDataPointer; i++ ) {
+    if ( i > 0 ) json = json + ",";
+    json = json + data[i];
+  }
+  json = json + "],";
+}
+
+/******************************************************************/
+void handleDataApi() {
+  // V2.0: also valid JSON when no data point has been stored yet
+  String dataJson = "{";
+  appendSeries(dataJson, "power_consumption", dataActualPowerConsumption);
+  appendSeries(dataJson, "power_production", dataActualPowerProduction);
+  appendSeries(dataJson, "energy_consumption1", dataEnergyConsumption1);
+  appendSeries(dataJson, "energy_consumption2", dataEnergyConsumption2);
+  appendSeries(dataJson, "energy_production1", dataEnergyProduction1);
+  appendSeries(dataJson, "energy_production2", dataEnergyProduction2);
+  dataJson = dataJson + "\"DSMRVersion\":\"" + DSMRVersion +
+             "\",\"DSMRTimestamp\":\"" + DSMRTimestamp + "\"}";
+
+  server.send(200, "text/json", dataJson);
+}
+
+/******************************************************************/
+void handleLoggingApi()
+/*
+short:      Event log as JSON, oldest entry first
+inputs:     optional query parameter level=debug|info|warning|error (minimum level, default debug)
+outputs:    {"uptime_ms":..,"total":..,"dropped":..,"entries":[{"uptime_ms":..,"level":"..","message":".."}]}
+notes:      Contains no passwords; the kit is only reachable on the local network.
+Version :   V2.0
+*******************************************************************/
+{
+  uint8_t minLevel = SM_LOG_DEBUG;
+  if( server.hasArg("level") ) {
+    String level = server.arg("level");
+    bool known = false;
+    for( uint8_t l = SM_LOG_DEBUG; l <= SM_LOG_ERROR; l++ ) {
+      if( level.equalsIgnoreCase(smLogLevelNames[l]) ) {
+        minLevel = l;
+        known = true;
+      }
+    }
+    if( !known ) {
+      server.send(400, "application/json", "{\"error\":\"level must be debug, info, warning or error\"}");
+      return;
+    }
+  }
+
+  uint16_t stored = smLogTotal < SM_LOG_SIZE ? smLogTotal : SM_LOG_SIZE;
+  uint16_t first = ( smLogHead + SM_LOG_SIZE - stored ) % SM_LOG_SIZE;
+
+  JsonDocument doc;
+  doc["uptime_ms"] = millis();
+  doc["total"] = smLogTotal;
+  doc["dropped"] = smLogTotal - stored;
+  JsonArray entries = doc["entries"].to<JsonArray>();
+  for( uint16_t i = 0; i < stored; i++ ) {
+    SM_LOG_ENTRY_STRUCT *entry = &smLogEntries[(first + i) % SM_LOG_SIZE];
+    if( entry->level < minLevel ) {
+      continue;
+    }
+    JsonObject item = entries.add<JsonObject>();
+    item["uptime_ms"] = entry->uptime_ms;
+    item["level"] = smLogLevelNames[entry->level];
+    item["message"] = entry->message;
+  }
+
+  String json = "";
+  serializeJson(doc, json);
+  server.send(200, "application/json", json);
+}
+
+/******************************************************************/
+void handleNotFound () {
+  server.send(404, "text/plain", "404: Not found"); // Send HTTP status 404 (Not Found) when there's no handler for the URI in the request
+}
+
+/******************************************************************/
+/* Documentation
+  - https://github.com/energietransitie/dsmr-info/blob/main/dsmr-p1-specs.csv
+  - https://github.com/energietransitie/dsmr-info/blob/main/dsmr-e-meters.csv
+  - https://github.com/reneklootwijk/node-dsmr/tree/master
+*/
+void addWebDataP1(char* p1) {
+  char keys[9][10] = {
+    "1-3:0.2.8", // DMSR version -> 1-3:0.2.8(50)
+    "0-0:1.0.0", // Timestamp    -> 0-0:1.0.0(241221224725W)
+    "1-0:1.8.1", // Total consumption tarrif 1 -> 1-0:1.8.1(007812.965*kWh)
+    "1-0:1.8.2", // Total consumption tarrif 2 -> 1-0:1.8.2(004695.310*kWh)
+    "1-0:2.8.1", // Total production tarrif 1 -> 1-0:2.8.1(002313.919*kWh)
+    "1-0:2.8.2", // Total production tarrif 2 -> 1-0:2.8.2(005836.025*kWh)
+    "0-0:96.14", // Actual tarrif -> 0-0:96.14.0(0001)
+    "1-0:1.7.0", // Actual consumption -> 1-0:1.7.0(00.670*kW)
+    "1-0:2.7.0", // Actual production -> 1-0:2.7.0(00.000*kW)
+  };
+
+  if ( webDataPointer == WEBSERVERDATALENGTH ) { // shift the values to the left
+    for ( uint16_t i=0; i < WEBSERVERDATALENGTH - 1; i++ ) {
+      dataActualPowerConsumption[i] = dataActualPowerConsumption[i+1];
+      dataActualPowerProduction[i] = dataActualPowerProduction[i+1];
+      dataEnergyConsumption1[i] = dataEnergyConsumption1[i+1];
+      dataEnergyConsumption2[i] = dataEnergyConsumption2[i+1];
+      dataEnergyProduction1[i] = dataEnergyProduction1[i+1];
+      dataEnergyProduction2[i] = dataEnergyProduction2[i+1];
+    }
+    webDataPointer = WEBSERVERDATALENGTH - 1; // Set pointer to last element
+  }
+
+  bool found;
+  size_t p1_length = strlen(p1);
+  if ( p1_length < 24 ) { // V2.0: ignore incomplete telegrams
+    smLog(SM_LOG_WARNING, "Incomplete P1 telegram ignored (%u bytes)", (unsigned) p1_length);
+    return;
+  }
+  for ( uint16_t i=0; i < p1_length - 24; i++ ) { // Process the datagram
+    for (uint8_t k=0; k < 9; k++ ) {
+      found = true;
+      for ( uint8_t j=0; j < 9; j++ ) { // Search for key
+        if ( p1[i+j] != keys[k][j] ) {
+          found = false;
+          break;
+        }
+      }
+      if ( found ) { // found the key
+        char temp[20] = "";
+        switch (k) {
+          case 0:
+            strncpy(DSMRVersion, (const char*) p1+i+9+1, 2); // copy version
+            break;
+          case 1:
+            strncpy(DSMRTimestamp, (const char*) p1+i+9+1, 13); // copy timestamp
+            break;
+          case 2:
+            strncpy(temp, (const char*) p1+i+9+1, 10); // copy consumption tarrif 1
+            dataEnergyConsumption1[webDataPointer] = atof(temp);
+            break;
+          case 3:
+            strncpy(temp, (const char*) p1+i+9+1, 10); // copy consumption tarrif 2
+            dataEnergyConsumption2[webDataPointer] = atof(temp);
+            break;
+          case 4:
+            strncpy(temp, (const char*) p1+i+9+1, 10); // copy production tarrif 1
+            dataEnergyProduction1[webDataPointer] = atof(temp);
+            break;
+          case 5:
+            strncpy(temp, (const char*) p1+i+9+1, 10); // copy production tarrif 2
+            dataEnergyProduction2[webDataPointer] = atof(temp);
+            break;
+          case 6:
+            strncpy(temp, (const char*) p1+i+9+3, 4); // actual tarrif
+            break;
+          case 7:
+            strncpy(temp, (const char*) p1+i+9+1, 6); // actual consumption
+            dataActualPowerConsumption[webDataPointer] = atof(temp);
+            break;
+          case 8:
+            strncpy(temp, (const char*) p1+i+9+1, 6); // actual production
+            dataActualPowerProduction[webDataPointer] = atof(temp);
+            break;
+        }
+      }
+    }
+  }
+  webDataPointer++;
+}
+
+/******************************************************************
+*
+* Event log section
+*
+******************************************************************/
+
+/******************************************************************/
+void smLog(ENUM_SM_LOG_LEVEL level, const char *format, ...)
+/*
+short:      Add an event to the ring buffer and print it on the USB serial output
+inputs:     level, printf format and arguments
+outputs:
+notes:      Messages longer than SM_LOG_MESSAGE_SIZE - 1 characters are truncated.
+Version :   V2.0
+*******************************************************************/
+{
+  SM_LOG_ENTRY_STRUCT *entry = &smLogEntries[smLogHead];
+  entry->uptime_ms = millis();
+  entry->level = level;
+
+  va_list args;
+  va_start(args, format);
+  vsnprintf(entry->message, SM_LOG_MESSAGE_SIZE, format, args);
+  va_end(args);
+
+  smLogHead = ( smLogHead + 1 ) % SM_LOG_SIZE;
+  smLogTotal++;
+
+  Serial.printf("[%10lu] %-7s %s\n", (unsigned long) entry->uptime_ms, smLogLevelNames[level], entry->message);
+}
+
+/******************************************************************/
+void logResetReason()
+/*
+short:      Log the start-up and the reason of the last reset
+inputs:
+outputs:
+notes:      A brown-out points to a supply problem: P1 current limit, buffer capacitor or
+            a weak USB adapter (hardware design v3).
+Version :   V2.0
+*******************************************************************/
+{
+  esp_reset_reason_t reason = esp_reset_reason();
+  switch( reason ) {
+    case ESP_RST_BROWNOUT:
+      smLog(SM_LOG_WARNING, "Start-up after a brown-out reset (supply voltage too low)");
+      break;
+    case ESP_RST_PANIC:
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT:
+      smLog(SM_LOG_ERROR, "Start-up after a crash or watchdog reset (reason %d)", (int) reason);
+      break;
+    default:
+      smLog(SM_LOG_INFO, "Start-up, firmware V2.0, reset reason %d", (int) reason);
+      break;
+  }
+}
+
+

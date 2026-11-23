@@ -1,0 +1,19 @@
+; PlatformIO build for sm-esp32c3: copy to platformio.ini (LOLIN C3 Mini, Arduino-ESP32 core 3.x via pioarduino)
+[platformio]
+src_dir = .
+
+[env:lolin_c3_mini]
+platform = https://github.com/pioarduino/platform-espressif32/releases/download/stable/platform-espressif32.zip
+board = lolin_c3_mini
+framework = arduino
+board_build.filesystem = littlefs
+; Two 1.875 MB app partitions for OTA updates, 128 KB LittleFS (only config.json).
+; Set this before the first flash: the partition table cannot be changed over OTA.
+board_build.partitions = min_spiffs.csv
+build_flags =
+  -DARDUINO_USB_MODE=1
+  -DARDUINO_USB_CDC_ON_BOOT=1
+lib_deps =
+  tzapu/WiFiManager
+  bblanchon/ArduinoJson@^7
+  knolleary/PubSubClient

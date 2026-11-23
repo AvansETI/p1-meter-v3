@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P1 Smart Meter flasher</title>
+  <script type="module" src="https://unpkg.com/esp-web-tools@10.0.1/dist/web/install-button.js?module"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+    code { background: #eee; padding: 0 .25rem; }
+  </style>
+</head>
+<body>
+  <h1>P1 Smart Meter firmware V2.0</h1>
+  <p>For the SmartMeter v3.0 kit with a LOLIN C3 Mini (ESP32-C3).</p>
+  <ol>
+    <li>Remove the kit from the smart meter and connect the LOLIN C3 Mini with a USB-C cable.</li>
+    <li>Use Chrome or Edge on a computer (Web Serial is not available in Firefox or Safari).</li>
+    <li>Click <b>Install</b> and choose the serial port of the board.</li>
+    <li>Not detected? Hold the board button (GPIO9), press RST, release the button and try again.</li>
+  </ol>
+  <esp-web-install-button manifest="manifest.json">
+    <span slot="unsupported">This browser does not support Web Serial. Use Chrome or Edge.</span>
+    <span slot="not-allowed">Open this page via https or http://localhost.</span>
+  </esp-web-install-button>
+  <p>After flashing, connect to the WiFi network <code>ETI EMON config</code> to configure the kit.
+     The full flash is erased, so earlier WiFi and MQTT settings are lost.</p>
+</body>
+</html>

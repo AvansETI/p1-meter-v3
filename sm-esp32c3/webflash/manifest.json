@@ -1,0 +1,11 @@
+{
+  "name": "MNEXT P1 Smart Meter (ESP32-C3, hardware v3.0)",
+  "version": "2.0",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32-C3",
+      "parts": [{ "path": "sm-esp32c3.merged.bin", "offset": 0 }]
+    }
+  ]
+}
