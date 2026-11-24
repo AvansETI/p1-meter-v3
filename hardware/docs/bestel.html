@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>SmartMeter v3 – onderdelenlijst en printplaat</title>
+<style>
+  @font-face { font-family: 'Nunito'; src: url(../poster/nunito.woff2) format('woff2'); font-weight: 200 1000; }
+  @page { size: A4; margin: 15mm; }
+  :root { --navy: #293d66; --green: #047563; --ink: #222c3b; --muted: #5a6475; --line: #d5dae2; --bg: #f2f3f6; }
+  * { box-sizing: border-box; }
+  body { font-family: 'Nunito', sans-serif; color: var(--ink); font-size: 9.8pt; line-height: 1.42; margin: 0; }
+  h1 { font-size: 20pt; color: var(--navy); margin: 0 0 1mm; }
+  h2 { font-size: 13pt; color: var(--navy); margin: 6mm 0 2mm; padding-bottom: 1mm; border-bottom: .5mm solid var(--green); break-after: avoid; }
+  h3 { font-size: 10.5pt; color: var(--green); margin: 3mm 0 1.5mm; break-after: avoid; }
+  p { margin: 0 0 2mm; }
+  .sub { color: var(--muted); font-size: 10.5pt; margin-bottom: 4mm; }
+  table { width: 100%; border-collapse: collapse; margin: 1.5mm 0 3mm; font-size: 8.6pt; }
+  th, td { text-align: left; padding: 1mm 1.5mm; border-bottom: .25mm solid var(--line); vertical-align: top; }
+  th { background: var(--bg); color: var(--navy); font-weight: 800; }
+  tr { break-inside: avoid; }
+  .box { background: var(--bg); border-left: 1.2mm solid var(--green); padding: 2.5mm 3.5mm; margin: 2mm 0 3mm; break-inside: avoid; }
+  .box.warn { border-left-color: #a15f00; }
+  .box p:last-child { margin: 0; }
+  .renders { display: flex; gap: 4mm; break-inside: avoid; }
+  .renders figure { flex: 1; margin: 0; }
+  .renders img { width: 100%; display: block; border-radius: 1mm; }
+  figcaption { font-size: 8.5pt; color: var(--muted); margin-top: 1mm; }
+  code { font-family: 'DejaVu Sans Mono', monospace; font-size: 8.4pt; background: var(--bg); padding: 0 1mm; border-radius: 1mm; }
+  ol, ul { margin: 0 0 2mm; padding-left: 5mm; }
+  li { margin-bottom: .8mm; }
+  .page-break { break-before: page; }
+  .small { font-size: 8.4pt; color: var(--muted); }
+</style>
+</head>
+<body>
+<h1>SmartMeter v3 (ESP32-C3) – onderdelenlijst en printplaat</h1>
+<div class="sub">Bestelpakket bij hardwareontwerp concept 4 · 10 november 2026 · prototype, nog niet gebouwd of gemeten</div>
+
+<h2>1. Inhoud van het pakket</h2>
+<table>
+  <tr><th>Bestand</th><th>Gebruik</th></tr>
+  <tr><td><code>SmartMeter-v3-gerbers.zip</code></td><td>Uploaden bij de printfabrikant (Gerber RS-274X + Excellon-boorbestanden, gegenereerd met KiCad 7)</td></tr>
+  <tr><td><code>SmartMeter-v3-BOM.csv</code></td><td>Onderdelenlijst (puntkomma-gescheiden, opent in Excel)</td></tr>
+  <tr><td><code>smartmeter-v3.kicad_pcb</code></td><td>Printontwerp, te openen en aan te passen in KiCad 7 of nieuwer</td></tr>
+  <tr><td><code>render-top.png</code>, <code>render-bottom.png</code></td><td>Afbeeldingen van boven- en onderkant</td></tr>
+  <tr><td><code>SmartMeter-v3-ESP32-C3-ontwerp.pdf</code></td><td>Schema, berekeningen en simulaties</td></tr>
+</table>
+
+<h2>2. Printplaat</h2>
+<div class="renders">
+  <figure><img src="../kicad/board/img3/render-top.png" alt=""><figcaption>Bovenkant (componentzijde) met MNEXT-logo</figcaption></figure>
+  <figure><img src="../kicad/board/img3/render-bottom.png" alt=""><figcaption>Onderkant met groot MNEXT-logo (zoals je hem van onderen ziet)</figcaption></figure>
+</div>
+<table>
+  <tr><th>Eigenschap</th><th>Waarde</th></tr>
+  <tr><td>Afmetingen</td><td>66,3 × 47,2 mm – zelfde omtrek, M3-gaten en RJ12-posities als rev 2.1; de LOLIN C3 Mini zit op de plek van de WeMos D1 mini (USB-C aan dezelfde kant)</td></tr>
+  <tr><td>Opbouw</td><td>2 lagen, FR-4 1,6 mm, 1 oz koper, massavlak (GND) op beide lagen</td></tr>
+  <tr><td>Sporen</td><td>Voeding 0,6 – 0,8 mm, signalen 0,3 mm; afstand ≥ 0,25 mm; via 0,7 mm / boor 0,35 mm</td></tr>
+  <tr><td>Gaten</td><td>74 doorgemetalliseerd, 4 niet doorgemetalliseerd (RJ12-pennen)</td></tr>
+  <tr><td>Ontwerpregelcontrole (KiCad DRC)</td><td>0 kortsluitingen, 0 afstandsfouten, 0 ontbrekende verbindingen. Resterende meldingen zijn cosmetisch: zeefdruk die over een pad valt (fabrikant knipt dit weg) en gat H3 onder het bordje (zoals rev 2.1; het bordje staat op headers boven de schroefkop).</td></tr>
+  <tr><td>Gerber-controle</td><td>Onafhankelijk ingelezen met gerbonara: 7 lagen, omtrek en 78 gaten herkend</td></tr>
+</table>
+
+<h2>3. Bestellen (JLCPCB; PCBWay en Aisler werken hetzelfde)</h2>
+<ol>
+  <li>Ga naar jlcpcb.com → <i>Order now</i> → upload <code>SmartMeter-v3-gerbers.zip</code>. De afmetingen (66,3 × 47,2 mm) en 2 lagen worden automatisch herkend.</li>
+  <li>Instellingen: <b>Base material</b> FR-4 · <b>Layers</b> 2 · <b>PCB Qty</b> 5 (minimum) · <b>Thickness</b> 1,6 mm · <b>Color</b> groen (of naar keuze) · <b>Silkscreen</b> wit · <b>Surface finish</b> HASL lead-free (of ENIG) · <b>Outer copper</b> 1 oz.</li>
+  <li><b>Remove order number</b>: kies “Specify a location” of “Yes” (soms meerprijs), anders print JLC een ordernummer op de zeefdruk.</li>
+  <li>Geen assemblage (PCBA) nodig: alle onderdelen zijn through-hole en worden zelf gesoldeerd.</li>
+  <li>Controleer in de online Gerber-viewer dat het MNEXT-logo rechtsonder op de bovenkant en groot op de onderkant staat en de tekst “J2 +5V: alleen met USB-adapter op ESP” op de onderkant.</li>
+</ol>
+<div class="box warn"><p><b>Eerst een prototype:</b> bestel 5 printen en bouw er 1 – 2 om het meetplan uit het ontwerpdocument (§10) door te lopen voordat je een serie kits laat maken.</p></div>
+
+<div class="page-break"></div>
+<h2>4. Onderdelenlijst (per kit)</h2>
+<table>
+  <tr><th>Ref</th><th>Aantal</th><th>Onderdeel</th><th>Behuizing</th><th>Typenummer (fabrikant)</th><th>Let op</th></tr>
+  <tr><td>U1</td><td>1</td><td>LOLIN C3 Mini v2.1.0</td><td>module + 2× header 1×8</td><td>WEMOS/LOLIN C3 Mini v2.1.0</td><td>Moet de ME6211C33 hebben (origineel LOLIN); headers meestal meegeleverd</td></tr>
+  <tr><td>–</td><td>2</td><td>Female header 1×8, 2,54 mm</td><td>THT</td><td>generiek</td><td>Bordje insteekbaar, zoals rev 2.1</td></tr>
+  <tr><td>U2</td><td>1</td><td>Spanningsbewaker 2,93 V, open drain</td><td>TO-92</td><td>Microchip MCP130-300DI/TO (of MCP120-300DI/TO)</td><td>Platte kant volgens zeefdruk; MCP130 heeft interne pull-up, verder gelijk</td></tr>
+  <tr><td>Q1</td><td>1</td><td>PNP 80 V 1,5 A</td><td>TO-126 staand</td><td>STMicroelectronics BD140-16</td><td>Rug volgens zeefdruk</td></tr>
+  <tr><td>Q2</td><td>1</td><td>PNP klein signaal</td><td>TO-92</td><td>CDIL TBC557B of onsemi BC557BTA</td><td>Platte kant volgens zeefdruk</td></tr>
+  <tr><td>D1</td><td>1</td><td>Schottky 1 A 20 V</td><td>DO-41</td><td>Vishay 1N5817-E3/54</td><td>Streep = K (vierkante pad)</td></tr>
+  <tr><td>D2</td><td>1</td><td>Schottky 200 mA 30 V</td><td>DO-35, <b>staand</b></td><td>Vishay BAT85S-TR</td><td>Kathode (streep) op de vierkante pad</td></tr>
+  <tr><td>D3</td><td>1</td><td>Schottky 200 mA 30 V</td><td>DO-35</td><td>Vishay BAT85S-TR</td><td>Streep = K (vierkante pad)</td></tr>
+  <tr><td>D4</td><td>1</td><td>RGB-led 5 mm, gemeenschappelijke anode</td><td>4 pinnen</td><td>Kingbright WP154A4SEJ3VBDZGC/CA</td><td>Zelfde als rev 2.1; langste pin = anode (pad 2)</td></tr>
+  <tr><td>R1</td><td>1</td><td>3,3 Ω 1 % <b>0,6 W</b> metaalfilm</td><td>0207</td><td>Yageo MF0207FTE52-3R30 (of Vishay MBB0207)</td><td>Bepaalt de stroomgrens; geen 0,25 W gebruiken</td></tr>
+  <tr><td>R2</td><td>1</td><td>560 Ω (470 – 1000 Ω mag)</td><td>0207, <b>staand</b></td><td>Yageo MF0207FTE52-560R of ander merk</td><td>1 kΩ uit oude kits mag</td></tr>
+  <tr><td>R3</td><td>1</td><td>2,2 kΩ 1 % 0,25 W</td><td>0207</td><td>Yageo MF0207FTE52-2K2</td><td></td></tr>
+  <tr><td>R4, R5, R6</td><td>3</td><td>100 Ω 1 % 0,25 W</td><td>0207</td><td>Yageo MFR-25FBF52-100R</td><td></td></tr>
+  <tr><td>C1</td><td>1</td><td>10 000 µF 10 V 105 °C low-ESR</td><td>radiaal Ø18, steek 7,5</td><td>Elite ED1A103MNN1840 (Ø18 × 40) of Panasonic EEU-FC1A103 / Nichicon UPS1A103MHD (Ø18 × 35,5)</td><td><b>Polariteit:</b> + op de vierkante pad</td></tr>
+  <tr><td>J1, J2</td><td>2</td><td>RJ12 6P6C printbus</td><td>THT</td><td>Amphenol 54601-serie (Farnell 2135977, als rev 2.1)</td><td></td></tr>
+  <tr><td>–</td><td>1</td><td>RJ12-kabel 6P6C, recht</td><td>–</td><td>Amphenol MP-5FRJ12STWS-002 (als rev 2.1)</td><td>Naar de meter</td></tr>
+  <tr><td>–</td><td>1</td><td>Printplaat SmartMeter v3.0</td><td>66,3 × 47,2 mm</td><td>zie §3</td><td></td></tr>
+</table>
+<p class="small">Typenummers zijn de fabrikantcodes; bestelcodes per leverancier (Farnell, Mouser, TME, LCSC) verschillen. R1 moet 3,3 Ω, 1 %, ≥ 0,5 W in 0207-formaat zijn (lengte ≤ 6,5 mm, past op steek 10,16 mm); een 1 W-metaaloxide met 5 % is te groot en te onnauwkeurig. Elke 10 000 µF / ≥ 10 V / 105 °C elco met Ø ≤ 18 mm en steek 7,5 mm past.</p>
+
+<h2>5. Montagevolgorde</h2>
+<ol>
+  <li>Liggende weerstanden R1, R3, R4–R6 en diodes D1, D3 (streep naar de “K”).</li>
+  <li>Staande onderdelen R2 en D2 (D2: streep op de vierkante pad).</li>
+  <li>Q2 en U2 (TO-92, platte kant volgens zeefdruk) – <b>niet verwisselen</b>: Q2 = BC557B, U2 = MCP130 (of MCP120).</li>
+  <li>Q1 (BD140, TO-126) en de RGB-led D4 (ca. 3 mm boven de print, langste pin in pad 2).</li>
+  <li>De twee female headers voor U1 (bordje erop steken tijdens solderen voor de juiste uitlijning).</li>
+  <li>J1 en J2 (RJ12).</li>
+  <li>Als laatste C1 – let op de polariteit (+ op de vierkante pad, minstreep op de mantel aan de kant van het gearceerde deel).</li>
+  <li>Eerst firmware flashen via USB-C zonder meterkabel; daarna pas op de meter aansluiten.</li>
+</ol>
+<div class="box"><p><b>Gewijzigd t.o.v. het ontwerpdocument concept 2:</b> de RGB-led hangt aan <b>IO3 (rood), IO1 (groen) en IO0 (blauw)</b> in plaats van IO3/IO4/IO5, omdat dat kortere sporen op de print geeft. Schema en document zijn hierop bijgewerkt. Alle drie zijn vrije, niet-strapping pinnen.</p></div>
+<div class="box"><p><b>Gewijzigd in concept 4 (na bestelling bij TME):</b> U2 = MCP130-300DI/TO (TME voert de MCP120 niet), C1 = Elite ED1A103MNN1840 (40 mm hoog), R2 mag 470 – 1000 Ω zijn (560 Ω was niet leverbaar; 1 kΩ uit de oude kits werkt). De printplaat is niet gewijzigd.</p></div>
+</body>
+</html>
