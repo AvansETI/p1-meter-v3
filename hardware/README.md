@@ -5,6 +5,8 @@ directory was lost. Kept on a local branch only.
 
 - `docs/ontwerp.html` — design document (concept 4): schematic, calculations, simulations
 - `docs/bestel.html` — parts list, PCB ordering and assembly order
+- `docs/handleiding.html` — assembly guide (part C)
+- `docs/SmartMeter-v3-ontwerp-onderdelen-bestukking.pdf` — design, parts list and assembly guide in one PDF
 - `bom/SmartMeter-v3-BOM.csv` — bill of materials (semicolon separated)
 - `scripts/schematic.py` — schematic (schemdraw), `scripts/sim.py` — supply simulation
   (`python sim.py out`), `scripts/build.py` / `finish.py` — PCB generation (KiCad 7 pcbnew)

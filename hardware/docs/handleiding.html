@@ -1,0 +1,85 @@
+<h2>C1. Voordat je begint</h2>
+<table>
+  <tr><th>Gereedschap</th><th>Opmerking</th></tr>
+  <tr><td>Soldeerbout met fijne punt, 320 – 350 °C</td><td>Loodvrij tin met flux (0,5 – 0,8 mm); de massavlakken op beide lagen vragen bij GND-pinnen iets langer verwarmen</td></tr>
+  <tr><td>Zijkniptang, pincet</td><td>Draden na het solderen kort afknippen (≤ 1,5 mm), vooral onder J1/J2 en U1</td></tr>
+  <tr><td>Multimeter</td><td>Weerstanden meten vóór het plaatsen; controles in C4</td></tr>
+  <tr><td>USB-C-kabel en 5V-adapter (≥ 0,5 A)</td><td>Flashen, eerste test, en verplicht bij gebruik van J2 (zie C6)</td></tr>
+  <tr><td>RJ12-kabel 6P6C, recht</td><td>Naar de P1-poort van de meter</td></tr>
+</table>
+<p>Leg de onderdelen per regel uit de onderdelenlijst (deel B) klaar. Let vooral op de twee TO-92-onderdelen: <b>Q2 = BC557B</b> en <b>U2 = MCP130-300</b> (of MCP120-300) lijken op elkaar; lees het opschrift. Meet de weerstanden even na; de kleurcodes zijn bij 1 %-weerstanden lastig te lezen.</p>
+<table>
+  <tr><th>Ref</th><th>Waarde</th><th>Kleurcode (5 ringen, 1 %)</th><th>Steek</th></tr>
+  <tr><td>R1</td><td>3,3 Ω 0,6 W</td><td>oranje – oranje – zwart – zilver – bruin</td><td>10,16 mm, liggend</td></tr>
+  <tr><td>R2</td><td>560 Ω (of 1 kΩ)</td><td>groen – blauw – zwart – zwart – bruin (1 kΩ: bruin – zwart – zwart – bruin – bruin)</td><td>2,54 mm, <b>staand</b></td></tr>
+  <tr><td>R3</td><td>2,2 kΩ</td><td>rood – rood – zwart – bruin – bruin</td><td>7,62 mm, liggend</td></tr>
+  <tr><td>R4, R5, R6</td><td>100 Ω</td><td>bruin – zwart – zwart – zwart – bruin</td><td>7,62 mm, liggend</td></tr>
+</table>
+
+<h2>C2. Overzicht van de print</h2>
+<figure><img src="IMG/render-top.png" alt="Bovenkant van de print met alle posities"><figcaption>Figuur C1 – Bovenkant (componentzijde). Links J1 (METER) en J2 (DOORLUS), daaronder de LOLIN C3 Mini (U1, USB-C aan de linkerrand). Rechts de voeding (D1, R1, Q1, Q2, R2, D2, C1) en de datalijn, de supervisor en het statuslampje (R3, D3, U2, D4, R4–R6). Vierkante pads zijn pin 1, de kathode (K) of de plus (+).</figcaption></figure>
+
+<h2>C3. Bestukken, stap voor stap</h2>
+<p>Werk van laag naar hoog: dan blijft elk onderdeel op zijn plek liggen als je de print omdraait. Soldeer per onderdeel eerst één pen, controleer of het plat en recht zit, en soldeer dan de rest.</p>
+<table>
+  <tr><th>Stap</th><th>Onderdeel</th><th>Plaatsing en oriëntatie</th></tr>
+  <tr><td class="n">1</td><td>R1 (3,3 Ω 0,6 W)</td><td>Liggend, plat op de print. Richting maakt niet uit. Gebruik echt de 0,6 W-weerstand: die bepaalt de stroomgrens.</td></tr>
+  <tr><td class="n">2</td><td>R3 (2,2 kΩ), R4 – R6 (100 Ω)</td><td>Liggend, richting maakt niet uit.</td></tr>
+  <tr><td class="n">3</td><td>D1 (1N5817, zwart)</td><td>Liggend. <b>Streep naar de “K”</b> (vierkante pad, rechts, richting C1).</td></tr>
+  <tr><td class="n">4</td><td>D3 (BAT85, glas)</td><td>Liggend. <b>Streep naar de “K”</b> (vierkante pad, links). Glazen diode: draden niet vlak bij het glas buigen, kort verwarmen.</td></tr>
+  <tr><td class="n">5</td><td>R2 (560 Ω of 1 kΩ)</td><td><b>Staand</b>: het lijf boven de pad met het cirkeltje, de omgebogen draad in de andere pad.</td></tr>
+  <tr><td class="n">6</td><td>D2 (BAT85, glas)</td><td><b>Staand</b>: het lijf boven de ronde pad met het cirkeltje, <b>streep boven</b>. De omgebogen draad aan de streepkant gaat in de vierkante pad “K”.</td></tr>
+  <tr><td class="n">7</td><td>Q2 (BC557B) en U2 (MCP130)</td><td>TO-92, ca. 3 mm boven de print. <b>Platte kant (opschrift) zoals de rechte lijn op de zeefdruk</b>: naar de onderrand van de print. Niet verwisselen: Q2 staat naast Q1, U2 onder D3.</td></tr>
+  <tr><td class="n">8</td><td>Q1 (BD140-16)</td><td>TO-126, staand. <b>Opschrift naar de onderrand van de print</b> (dezelfde kant als de platte kant van Q2), metalen rug naar D1/R1. Van voren gezien: E – C – B van links naar rechts; E zit in de vierkante pad.</td></tr>
+  <tr><td class="n">9</td><td>D4 (RGB-led 5 mm)</td><td><b>Langste pin (anode) in pad 2</b>, de tweede van links; de afgeplatte rand van de led aan de kant van de vierkante pad. Ca. 3 mm boven de print, recht. Kijk na het plaatsen of hij uitlijnt met het gat in de deksel.</td></tr>
+  <tr><td class="n">10</td><td>2× female header 1×8 (U1)</td><td>Steek de headers op de pinnen van de LOLIN C3 Mini en zet het geheel in de print, zodat de headers recht staan. Soldeer de headers aan de onderkant van de print. Haal het bordje er daarna weer af.</td></tr>
+  <tr><td class="n">11</td><td>J1 en J2 (RJ12)</td><td>Klikken vast in de twee kunststof gaten; opening naar de printrand. Plat aandrukken en dan solderen. <b>J1 = METER</b>, <b>J2 = DOORLUS</b>.</td></tr>
+  <tr><td class="n">12</td><td>C1 (10 000 µF)</td><td>Als laatste, staand en plat op de print. <b>Polariteit: + in de vierkante pad</b> (bij het “+”-teken, links). De minstreep op de mantel zit aan de kant van het witte, gearceerde halve cirkeldeel (rechts). Verkeerd om kan de elco beschadigen.</td></tr>
+  <tr><td class="n">13</td><td>U1 (LOLIN C3 Mini v2.1.0)</td><td>Male headers aan het bordje solderen als dat nog niet gedaan is (onderdelen van het bordje naar boven). Pas na de controles in C4 in de headers steken: <b>USB-C aan de linkerrand</b>, bij de tekst “USB-C” op de print.</td></tr>
+</table>
+<div class="box"><p><b>Hergebruik van rev 2.1-kits:</b> de RGB-led, de drie 100 Ω-weerstanden, de RJ12-bussen, de female headers en de RJ12-kabel kunnen uit een oude kit komen. Een 1 kΩ uit de oude kit mag als R2 dienen (deel A §5.1).</p></div>
+
+<h2>C4. Controleren voordat er spanning op komt</h2>
+<ol>
+  <li><b>Kijk de soldeerkant na</b> met een loep: geen tinbruggen, vooral tussen de RJ12-pennen, de headers en bij de TO-92-pootjes.</li>
+  <li><b>Oriëntatie:</b> streep van D1, D2 en D3 bij de K, plus van C1 in de vierkante pad, platte kanten van Q2/U2 en opschrift van Q1 naar de onderrand, lange pin van D4 in pad 2.</li>
+  <li><b>Weerstand meten zonder U1</b> (multimeter op Ω, zwarte pen op GND, bijv. de min van C1):
+    <ul>
+      <li>Plus van C1 (knooppunt B) → GND: de waarde loopt langzaam op omdat C1 laadt. Blijft hij op 0 Ω staan, dan is er kortsluiting.</li>
+      <li>J1 pin 1 (+5V van de meter) → GND: geen kortsluiting.</li>
+    </ul>
+  </li>
+  <li>Steek de LOLIN C3 Mini in de headers (USB-C naar de linkerrand).</li>
+</ol>
+
+<h2>C5. Eerste keer aanzetten en firmware</h2>
+<ol>
+  <li><b>Alleen USB-C, nog geen meterkabel.</b> Sluit de LOLIN aan op een pc of een 5V-adapter. Meet op C1 ≈ 5 V en op de 3V3-pin van het bordje 3,3 V.</li>
+  <li><b>Flash de firmware</b> <code>sm-esp32c3</code> V2.0 via USB-C: met de webflasher (<code>webflash/</code>) of met de Arduino IDE (esp32-core 3.x, bord <i>LOLIN C3 Mini</i>, de <code>partitions.csv</code> uit de sketchmap). Wordt het bordje niet herkend: houd de knop op het bordje (IO9) ingedrukt, druk kort op RST, laat los en probeer opnieuw.</li>
+  <li><b>Instellen:</b> verbind met het WiFi-netwerk <b>ETI EMON config</b> en vul WiFi en MQTT in. Noteer het EMON-ID (<code>2026-MNEXT-EMON-V02-…</code>); het staat ook op de seriële uitvoer via USB.</li>
+  <li>Haal de USB-C-kabel eruit, sluit <b>J1 (METER)</b> met de RJ12-kabel aan op de P1-poort van de meter. De print start na ca. 0,3 s (supervisor U2 wacht tot C1 geladen is) en het statuslampje gaat aan.</li>
+  <li>Controleer in het lokale dashboard (<code>http://diy_smartmeter.local</code>) of er telegrammen binnenkomen; het gebeurtenislog staat op <code>/logging</code>.</li>
+</ol>
+<div class="box warn"><p><b>Let op:</b> de app <i>MNEXT Energiemeter</i> kent op dit moment alleen kits met <code>2019-ETI-EMON-V01</code>. Ondersteuning voor de nieuwe <code>2026-MNEXT-EMON-V02</code>-kits moet nog in de app worden gebouwd.</p></div>
+
+<h2>C6. Gebruiksregels</h2>
+<ul>
+  <li><b>Apparaat op J2 (DOORLUS) dat voeding uit de P1-poort haalt? Dan altijd een USB-adapter (5 V, ≥ 0,5 A) op de ESP.</b> Zonder adapter kunnen deze print en het volgende apparaat samen de meter laten afschakelen. Dat is veilig, maar beide herstarten steeds (deel A §5.7).</li>
+  <li><b>Bij flashen J1 loskoppelen</b>, zodat de meter niet naar de USB-poort terugvoedt (deel A §9).</li>
+  <li><b>Fabrieksreset:</b> houd de knop op het bordje (IO9) <b>5 seconden ingedrukt terwijl de kit draait</b>. Ingedrukt houden tijdens het opstarten start de downloadmodus.</li>
+</ul>
+
+<h2>C7. In het doosje</h2>
+<figure><img src="IMG/doos-v46.png" alt="Doosje versie 4.6"><figcaption>Figuur C2 – Doosje v4.6: bodem met gleuf en deksel. De USB-kant is dicht tot op de opening voor de USB-C-stekker.</figcaption></figure>
+<p>Schuif de bestukte print zonder deksel in de gleuf van de bodem, met de RJ12-bussen naar de openingen. Controleer dat de USB-C-poort van de LOLIN achter de opening zit en dat er een dikke USB-stekker in past. Klik de deksel erop. C1 is 35,5 – 40 mm hoog; controleer dat de deksel vrij over de elco sluit.</p>
+
+<h2>C8. Problemen oplossen</h2>
+<table>
+  <tr><th>Wat je ziet</th><th>Waarschijnlijke oorzaak</th><th>Wat te doen</th></tr>
+  <tr><td>Niets gebeurt op de meter, op USB wel</td><td>D1, R1, Q1 of Q2 verkeerd of slecht gesoldeerd; RJ12-kabel gekruist</td><td>Meet de spanning op J1 pin 1 (≈ 5 V), daarna op A (na D1) en op C1. Gebruik een rechte 6P6C-kabel.</td></tr>
+  <tr><td>Start steeds opnieuw op de meter</td><td>Stroomgrens te laag (R1 verkeerde waarde), C1 te klein of omgekeerd, of een apparaat op J2 zonder adapter</td><td>R1 en C1 controleren; J2 losmaken; <code>/logging</code> toont <i>brown-out</i> als reden.</td></tr>
+  <tr><td>Bordje blijft in reset (geen USB-poort, geen led)</td><td>U2 verkeerd om of verwisseld met Q2</td><td>Opschrift controleren: U2 = MCP130/MCP120, platte kant naar de onderrand.</td></tr>
+  <tr><td>Geen P1-data (“No P1 telegram for 60 s”)</td><td>D3 omgekeerd, R3 ontbreekt, of de P1-poort staat uit</td><td>D3-streep bij K; bij DSMR 2.2/3 de baudrate in de instellingen op 9600 zetten.</td></tr>
+  <tr><td>Led brandt niet of verkeerde kleur</td><td>D4 gedraaid (anode niet in pad 2)</td><td>Langste pin hoort in pad 2. Groen/blauw zwak: R5/R6 naar 47 Ω (deel A §5.8).</td></tr>
+  <tr><td>Bordje niet herkend bij flashen</td><td>Geen downloadmodus of een kabel zonder datalijnen</td><td>IO9 ingedrukt houden, RST kort drukken; een andere USB-C-kabel proberen.</td></tr>
+</table>
