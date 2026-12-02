@@ -1,0 +1,20 @@
+Ref;Aantal;Waarde;Behuizing / footprint;Fabrikant en typenummer;Alternatief;Opmerking
+U1;1;LOLIN C3 Mini v2.1.0;2x 1x8 header, 2,54 mm;WEMOS/LOLIN C3 Mini v2.1.0;-;Met ME6211C33-regelaar; AliExpress LOLIN-winkel
+-;2;Female header 1x8;2,54 mm;Generiek;-;Hergebruik uit rev 2.1-kit (D1 mini)
+U2;1;Spanningsbewaker 3,0 V open drain;TO-92;Microchip MCP130-300DI/TO;Microchip MCP120-300DI/TO;Pinvolgorde RST-VDD-VSS
+U3;1;LDO 3,3 V 500 mA, dropout 0,21 V typ bij 500 mA;TO-220-3;Microchip MCP1825S-3302E/AB;MCP1825S-3302E/DB (SOT-223);"Voedt de 3V3-pin van de LOLIN uit C1; pinvolgorde en condensatoren controleren in datasheet"
+C2;1;1 uF 10 V (keramisch X7R of tantaal);radiaal, steek 2,54 mm;Generiek;-;Uitgangscondensator U3, dicht bij U3
+Q1;1;BD140-16;TO-126 staand;STMicroelectronics BD140-16;onsemi BD14016STU;
+Q2;1;BC557B;TO-92;CDIL TBC557B;onsemi BC557BTA;
+D1;1;1N5817;DO-41, steek 10,16 mm;Vishay 1N5817-E3/54;-;Streep = K
+D2;1;BAT85;DO-35 staand, steek 2,54 mm;Vishay BAT85S-TR;Vishay BAT85S-TAP;"K aan vierkante pad; anode aan de 5V-pin (VBUS) van de LOLIN, niet aan C1"
+D3;1;BAT85;DO-35, steek 7,62 mm;Vishay BAT85S-TR;Vishay BAT85S-TAP;Streep = K
+D4;1;RGB-led 5 mm, gem. anode;LED_D5.0mm-4 wide pins;Kingbright WP154A4SEJ3VBDZGC/CA;Luckylight LL-509RGBC2E-004;Hergebruik uit rev 2.1-kit
+R1;1;3,3 Ohm 1% 0,6 W;DIN0207, steek 10,16 mm;Yageo MF0207FTE52-3R30;Vishay MBB0207 3,3 Ohm 1%;Bepaalt de stroomgrens; geen 5% of 1 W-formaat
+R2;1;560 Ohm (470-1000 Ohm mag);DIN0207 staand, steek 2,54 mm;Yageo MF0207FTE52-560R;1 kOhm uit rev 2.1-kit;
+R3;1;2,2 kOhm 1%;DIN0207, steek 7,62 mm;Yageo MF0207FTE52-2K2;-;
+R4, R5, R6;3;100 Ohm;DIN0207, steek 7,62 mm;Hergebruik uit rev 2.1-kit;Yageo MF0207FTE52-100R;
+C1;1;6800-10 000 uF 10 V 105 C low-ESR;Radiaal 18 mm, steek 7,5 mm;Elite ED1A103MNN1840 (18 x 40 mm);Panasonic EEU-FC1A103, Nichicon UPS1A103MHD (18 x 35,5 mm);"Hoogte/maat nog te kiezen (6800 uF volstaat volgens simulatie, 10 000 uF geeft marge); + = vierkante pad"
+J1, J2;2;RJ12 6P6C printbus;Amphenol 54601-serie;Hergebruik uit rev 2.1-kit;Amphenol 54601-906WPLF;
+-;1;RJ12-kabel 6P6C recht;-;Hergebruik uit rev 2.1-kit;Amphenol MP-5FRJ12STWS-002;
+-;1;Printplaat SmartMeter v3.0;66,3 x 47,2 mm, 2 lagen;JLCPCB;-;

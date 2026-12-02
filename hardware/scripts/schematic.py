@@ -39,7 +39,8 @@ with schemdraw.Drawing(file=out, show=False) as d:
     x0 = P["P1"][0]
     yA = 0.0  # power row
     yB = P["P4"][1]  # node B row (between pin 4 and 5)
-    yData = -15.4
+    yData = -19.0
+    yD2 = yB - 4.2  # D2 return row (below C1)
 
     # ---------------- power path ----------------
     xD1a, xD1k = x0 + 1.0, x0 + 3.4
@@ -89,11 +90,10 @@ with schemdraw.Drawing(file=out, show=False) as d:
     d += elm.Capacitor(polar=True).endpoints((xC1, yB), (xC1, yB - 2.4)).label("C1\n10 000 µF\n10 V low-ESR", loc="bottom", fontsize=10)
     d += elm.Ground().at((xC1, yB - 2.4))
 
-    # D2 from B back to A (cathode at A).
+    # D2 from the USB/VBUS net (LOLIN 5V pin) to A (cathode at A): Data Request on USB power.
     xD2k, xD2a = xA + 1.2, xA + 3.6
-    W(d, (xA, yA), (xA, yB), (xD2k, yB))
-    d += elm.Schottky().endpoints((xD2a, yB), (xD2k, yB)).label("D2\nBAT85", loc="bottom", fontsize=10)
-    W(d, (xD2a, yB), (xB, yB))
+    W(d, (xA, yA), (xA, yD2), (xD2k, yD2))
+    d += elm.Schottky().endpoints((xD2a, yD2), (xD2k, yD2)).label("D2\nBAT85", loc="top", fontsize=10)
 
     # Data Request from A.
     W(d, P["P2"], (xA, P["P2"][1]))
@@ -104,7 +104,7 @@ with schemdraw.Drawing(file=out, show=False) as d:
         d += elm.Ground().at((x0 + 0.8, P[a][1]))
 
     # ---------------- U1 LOLIN C3 Mini ----------------
-    xU1 = xC1 + 3.0
+    xU1 = xC1 + 7.4
     u1 = elm.Ic(
         pins=[
             elm.IcPin(name="VBUS", side="left", slot="3/3", anchorname="VBUS"),
@@ -118,12 +118,36 @@ with schemdraw.Drawing(file=out, show=False) as d:
         ],
         size=(5.8, 5.6),
         pinspacing=1.9,
-        label="U1\nLOLIN C3 Mini v2.1\nESP32-C3FH4\nME6211C33 (500 mA)\nWS2812B op IO7\nknoppen RST, IO9",
+        label="U1\nLOLIN C3 Mini v2.1\nESP32-C3FH4\nvoeding via 3V3-pin\n(ME6211 alleen bij USB)\nWS2812B op IO7, knoppen RST, IO9",
         lblsize=9.5,
     ).theta(0).anchor("VBUS").at((xU1, yB))
     d += u1
     U = {k: tuple(u1.absanchors[k]) for k in ("VBUS", "GND", "V33", "EN", "IO10", "IO3", "IO1", "IO0")}
-    W(d, (xC1, yB), U["VBUS"])
+    # VBUS (USB, LOLIN 5V pin) only feeds D2; C1 is NOT on VBUS.
+    xVb = xU1 - 1.5
+    W(d, (xD2a, yD2), (xVb, yD2), (xVb, yB), U["VBUS"])
+    net(d, (xVb - 0.15, yD2 + 0.2), "VBUS", loc="left")
+    # U3: low-dropout 3.3 V regulator from C1 (B) to the 3V3 pin.
+    u3 = elm.Ic(
+        pins=[
+            elm.IcPin(name="IN", side="left", slot="1/1", anchorname="VIN"),
+            elm.IcPin(name="OUT", side="right", slot="1/1", anchorname="VOUT"),
+            elm.IcPin(name="GND", side="bottom", slot="1/1", anchorname="GND"),
+        ],
+        size=(2.6, 2.2),
+    ).theta(0).anchor("VIN").at((xC1 + 1.6, yB))
+    d += u3
+    W(d, (xC1, yB), (xC1 + 1.6, yB))
+    d += elm.Ground().at(tuple(u3.absanchors["GND"]))
+    d += elm.Label().at((xC1 + 2.9, yB - 2.9)).label("U3  MCP1825S-3302E/AB\n(TO-220, 3,3 V, 500 mA)", loc="bottom", fontsize=9.5)
+    xO = xC1 + 4.6
+    yTop = yB + 3.2
+    vout = tuple(u3.absanchors["VOUT"])
+    W(d, vout, (xO, vout[1]), (xO, yTop), (U["V33"][0] + 0.9, yTop), (U["V33"][0] + 0.9, U["V33"][1]), U["V33"])
+    dot(d, (xO + 0.8, yTop))
+    d += elm.Capacitor().endpoints((xO + 0.8, yTop), (xO + 0.8, yTop - 2.0)).label("C2\n1 µF", loc="right", fontsize=9.5)
+    d += elm.Ground().at((xO + 0.8, yTop - 2.0))
+    net(d, (xO + 0.1, yTop + 0.15), "3V3", loc="top")
     W(d, U["GND"], (U["GND"][0] - 0.8, U["GND"][1]))
     d += elm.Ground().at((U["GND"][0] - 0.8, U["GND"][1]))
 
@@ -183,7 +207,7 @@ with schemdraw.Drawing(file=out, show=False) as d:
         pins=[elm.IcPin(name=n, side="right", slot=f"{6 - i}/6", anchorname=a) for i, (n, a) in enumerate(j2pins)],
         size=(3.6, 7.2),
         pinspacing=1.2,
-    ).theta(0).anchor("Q1").at((x0 + 9.0, -6.6))
+    ).theta(0).anchor("Q1").at((x0 + 9.0, -10.0))
     d += j2
     Q = {a: tuple(j2.absanchors[a]) for _, a in j2pins}
     d += elm.Label().at((Q["Q1"][0] - 1.2, Q["Q1"][1] + 1.0)).label("J2  RJ12 – doorlus (bijv. laadpaal)", fontsize=11)
