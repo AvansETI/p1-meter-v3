@@ -40,6 +40,16 @@ canvas{width:100%;height:150px;display:block}
 .msg.err{color:var(--bad)}.msg.ok{color:var(--ok)}
 .hide{display:none}
 .row{display:flex;gap:6px;align-items:center}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);overflow-x:auto;margin:6px 0}
+.tabs button{margin:0;background:transparent;color:var(--fg);border:0;border-bottom:3px solid transparent;border-radius:0;padding:8px 14px}
+.tabs button.on{border-bottom-color:var(--acc);color:var(--acc);font-weight:600}
+.tab[hidden]{display:none}
+table{width:100%;border-collapse:collapse;font-size:.88em}
+td,th{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mut);font-weight:500}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+td.lv{white-space:nowrap}
+.lv-warning{color:var(--warnfg);font-weight:600}.lv-error{color:var(--bad);font-weight:600}.lv-debug{color:var(--mut)}
 </style>
 </head>
 <body>
@@ -48,6 +58,14 @@ canvas{width:100%;height:150px;display:block}
 <div id="warn" class="banner hide"><b>No password set.</b> Anyone on the local network can change the settings and start an update. Set a password under Settings. The traffic is plain HTTP (not encrypted): do not reuse a password you use elsewhere.</div>
 <div id="offline" class="banner hide">No connection to the meter.</div>
 
+<nav class="tabs" id="tabs" role="tablist">
+<button type="button" data-tab="dashboard" class="on">Dashboard</button>
+<button type="button" data-tab="data">Data</button>
+<button type="button" data-tab="logging">Logging</button>
+<button type="button" data-tab="settings">Settings</button>
+</nav>
+
+<div class="tab" id="tab-dashboard">
 <section>
 <h2>Status</h2>
 <dl>
@@ -71,7 +89,30 @@ canvas{width:100%;height:150px;display:block}
 <h2>Dashboard</h2>
 <div id="charts"></div>
 </section>
+</div>
 
+<div class="tab" id="tab-data" hidden>
+<section>
+<h2>Meter data</h2>
+<table id="dtab"><tbody></tbody></table>
+<p class="cap">Latest values of the last telegram. Raw JSON: <a href="/data">/data</a></p>
+</section>
+</div>
+
+<div class="tab" id="tab-logging" hidden>
+<section>
+<h2>Event log</h2>
+<div class="row">
+<select id="llevel" style="width:auto"><option value="debug">debug</option><option value="info" selected>info</option><option value="warning">warning</option><option value="error">error</option></select>
+<button type="button" class="sec" id="lrefresh" style="margin:0">Refresh</button>
+</div>
+<table id="ltab"><tbody></tbody></table>
+<p class="cap" id="lcap"></p>
+<p class="cap">Raw JSON: <a href="/logging">/logging</a></p>
+</section>
+</div>
+
+<div class="tab" id="tab-settings" hidden>
 <section>
 <h2>Settings</h2>
 <div id="loginbox" class="hide">
@@ -149,6 +190,7 @@ canvas{width:100%;height:150px;display:block}
 </form>
 </div>
 </section>
+</div>
 </main>
 <script>
 (function(){
@@ -275,10 +317,51 @@ function draw(c,d){
  });
 }
 var lastData=null;
+var DT=[['power_consumption','Power consumption','kW'],['power_production','Power production','kW'],
+ ['energy_consumption1','Energy consumption, tariff 1','kWh'],['energy_consumption2','Energy consumption, tariff 2','kWh'],
+ ['energy_production1','Energy production, tariff 1','kWh'],['energy_production2','Energy production, tariff 2','kWh']];
+function row(tb,k,v,u){
+ var tr=document.createElement('tr'),a=document.createElement('th'),b=document.createElement('td');
+ a.textContent=k;b.textContent=v+(u&&v!=='-'?' '+u:'');b.className='num';
+ tr.appendChild(a);tr.appendChild(b);tb.appendChild(tr);
+}
+function showData(d){
+ var tb=$('dtab').tBodies[0];tb.textContent='';
+ DT.forEach(function(r){var a=d[r[0]];row(tb,r[1],a&&a.length?a[a.length-1]:'-',r[2])});
+ row(tb,'DSMR version',d.DSMRVersion||'-','');
+ row(tb,'DSMR timestamp',d.DSMRTimestamp||'-','');
+ row(tb,'Firmware',d.firmware_version||'-','');
+ row(tb,'Kit time',d.timestamp?d.timestamp.replace('T',' '):'not synchronised','');
+}
+function logs(){
+ fetch('/logging?level='+encodeURIComponent($('llevel').value),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+  var tb=$('ltab').tBodies[0];tb.textContent='';
+  var e=(j.entries||[]).slice().reverse();
+  e.forEach(function(x){
+   var tr=document.createElement('tr'),t=document.createElement('td'),l=document.createElement('td'),m=document.createElement('td');
+   t.textContent=x.timestamp?x.timestamp.replace('T',' ').replace(/[+-]\d\d:\d\d$/,''):'+'+Math.round(x.uptime_ms/1000)+' s';
+   l.textContent=x.level;l.className='lv lv-'+x.level;m.textContent=x.message;
+   tr.appendChild(t);tr.appendChild(l);tr.appendChild(m);tb.appendChild(tr);
+  });
+  txt('lcap',e.length+' of '+j.total+' events'+(j.dropped?', '+j.dropped+' older ones were dropped':''));
+ }).catch(function(){});
+}
+var curTab='dashboard';
+function showTab(name){
+ if(!/^(dashboard|data|logging|settings)$/.test(name))name='dashboard';
+ curTab=name;
+ ['dashboard','data','logging','settings'].forEach(function(t){$('tab-'+t).hidden=(t!==name)});
+ Array.prototype.forEach.call(document.querySelectorAll('#tabs button'),function(b){b.classList.toggle('on',b.dataset.tab===name)});
+ if(name==='dashboard'&&lastData)CH.forEach(function(c){draw(c,lastData)});
+ if(name==='data'&&lastData)showData(lastData);
+ if(name==='logging')logs();
+ if(name==='settings')showSettings();
+}
 function data(){
  fetch('/data',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
   lastData=d;
-  CH.forEach(function(c){draw(c,d)});
+  if(curTab==='dashboard')CH.forEach(function(c){draw(c,d)});
+  if(curTab==='data')showData(d);
   if(d.time_synced&&d.unix){
    var m=/([+-])(\d\d):(\d\d)$/.exec(d.timestamp||'');
    tzShift=m?(m[1]==='-'?-1:1)*(parseInt(m[2],10)*60+parseInt(m[3],10)):0;
@@ -405,12 +488,19 @@ function init(){
   if(!confirm('Remove the password? Anyone on the network can then change the settings.'))return;
   post($('fPw'),'/api/password',{current:$('pcur').value,remove:true},'Password removed.',pwDone);
  };
+ Array.prototype.forEach.call(document.querySelectorAll('#tabs button'),function(b){
+  b.onclick=function(){location.hash=b.dataset.tab==='dashboard'?'':b.dataset.tab;showTab(b.dataset.tab)};
+ });
+ window.addEventListener('hashchange',function(){showTab(location.hash.replace('#',''))});
+ $('llevel').onchange=logs;$('lrefresh').onclick=logs;
+ setInterval(function(){if(curTab==='logging')logs()},5000);
  getSession().then(status);
  data();
+ showTab(location.hash.replace('#',''));
  setInterval(status,5000);
  setInterval(data,10000);
  setInterval(showClock,1000);
- window.addEventListener('resize',function(){if(lastData)CH.forEach(function(c){draw(c,lastData)})});
+ window.addEventListener('resize',function(){if(lastData&&curTab==='dashboard')CH.forEach(function(c){draw(c,lastData)})});
 }
 init();
 })();

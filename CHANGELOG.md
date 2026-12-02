@@ -7,6 +7,10 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+### Changed
+
+- Web interface: tabs. The default page (Dashboard) shows the status and the charts; the tabs Data (latest meter values), Logging (event log with level filter, refreshes every 5 s) and Settings hold the rest. The tab is kept in the URL (`#data`, `#logging`, `#settings`).
+
 ## [2026.12.4] - 2026-12-02
 
 Firmware V2.6 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1).
