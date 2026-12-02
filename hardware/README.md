@@ -1,7 +1,7 @@
 # SmartMeter v3 hardware (ESP32-C3) — work in progress
 
 This directory holds the **hardware** only; the firmware lives in [`../firmware`](../firmware).
-`notes/v4-ideal-diode/` contains the v4 redesign work (concept schematic, draft BOM, simulations).
+`notes/v3.1/` contains the v3.1 redesign work (concept schematic, draft BOM, simulations).
 
 Recovered on 2026-11-24 from the design session of 2026-11-10; the original working
 directory was lost. Kept on a local branch only.

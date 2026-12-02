@@ -1,4 +1,4 @@
-# v4 ontwerpnotities: ideale diode tussen C1 en VBUS (2026-12-02)
+# v3.1 ontwerpnotities: ideale diode tussen C1 en VBUS (2026-12-02)
 
 Doel: USB-only start (inrush in C1 = 10 000 uF) oplossen zonder C1 te vergroten. C1 blijft 10 000 uF.
 Alles hier is werkdocumentatie; er is nog geen schema/print aangepast.
@@ -79,9 +79,9 @@ Eigen low-dropout-regelaar (C1 -> LDO -> 3V3-pin); de LDO op de LOLIN (ME6211, r
   - Met USB: twee regelaars op 3V3; de hoogste uitgang wint, de andere staat uit. Onschadelijk.
   - USB-modus: ESP start uit de ME6211 (max ca. 0,5 A), C1 laadt via D2 -> A -> Q1 (<= 0,2 A); USB-piek kort ca. 0,4-0,6 A.
 
-## Concept v4 (voorstel, 2026-12-02): schema en onderdelenlijst
-- `schematic-v4.png/svg` (gegenereerd met scripts/schematic.py, schemdraw): Q1 -> B (C1 + U3 IN); U3 (MCP1825S-3302E/AB, TO-220) -> 3V3-pin van U1
+## Concept v3.1 (voorstel, 2026-12-02): schema en onderdelenlijst
+- `schematic-v3.1.png/svg` (gegenereerd met scripts/schematic.py, schemdraw): Q1 -> B (C1 + U3 IN); U3 (MCP1825S-3302E/AB, TO-220) -> 3V3-pin van U1
   (C2 1 uF); de 5V-pin (VBUS) van U1 gaat alleen naar D2 (anode), D2-kathode naar A. C1 hangt dus niet meer aan VBUS.
-- `BOM-v4-draft.csv`: U3 en C2 toegevoegd, C1 6800-10 000 uF, D2-opmerking.
+- `BOM-v3.1-draft.csv`: U3 en C2 toegevoegd, C1 6800-10 000 uF, D2-opmerking.
 - Open punten: print (build.py/KiCad 7 niet beschikbaar in deze omgeving), C1-maat en plaats (liggend boven de print), doos,
   prototypemeting: stroom uit U3 zonder USB (terugvoeding door ME6211), overgang USB <-> meter, VDD tijdens WiFi-start.
