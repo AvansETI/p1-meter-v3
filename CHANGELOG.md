@@ -7,6 +7,12 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+### Changed
+
+- NTP: the server name is resolved first and the SNTP client is given the IP address (logged as "NTP server X is a.b.c.d"); a failing lookup is logged as such and counts as a failed attempt. In the background the lookup runs in its own task, so a slow DNS server does not block the P1 reading.
+- Faster NTP retries: an attempt counts as failed after 5 s (was 30 s) and the retry delay after a failed sync is 5 s, 10 s, 20 s, 40 s, 80 s, 160 s, then 300 s (was 15 s up to 300 s). The clock is set soon after the network starts working.
+- Web interface: tabs. The default page (Dashboard) shows the status and the charts; the tabs Data (latest meter values), Logging (event log with level filter, refreshes every 5 s) and Settings hold the rest. The tab is kept in the URL (`#data`, `#logging`, `#settings`).
+
 ## [2026.12.4] - 2026-12-02
 
 Firmware V2.6 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1).

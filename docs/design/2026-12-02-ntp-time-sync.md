@@ -14,7 +14,7 @@ interval, a real "synchronised" state, retry/backoff, time zone, and local times
 | Topic | Decision |
 |---|---|
 | Structure | New `TimeSync.h/.cpp`. Pure logic (interval, max age, ISO formatting) has no Arduino/IDF dependency, so it is covered by a host test like `tests/ota_host_test.cpp`. |
-| Client | ESP-IDF SNTP (`esp_sntp`), poll mode, 3 servers (default `pool.ntp.org`, `time.google.com`, `time.cloudflare.com`), kept in NVS namespace `time` (`srv1..3`, `tz`) with these defaults. The web UI for them is #9; here only the storage and defaults. |
+| Client | (From 2026.12.5 the server name is resolved first, in a background task, and the SNTP client gets the IP address.) ESP-IDF SNTP (`esp_sntp`), poll mode, 3 servers (default `pool.ntp.org`, `time.google.com`, `time.cloudflare.com`), kept in NVS namespace `time` (`srv1..3`, `tz`) with these defaults. The web UI for them is #9; here only the storage and defaults. |
 | Offset measurement | Override the weak `sntp_sync_time(struct timeval*)` hook: it is called with the NTP time before the clock is touched, so `offset = ntp - now` is measured first. Then step (`settimeofday`) when `|offset| >= 1 s`, otherwise slew (`adjtime`). **Spike first**: confirm the hook is overridable in the pinned Arduino core; fallback is a sync-completed callback that compares against an `esp_timer`-based clock estimate. |
 | Clock | System clock = UTC. `TZ` env only used for the local strings. Zone names map through a small table to POSIX rules (default `Europe/Amsterdam` = `CET-1CEST,M3.5.0,M10.5.0/3`). Unknown name: log and keep the default. |
 
@@ -32,8 +32,8 @@ interval, a real "synchronised" state, retry/backoff, time zone, and local times
 
 ## Failure, backoff and "not synchronised"
 
-- A sync that has not completed within `interval + 30 s` (or 30 s at boot) counts as failed: warning in the log,
-  switch to the next server, retry after `min(15 s * 2^n, 300 s)` (+jitter); `n` resets on success.
+- A sync attempt that gets no answer within 5 s counts as failed (changed from 30 s in 2026.12.5): warning in the log,
+  switch to the next server, retry after `min(5 s * 2^n, 300 s)` (+jitter); `n` resets on success.
 - `synced = last_sync_ok && age <= max_age`, with `max_age = min(6 h, 4 s / max(drift_ppm, 50 ppm))`
   (margin 1 s under the 5 s requirement). Not synced at boot until the first success. Going unsynced and
   becoming synced again are logged. The compile-time/zero-clock check stays as an extra guard, but is no longer
