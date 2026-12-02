@@ -11,7 +11,7 @@
 <body>
   <a class="skip" href="#install">Skip to the installer</a>
   <main>
-    <h1>P1 Smart Meter firmware @VERSION@</h1>
+    <h1>P1 Smart Meter firmware</h1>
     <p>Flash the newest stable firmware onto a SmartMeter kit with a LOLIN C3 Mini (ESP32-C3) from your browser.
        Nothing needs to be installed.</p>
 
@@ -21,9 +21,9 @@
         <li>SmartMeter hardware <strong>v3.0</strong></li>
         <li>SmartMeter hardware <strong>v3.1</strong></li>
       </ul>
-      <p>Both use the LOLIN C3 Mini. This page installs version <strong>@VERSION@</strong>
+      <p>Both use the LOLIN C3 Mini. This page installs version <strong>@STABLE@</strong>
          (<a href="@RELEASE_URL@">release page</a>,
-         <a href="firmware/@VERSION@/release-notes.md">release notes</a>).</p>
+         <a href="firmware/@STABLE@/release-notes.md">release notes</a>).</p>
     </section>
 
     <section aria-labelledby="browser">
@@ -45,8 +45,12 @@
         <li>Wait until the installation is finished. The whole flash is erased, so earlier WiFi and MQTT settings are lost.</li>
       </ol>
       <div id="install">
-        <esp-web-install-button manifest="manifest.json">
-          <button slot="activate" type="button" class="install">Install version @VERSION@</button>
+        <p id="build-pick" data-stable="@STABLE@" data-beta="@BETA@" hidden>
+          <label for="build">Version</label>
+          <select id="build"></select>
+        </p>
+        <esp-web-install-button id="flash" manifest="manifest-stable.json">
+          <button slot="activate" type="button" class="install" id="flash-btn">Install version @STABLE@</button>
           <span slot="unsupported" class="warning">This browser does not support Web Serial. Use Chrome or Edge.</span>
           <span slot="not-allowed" class="warning">Open this page via https or http://localhost.</span>
         </esp-web-install-button>
@@ -57,6 +61,26 @@
         <p>Start the bootloader by hand: hold the board button (GPIO9), press RST, release the button
            and try again.</p>
       </details>
+      <script>
+        (function () {
+          var pick = document.getElementById('build-pick');
+          var stable = pick.dataset.stable, beta = pick.dataset.beta;
+          if (!beta) return;
+          var sel = document.getElementById('build');
+          [['stable', 'Release ' + stable, 'manifest-stable.json', stable],
+           ['beta', 'Beta ' + beta, 'manifest-beta.json', beta]].forEach(function (o) {
+            var opt = document.createElement('option');
+            opt.value = o[2]; opt.textContent = o[1]; opt.dataset.v = o[3];
+            sel.appendChild(opt);
+          });
+          pick.hidden = false;
+          sel.addEventListener('change', function () {
+            document.getElementById('flash').setAttribute('manifest', sel.value);
+            document.getElementById('flash-btn').textContent =
+              'Install version ' + sel.options[sel.selectedIndex].dataset.v;
+          });
+        })();
+      </script>
     </section>
 
     <section aria-labelledby="next">
