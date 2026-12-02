@@ -7,7 +7,7 @@ The repository has three clearly separated parts:
 |---|---|
 | [`hardware/`](hardware/) | Printed circuit board (KiCad), Gerbers, bill of materials, design notes, verification and simulation. |
 | [`enclosure/`](enclosure/) | Enclosure: complete redesign (still to do). |
-| [`firmware/`](firmware/) | ESP32-C3 firmware (`firmware/sm-esp32c3`, Arduino/PlatformIO) and the web flasher. |
+| [`firmware/`](firmware/) | ESP32-C3 firmware (`firmware/sm-esp32c3`, Arduino/PlatformIO) and the web flasher (releases: [CHANGELOG](CHANGELOG.md)). |
 
 ## Status
 

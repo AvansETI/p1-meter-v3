@@ -85,6 +85,11 @@
 // Homeserver credentials
 #include "MqttSendlab.h"
 
+// Release version (YEAR.MONTH.N), set by the release build with -DFW_VERSION
+#ifndef FW_VERSION
+#define FW_VERSION "dev"
+#endif
+
 #define DEBUG
 
 #ifdef DEBUG
@@ -1334,7 +1339,8 @@ void handleDataApi() {
   appendSeries(dataJson, "energy_production1", dataEnergyProduction1);
   appendSeries(dataJson, "energy_production2", dataEnergyProduction2);
   dataJson = dataJson + "\"DSMRVersion\":\"" + DSMRVersion +
-             "\",\"DSMRTimestamp\":\"" + DSMRTimestamp + "\"}";
+             "\",\"DSMRTimestamp\":\"" + DSMRTimestamp +
+             "\",\"firmware_version\":\"" + FW_VERSION + "\"}";
 
   server.send(200, "text/json", dataJson);
 }
@@ -1537,7 +1543,7 @@ Version :   V2.0
       smLog(SM_LOG_ERROR, "Start-up after a crash or watchdog reset (reason %d)", (int) reason);
       break;
     default:
-      smLog(SM_LOG_INFO, "Start-up, firmware V2.1, reset reason %d", (int) reason);
+      smLog(SM_LOG_INFO, "Start-up, firmware %s, reset reason %d", FW_VERSION, (int) reason);
       break;
   }
 }

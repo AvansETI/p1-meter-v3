@@ -128,19 +128,73 @@ OTA itself is not implemented yet.
 3. Note the EMON ID shown on the page (`2026-MNEXT-EMON-V02-…`); it is also printed on the
    USB serial output at start-up.
 
-## Web flasher
+## Web flasher and releases
 
-The folder `webflash/` holds an esp-web-tools page (`index.html`) and `manifest.json`.
+Pages URL: https://avanseti.github.io/p1-meter-v3/ (to be confirmed after enabling Pages:
+Settings → Pages → Source: GitHub Actions).
 
-1. Run `./build.sh` (needs `arduino-cli`). It installs the esp32 core and libraries,
-   compiles with the Minimal SPIFFS partition table and copies the merged image
-   (bootloader + partition table + application, offset 0) to
-   `webflash/sm-esp32c3.merged.bin`.
-2. Serve the folder: `python3 -m http.server 8000 --directory webflash`.
-3. Open http://localhost:8000 in Chrome or Edge and click **Install**. Web Serial only
-   works on `https://` or `localhost`.
+The page installs the newest stable release from Chrome or Edge (desktop) or Chrome on Android
+over USB-C. It shows the version, hardware revisions (v3.0 and v3.1), the bootloader fallback,
+the next steps after flashing and the license and source information. The installer script
+`esp-web-tools` is loaded from unpkg.com at the exact version 10.0.1 (`crossorigin`); there is
+no Subresource Integrity hash because unpkg rewrites the `?module` variant of the file, so a
+hash would not be stable.
+
+### How the site is built
+
+The site is not committed. `.github/workflows/release.yml` (job `pages`) assembles it from the
+release build artifacts and the template in `site/` (`index.html`, `style.css`; the placeholders
+such as `@VERSION@` are replaced with `sed`) and deploys it with `actions/deploy-pages`:
+
+| URL (relative to the site) | Content |
+|---|---|
+| `/` | Web flasher page |
+| `/manifest.json` | esp-web-tools manifest: merged image, chip family ESP32-C3, offset 0 |
+| `/ota/latest.json` | OTA manifest of the latest stable release (the `manifest.json` of the release: version, hardware revisions, `min_upgrade_from`, files with `url` relative to the site root, `sha256` and size) |
+| `/firmware/<version>/` | `sm-esp32c3.app.bin`, `sm-esp32c3.merged.bin`, `SHA256SUMS`, `manifest.json`, `release-notes.md` |
+| `/licenses/` | `LICENSE`, `NOTICE`, `THIRD-PARTY-LICENSES.md`, `LGPL-2.1.txt`, `components.txt`, `SOURCE.txt` |
+
+Only the latest stable release is on the site. `.github/workflows/ci.yml` runs a secret scan
+(gitleaks) and a compile check on every push and pull request.
+
+### Cut a release
+
+1. Move the entries of `[Unreleased]` in `CHANGELOG.md` to a new top section
+   `## [YYYY.M.N] - YYYY-MM-DD` (`N` starts at 0 each month).
+2. Check that `THIRD-PARTY-LICENSES.md` lists the versions pinned in the workflow.
+3. Tag the commit as `YYYY.M.N` (no `v`) and push the tag: `git tag 2026.12.0 && git push origin 2026.12.0`.
+
+The workflow fails when the tag, the top CHANGELOG version and the version compiled into the
+firmware (`FW_VERSION`, shown in the start-up log and in `GET /data` as `firmware_version`)
+differ, or when `THIRD-PARTY-LICENSES.md` does not list the exact versions of the core and the
+libraries of the build. It then builds (esp32 core 3.3.12, WiFiManager 2.0.17, ArduinoJson 7.4.3),
+creates the GitHub release with all files and deploys the site.
+
+### Withdraw a bad release and roll back
+
+1. Delete the release and the tag on GitHub (the tag: `git push origin :refs/tags/<bad tag>`).
+2. Run the workflow **Release** manually (Actions → Release → Run workflow) with `tag` set to the
+   previous good release. Only the `pages` job runs: it downloads the assets of that release,
+   verifies `SHA256SUMS` and redeploys the site with them. The `github-pages` environment must
+   allow deployments from the branch used for the run.
+
+Kits that already installed the bad version need a newer release; a lower version is not
+installed by the OTA client.
+
+### Pending
+
+- TODO: signing. The release is not signed yet and the manifest has no signature field. The
+  signing step (key as a CI secret, public key in the firmware, signature over the app binary)
+  is added when the owner has set up the key; the place is marked in `release.yml`.
+- TODO: key rotation. Document the procedure when the signing key exists.
+
+### Local test
+
+`./build.sh` builds into `./out` (ignored by git; `VERSION=…` sets `FW_VERSION`, default `dev`).
+`./build.sh serve` also assembles a test copy of the site in `./out/site` and serves it with
+`python3 -m http.server` on http://localhost:8000. Web Serial only works on `https://` or
+`localhost`.
 
 Without hosting: open https://espressif.github.io/esptool-js/, connect, and write
-`sm-esp32c3.merged.bin` at address `0x0`.
-
-`webflash/sm-esp32c3.app.bin` is the application only, for a future OTA update.
+`sm-esp32c3.merged.bin` at address `0x0`. `sm-esp32c3.app.bin` is the application only, for
+OTA updates.

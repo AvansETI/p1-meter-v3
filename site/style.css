@@ -1,0 +1,94 @@
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --fg: #1b1f23;
+  --muted: #eef1f4;
+  --accent: #0b5cad;
+  --accent-fg: #ffffff;
+  --warn-bg: #fff3cd;
+  --warn-fg: #5c4400;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171a;
+    --fg: #e6e9ec;
+    --muted: #242a30;
+    --accent: #5aa9f0;
+    --accent-fg: #0b1117;
+    --warn-bg: #4a3b00;
+    --warn-fg: #ffe9a6;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+a { color: var(--accent); }
+
+code {
+  background: var(--muted);
+  padding: 0 .25rem;
+  border-radius: .2rem;
+  overflow-wrap: anywhere;
+}
+
+.skip {
+  position: absolute;
+  left: -999px;
+}
+
+.skip:focus {
+  left: 1rem;
+  top: 1rem;
+  background: var(--bg);
+  padding: .5rem;
+}
+
+.warning {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  padding: .75rem 1rem;
+  border-radius: .3rem;
+}
+
+.warning[hidden] { display: none; }
+
+.install {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border: 0;
+  border-radius: .4rem;
+  padding: .8rem 1.4rem;
+  font: inherit;
+  font-weight: 600;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.install:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+details {
+  margin-top: 1rem;
+  background: var(--muted);
+  padding: .5rem 1rem;
+  border-radius: .3rem;
+}
+
+summary { cursor: pointer; }
