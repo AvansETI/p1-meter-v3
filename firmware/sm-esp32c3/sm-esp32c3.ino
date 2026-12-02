@@ -413,8 +413,8 @@ Version :      DMK, Initial code
   // Automatic updates (V2.2), stored by otaSaveSettings() in the NVS namespace "ota"
   WiFiManagerParameter wmp_ota_text("<br/>Firmware updates:</br>");
   wifiManager.addParameter(&wmp_ota_text);
-  WiFiManagerParameter custom_ota_enabled("ota_enabled", "Automatic updates", "T", 2,
-                                          otaEnabled() ? "type=\"checkbox\" checked" : "type=\"checkbox\"");
+  WiFiManagerParameter custom_ota_enabled("ota_enabled", "Automatic updates (on or off)", otaEnabled() ? "on" : "off", 4,
+                                          "pattern=\"on|off\"");
   WiFiManagerParameter custom_ota_channel("ota_channel", "Update channel: stable or prerelease", otaChannel(), 12,
                                           "pattern=\"stable|prerelease\"");
   wifiManager.addParameter(&custom_ota_enabled);
@@ -464,7 +464,7 @@ Version :      DMK, Initial code
     if( !writeAppConfig(&app_config) ) {
       smLog(SM_LOG_ERROR, "Could not save the configuration");
     }
-    otaSaveSettings(custom_ota_enabled.getValue()[0] == 'T', custom_ota_channel.getValue());
+    otaSaveSettings(strcmp(custom_ota_enabled.getValue(), "off") != 0, custom_ota_channel.getValue());
   }
 
   // Update check before MQTT starts (hard 5 s budget, nothing at all when auto-update is off)

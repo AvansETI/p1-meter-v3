@@ -195,7 +195,7 @@ such as `@VERSION@` are replaced with `sed`) and deploys it with `actions/deploy
 |---|---|
 | `/` | Web flasher page |
 | `/manifest.json` | esp-web-tools manifest: merged image, chip family ESP32-C3, offset 0 |
-| `/ota/latest.json` | OTA manifest of the latest stable release (the `manifest.json` of the release: version, hardware revisions, `min_upgrade_from`, files with `url` relative to the site root, `sha256` and size) |
+| `/stable.json`, `/prerelease.json` | OTA manifest of the newest stable / any release (the release `manifest.json` with absolute https URLs: version, hardware revisions, `min_upgrade_from`, files with `sha256` and size, signature) |
 | `/firmware/<version>/` | `sm-esp32c3.app.bin`, `sm-esp32c3.merged.bin`, `SHA256SUMS`, `manifest.json`, `release-notes.md` |
 | `/licenses/` | `LICENSE`, `NOTICE`, `THIRD-PARTY-LICENSES.md`, `LGPL-2.1.txt`, `components.txt`, `SOURCE.txt` |
 

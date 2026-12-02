@@ -328,7 +328,6 @@ jobs:
           fw="_site/firmware/$TAG"
           mkdir -p "$fw" _site/ota _site/licenses
           cp assets/sm-esp32c3.app.bin assets/sm-esp32c3.merged.bin assets/sm-esp32c3.app.bin.sig assets/SHA256SUMS assets/manifest.json assets/release-notes.md "$fw/"
-          cp assets/manifest.json _site/ota/latest.json
           cp assets/LICENSES/* _site/licenses/
           # Plain .txt copies so that browsers show them instead of downloading them
           cp assets/LICENSES/LICENSE _site/licenses/LICENSE.txt
@@ -347,6 +346,54 @@ jobs:
                               "parts": [{"path": f"firmware/{tag}/sm-esp32c3.merged.bin", "offset": 0}]}],
               }, f, indent=2)
               f.write("\n")
+          PY
+
+          # OTA manifests per channel: stable = newest non-prerelease, prerelease = newest of any kind.
+          # The pages artifact replaces the whole site, so the files of those releases are included.
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          tag = os.environ["TAG"]
+          base = "https://avanseti.github.io/p1-meter-v3"
+          names = ("manifest.json", "sm-esp32c3.app.bin", "sm-esp32c3.app.bin.sig", "release-notes.md")
+          listed = json.loads(subprocess.check_output(
+              ["gh", "release", "list", "--exclude-drafts", "--limit", "200", "--json", "tagName,isPrerelease"], text=True))
+          pre = {r["tagName"]: r["isPrerelease"] for r in listed
+                 if re.fullmatch(r"[0-9]{4}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)", r["tagName"])}
+          pre.setdefault(tag, False)  # the release job may not have created this release yet
+          order = sorted(pre, key=lambda t: tuple(int(x) for x in t.split(".")), reverse=True)
+
+          def load(t):
+              d = f"_site/firmware/{t}"
+              if t != tag:
+                  os.makedirs(d, exist_ok=True)
+                  cmd = ["gh", "release", "download", t, "--dir", d, "--clobber"]
+                  for n in names:
+                      cmd += ["--pattern", n]
+                  subprocess.check_call(cmd)
+              m = json.load(open(f"{d}/manifest.json"))
+              return m if "signature" in m else None  # releases from before OTA have no signature
+
+          def absolute(t, m):
+              for f in m["files"]:
+                  f["url"] = f"{base}/{f['url']}"
+              m["signature"]["url"] = f"{base}/{m['signature']['url']}"
+              if "release_notes" in m:
+                  m["release_notes"] = f"{base}/{m['release_notes']}"
+              return m
+
+          channels = {"prerelease": lambda t: True, "stable": lambda t: not pre[t]}
+          for channel, accept in channels.items():
+              for t in order:
+                  if not accept(t):
+                      continue
+                  m = load(t)
+                  if m is None:
+                      continue
+                  for path in (f"_site/ota/{channel}.json", f"_site/{channel}.json"):
+                      with open(path, "w") as f:
+                          json.dump(absolute(t, json.loads(json.dumps(m))), f, indent=2)
+                          f.write("\n")
+                  break
           PY
 
           repo_url="${SERVER_URL}/${GH_REPO}"

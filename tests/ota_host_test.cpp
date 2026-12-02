@@ -44,25 +44,37 @@ static void testBackoff()
   CHECK(otaNextCheckDelaySeconds(0) == 24UL * 3600UL);
   CHECK(otaNextCheckDelaySeconds(0xFFFFFFFFUL) <= 30UL * 3600UL);
   CHECK(otaNextCheckDelaySeconds(0xFFFFFFFFUL) >= 24UL * 3600UL);
+  CHECK(otaNextDelaySeconds(0, 0) == 24UL * 3600UL);
+  CHECK(otaNextDelaySeconds(1, 12345) == 600); // a failure is retried after the backoff, not after 24 h
+  CHECK(otaNextDelaySeconds(10, 12345) == 24UL * 3600UL);
 }
 
 static void testGate()
 {
   const uint32_t now = 1800000000UL;
-  CHECK(otaGate(true, now, 0, 0, false, 0) == OTA_GATE_OK);
-  CHECK(otaGate(false, now, 0, 0, false, 0) == OTA_GATE_DISABLED);
-  CHECK(otaGate(true, now, now - 299, 0, false, 0) == OTA_GATE_TOO_SOON);
-  CHECK(otaGate(true, now, now - 300, 0, false, 0) == OTA_GATE_OK);
-  CHECK(otaGate(true, now, now + 100, 0, false, 0) == OTA_GATE_TOO_SOON); // clock went back
-  CHECK(otaGate(true, now, now - 599, 1, false, 0) == OTA_GATE_BACKOFF);
-  CHECK(otaGate(true, now, now - 600, 1, false, 0) == OTA_GATE_OK);
-  CHECK(otaGate(true, now, now - 3600, 4, false, 0) == OTA_GATE_BACKOFF);
-  CHECK(otaGate(true, now, now - 24UL * 3600UL, 20, false, 0) == OTA_GATE_OK);
+  CHECK(otaGate(true, false, now, 0, 0, false, 0) == OTA_GATE_OK);
+  CHECK(otaGate(false, false, now, 0, 0, false, 0) == OTA_GATE_DISABLED);
+  CHECK(otaGate(true, false, now, now - 299, 0, false, 0) == OTA_GATE_TOO_SOON);
+  CHECK(otaGate(true, false, now, now - 300, 0, false, 0) == OTA_GATE_OK);
+  CHECK(otaGate(true, false, now, now + 100, 0, false, 0) == OTA_GATE_TOO_SOON); // clock went back
+  CHECK(otaGate(true, false, now, now - 599, 1, false, 0) == OTA_GATE_BACKOFF);
+  CHECK(otaGate(true, false, now, now - 600, 1, false, 0) == OTA_GATE_OK);
+  CHECK(otaGate(true, false, now, now - 3600, 4, false, 0) == OTA_GATE_BACKOFF);
+  CHECK(otaGate(true, false, now, now - 24UL * 3600UL, 20, false, 0) == OTA_GATE_OK);
   // Brown-out flag: 24 h, unknown time (0) blocks
-  CHECK(otaGate(true, now, 0, 0, true, now - 3600) == OTA_GATE_BROWNOUT);
-  CHECK(otaGate(true, now, 0, 0, true, 0) == OTA_GATE_BROWNOUT);
-  CHECK(otaGate(true, now, 0, 0, true, now - 24UL * 3600UL) == OTA_GATE_OK);
-  CHECK(otaGate(true, now, 0, 0, false, now - 3600) == OTA_GATE_OK);
+  CHECK(otaGate(true, false, now, 0, 0, true, now - 3600) == OTA_GATE_BROWNOUT);
+  CHECK(otaGate(true, false, now, 0, 0, true, 0) == OTA_GATE_BROWNOUT);
+  CHECK(otaGate(true, false, now, 0, 0, true, now - 24UL * 3600UL) == OTA_GATE_OK);
+  CHECK(otaGate(true, false, now, 0, 0, false, now - 3600) == OTA_GATE_OK);
+  // Pending verification blocks everything, also a manual check
+  CHECK(otaGate(true, true, now, 0, 0, false, 0) == OTA_GATE_PENDING_VERIFY);
+  CHECK(otaGate(true, true, now, now - 86400, 0, false, 0) == OTA_GATE_PENDING_VERIFY);
+  CHECK(otaGate(false, true, now, 0, 0, false, 0) == OTA_GATE_DISABLED);
+  // Power-on reset within 10 min after a brown-out
+  CHECK(otaBrownoutPowerOnRepeat(now, now - 599));
+  CHECK(!otaBrownoutPowerOnRepeat(now, now - 600));
+  CHECK(!otaBrownoutPowerOnRepeat(now, now - 3600));
+  CHECK(otaBrownoutPowerOnRepeat(now, now + 5)); // clock went back
 }
 
 static void testManifest()

@@ -10,6 +10,7 @@
 #define OTA_MIN_CHECK_INTERVAL_S   (5UL * 60UL)
 #define OTA_BACKOFF_MAX_S          (24UL * 3600UL)
 #define OTA_BROWNOUT_BLOCK_S       (24UL * 3600UL)
+#define OTA_BROWNOUT_POWERON_S     (10UL * 60UL)
 #define OTA_CHECK_INTERVAL_S       (24UL * 3600UL)
 #define OTA_CHECK_JITTER_S         (6UL * 3600UL)
 #define OTA_FAILURES_MAX           10
@@ -73,9 +74,16 @@ inline uint32_t otaNextCheckDelaySeconds(uint32_t random)
   return OTA_CHECK_INTERVAL_S + random % (OTA_CHECK_JITTER_S + 1);
 }
 
+// Delay to the next check: the backoff after a failure (failures > 0), else the normal schedule
+inline uint32_t otaNextDelaySeconds(uint8_t failures, uint32_t random)
+{
+  return failures > 0 ? otaBackoffSeconds(failures) : otaNextCheckDelaySeconds(random);
+}
+
 enum OtaGate {
   OTA_GATE_OK = 0,
   OTA_GATE_DISABLED,
+  OTA_GATE_PENDING_VERIFY,
   OTA_GATE_BROWNOUT,
   OTA_GATE_TOO_SOON,
   OTA_GATE_BACKOFF
@@ -86,6 +94,7 @@ inline const char *otaGateName(OtaGate g)
   switch( g ) {
     case OTA_GATE_OK:       return "ok";
     case OTA_GATE_DISABLED: return "auto-update off";
+    case OTA_GATE_PENDING_VERIFY: return "new image not verified yet";
     case OTA_GATE_BROWNOUT: return "brown-out in last 24 h";
     case OTA_GATE_TOO_SOON: return "less than 5 min since last check";
     case OTA_GATE_BACKOFF:  return "backoff after failure";
@@ -96,10 +105,13 @@ inline const char *otaGateName(OtaGate g)
 // Gate of a check. now_s and the NVS timestamps are Unix seconds; 0 = never.
 // enabled is true for the periodic and boot check when auto-update is on, and always true
 // for the manual check (which only bypasses the 24 h interval, not these rules).
-inline OtaGate otaGate(bool enabled, uint32_t now_s, uint32_t last_check_s, uint8_t failures,
-                       bool brownout_flag, uint32_t brownout_s)
+// pending_verify: the running image is not confirmed yet; no check or download may start, or the
+// rollback slot (the last known good image) would be erased.
+inline OtaGate otaGate(bool enabled, bool pending_verify, uint32_t now_s, uint32_t last_check_s,
+                       uint8_t failures, bool brownout_flag, uint32_t brownout_s)
 {
   if( !enabled ) return OTA_GATE_DISABLED;
+  if( pending_verify ) return OTA_GATE_PENDING_VERIFY;
   if( brownout_flag && !(brownout_s != 0 && now_s >= brownout_s && now_s - brownout_s >= OTA_BROWNOUT_BLOCK_S) ) {
     return OTA_GATE_BROWNOUT;
   }
@@ -107,6 +119,13 @@ inline OtaGate otaGate(bool enabled, uint32_t now_s, uint32_t last_check_s, uint
   if( last_check_s != 0 && since < OTA_MIN_CHECK_INTERVAL_S ) return OTA_GATE_TOO_SOON;
   if( failures > 0 && last_check_s != 0 && since < otaBackoffSeconds(failures) ) return OTA_GATE_BACKOFF;
   return OTA_GATE_OK;
+}
+
+// Power-on reset shortly after a brown-out (supply still unstable): the brown-out block is renewed.
+// Both times are Unix seconds.
+inline bool otaBrownoutPowerOnRepeat(uint32_t now_s, uint32_t brownout_s)
+{
+  return now_s < brownout_s || now_s - brownout_s < OTA_BROWNOUT_POWERON_S;
 }
 
 enum OtaManifestResult {

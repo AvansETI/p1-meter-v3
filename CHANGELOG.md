@@ -14,9 +14,14 @@ the git tag has the same name without a `v`.
   downloads in small steps while P1 reading and MQTT continue, verifies SHA-256 and the Ed25519
   signature over the new slot before switching to it, and rolls back to the previous image when
   the new one has no WiFi and no P1 or MQTT data within 5 min. Protected by a 5 min minimum
-  between checks, a backoff after failures, no update within 24 h after a brown-out, a limited
-  TX power and a verified TLS connection (ISRG Root X1, GTS Root R1).
-- Portal settings "Automatic updates" and update channel, `POST /update/check` and a dashboard
+  between checks, a backoff after failures (the next check follows the backoff, not the 24 h
+  schedule), no update within 24 h after a brown-out (also after a power-on reset within 10 min
+  of one), no check or download while the running image is not verified yet, a limited
+  TX power and a verified TLS connection (ISRG Root X1, GTS Root R1). The manifest and signature
+  files are read with a hard size cap and deadline.
+- Release workflow publishes `stable.json` and `prerelease.json` (under `/ota/` and in the site
+  root) with absolute https URLs; `ota/latest.json` is replaced by them.
+- Portal settings "Automatic updates (on or off)" and update channel, `POST /update/check` and a dashboard
   button, the `ota` object in `GET /data`, and `OTA ...` entries in the event log.
 - Build flag `HW_REVISION` (default `v3.0`) for the hardware revision check.
 

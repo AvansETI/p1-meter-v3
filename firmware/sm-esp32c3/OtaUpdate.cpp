@@ -73,6 +73,9 @@ static uint64_t nextTryMs = 0;
 static uint32_t lastCheckS = 0;
 
 static bool pendingVerify = false;
+static bool boFlag = false;           // brown-out block active
+static uint32_t boTs = 0;             // Unix time of the brown-out, set at the first time sync; 0 = unknown
+static bool boPowerOnCheck = false;   // power-on reset after a brown-out, judged at the first time sync
 static bool p1Seen = false;
 
 static OtaManifest manifest;
@@ -139,9 +142,10 @@ static bool isDevBuild()
   return !otaParseVersion(FW_VERSION, &v);
 }
 
+// Backoff while failures > 0, else 24 h plus jitter
 static void scheduleNextCheck()
 {
-  nextCheckMs = uptimeMs() + (uint64_t) otaNextCheckDelaySeconds(esp_random()) * 1000ULL;
+  nextCheckMs = uptimeMs() + (uint64_t) otaNextDelaySeconds(failures, esp_random()) * 1000ULL;
 }
 
 static bool channelValid(const char *channel)
@@ -168,10 +172,17 @@ notes:      The version of a rolled back image is the NVS value pending_ver, wri
   lastCheckS = prefs.getUInt("last_check", 0);
   prefs.getString("rolled_back_ver", rolledBackVersion, sizeof(rolledBackVersion));
 
-  if( esp_reset_reason() == ESP_RST_BROWNOUT ) {
+  boFlag = prefs.getBool("bo_flag", false);
+  boTs = prefs.getUInt("brownout_ts", 0);
+  esp_reset_reason_t resetReason = esp_reset_reason();
+  if( resetReason == ESP_RST_BROWNOUT ) {
+    boFlag = true;
+    boTs = 0; // the time is not synchronised yet, brownoutUpdate() stores it at the first sync
     prefs.putBool("bo_flag", true);
-    prefs.putUInt("brownout_ts", unixNow()); // 0 = unknown, filled in when the time is known
+    prefs.putUInt("brownout_ts", 0);
     otaLog(OTA_LOG_WARNING, "OTA brown-out reset, no update check for 24 h");
+  } else if( resetReason == ESP_RST_POWERON && boFlag ) {
+    boPowerOnCheck = true;
   }
 
   const esp_partition_t *other = esp_ota_get_next_update_partition(NULL);
@@ -220,11 +231,47 @@ void otaSaveSettings(bool enabled, const char *channel)
   prefs.putString("channel", settingChannel);
 }
 
+// Keeps the brown-out block uptime-safe: the time is only stored once it is synchronised, a
+// power-on reset within 10 min after a brown-out renews the block, and after 24 h the flag is cleared.
+static void brownoutUpdate(uint32_t now)
+{
+  if( !boFlag || now == 0 ) return;
+  if( boTs == 0 ) {
+    boTs = now;
+    boPowerOnCheck = false;
+    prefs.putUInt("brownout_ts", boTs);
+    return;
+  }
+  if( boPowerOnCheck ) {
+    boPowerOnCheck = false;
+    if( otaBrownoutPowerOnRepeat(now, boTs) ) {
+      boTs = now;
+      prefs.putUInt("brownout_ts", boTs);
+      otaLog(OTA_LOG_WARNING, "OTA power-on after brown-out, no update check for 24 h");
+      return;
+    }
+  }
+  if( now < boTs ) {
+    boTs = now;
+    prefs.putUInt("brownout_ts", boTs);
+  } else if( now - boTs >= OTA_BROWNOUT_BLOCK_S ) {
+    boFlag = false;
+    boTs = 0;
+    prefs.remove("bo_flag");
+    prefs.remove("brownout_ts");
+    otaLog(OTA_LOG_INFO, "OTA brown-out block ended");
+  }
+}
+
 // Gate of a check; logs nothing. Returns false with a reason when the check must be skipped.
 static bool gateOk(bool manual, const char **reason)
 {
   if( isDevBuild() ) {
     *reason = "dev build";
+    return false;
+  }
+  if( pendingVerify ) {
+    *reason = otaGateName(OTA_GATE_PENDING_VERIFY);
     return false;
   }
   if( !manual && !settingEnabled ) {
@@ -236,14 +283,8 @@ static bool gateOk(bool manual, const char **reason)
     *reason = "time not synchronised";
     return false;
   }
-  bool brownoutFlag = prefs.getBool("bo_flag", false);
-  uint32_t brownoutS = prefs.getUInt("brownout_ts", 0);
-  if( brownoutFlag && brownoutS == 0 ) {
-    uint32_t upS = (uint32_t)(uptimeMs() / 1000ULL);
-    brownoutS = now > upS ? now - upS : 1;
-    prefs.putUInt("brownout_ts", brownoutS);
-  }
-  OtaGate gate = otaGate(true, now, lastCheckS, failures, brownoutFlag, brownoutS);
+  brownoutUpdate(now);
+  OtaGate gate = otaGate(true, pendingVerify, now, lastCheckS, failures, boFlag, boTs);
   if( gate != OTA_GATE_OK ) {
     *reason = otaGateName(gate);
     return false;
@@ -278,15 +319,18 @@ static void clientPrepare(WiFiClientSecure &client, HTTPClient &http, uint32_t b
   http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
 }
 
+// The body is read in small steps: at most maxLen bytes and within the budget, also without Content-Length
 static bool fetchText(const char *url, uint32_t budgetMs, size_t maxLen, String &out, char *err, size_t errSize)
 {
   if( budgetMs < 500 ) {
     snprintf(err, errSize, "timeout");
     return false;
   }
+  uint64_t deadlineMs = uptimeMs() + budgetMs;
   WiFiClientSecure client;
   HTTPClient http;
   clientPrepare(client, http, budgetMs);
+  http.useHTTP10(true); // plain body, no chunked encoding
   if( !http.begin(client, url) ) {
     snprintf(err, errSize, "bad URL");
     return false;
@@ -299,12 +343,49 @@ static bool fetchText(const char *url, uint32_t budgetMs, size_t maxLen, String 
     return false;
   }
   int length = http.getSize();
-  bool ok = ( length < 0 || (size_t) length <= maxLen );
-  if( ok ) {
-    out = http.getString();
-    ok = ( out.length() > 0 && out.length() <= maxLen );
+  if( length >= 0 && (size_t) length > maxLen ) {
+    http.end();
+    snprintf(err, errSize, "invalid response size");
+    return false;
+  }
+
+  Stream *stream = http.getStreamPtr();
+  out = "";
+  char buf[256];
+  size_t received = 0;
+  bool tooLong = false, timedOut = false;
+  while( length < 0 || received < (size_t) length ) {
+    size_t available = stream->available();
+    if( available == 0 ) {
+      if( !client.connected() ) break;
+      if( uptimeMs() > deadlineMs ) {
+        timedOut = true;
+        break;
+      }
+      delay(10);
+      continue;
+    }
+    size_t want = min(available, sizeof(buf));
+    if( length >= 0 && want > (size_t) length - received ) want = (size_t) length - received;
+    int n = stream->readBytes(buf, want);
+    if( n <= 0 ) continue;
+    if( received + n > maxLen ) {
+      tooLong = true;
+      break;
+    }
+    out.concat(buf, n);
+    received += n;
+    if( uptimeMs() > deadlineMs ) {
+      timedOut = true;
+      break;
+    }
   }
   http.end();
+  if( timedOut && !( length >= 0 && received == (size_t) length ) ) {
+    snprintf(err, errSize, "timeout");
+    return false;
+  }
+  bool ok = !tooLong && received > 0 && ( length < 0 || received == (size_t) length );
   if( !ok ) snprintf(err, errSize, "invalid response size");
   return ok;
 }
@@ -407,9 +488,11 @@ static void runCheck(uint32_t budgetMs)
   }
   otaLog(OTA_LOG_INFO, "OTA manifest %s (running %s)", m.version, FW_VERSION);
 
+  failures = 0;
+  prefs.putUChar("fail_n", 0);
+  scheduleNextCheck(); // success: back to the normal schedule
+
   if( result != OTA_MANIFEST_NEWER ) {
-    failures = 0;
-    prefs.putUChar("fail_n", 0);
     setState("%s", otaManifestResultName(result));
     otaLog(result == OTA_MANIFEST_BELOW_MIN_UPGRADE ? OTA_LOG_WARNING : OTA_LOG_INFO,
            "OTA no update: %s", otaManifestResultName(result));
@@ -434,6 +517,11 @@ void otaBootCheck()
   if( isDevBuild() ) {
     otaLog(OTA_LOG_INFO, "OTA check skip(dev build)");
     setState("dev build, no updates");
+    return;
+  }
+  if( pendingVerify ) {
+    otaLog(OTA_LOG_INFO, "OTA check skip(%s)", otaGateName(OTA_GATE_PENDING_VERIFY));
+    setState("skipped: %s", otaGateName(OTA_GATE_PENDING_VERIFY));
     return;
   }
 
@@ -519,6 +607,13 @@ static void downloadFailed(const char *reason)
 static void startDownload()
 {
   char err[48] = "";
+  // Never while the running image is unverified: esp_ota_begin() would erase the rollback slot
+  if( pendingVerify ) {
+    otaLog(OTA_LOG_WARNING, "OTA download skip(%s)", otaGateName(OTA_GATE_PENDING_VERIFY));
+    setState("skipped: %s", otaGateName(OTA_GATE_PENDING_VERIFY));
+    state = OTA_IDLE;
+    return;
+  }
   otaLog(OTA_LOG_INFO, "OTA download start %s (%lu bytes)", manifest.version, (unsigned long) manifest.size);
   setState("downloading 0%%");
   prefs.remove("pending_ver");
@@ -722,6 +817,7 @@ static void pendingVerifyStep(bool mqttConnected)
 void otaStep(bool mqttConnected, bool publishBusy, bool p1Partial)
 {
   if( pendingVerify ) pendingVerifyStep(mqttConnected);
+  brownoutUpdate(unixNow());
 
   uint64_t now = uptimeMs();
   bool idle = !publishBusy && !p1Partial;
@@ -806,7 +902,18 @@ String otaStatusJson()
   json += "\",\"last_check\":";
   json += lastCheckS;
   json += ",\"state\":\"";
-  json += stateText;
+  for( const char *c = stateText; *c != '\0'; c++ ) {
+    if( *c == '"' || *c == '\\' ) {
+      json += '\\';
+      json += *c;
+    } else if( (unsigned char) *c < 0x20 ) {
+      char esc[7];
+      snprintf(esc, sizeof(esc), "\\u%04x", (unsigned) *c);
+      json += esc;
+    } else {
+      json += *c;
+    }
+  }
   json += "\"}";
   return json;
 }
