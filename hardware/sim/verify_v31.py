@@ -1,6 +1,6 @@
 """Verification of SmartMeter v3.1 before ordering a prototype.
 
-1. Netlist check: the nets of pcb/v3.1/smartmeter-v3.1.kicad_pcb against the intended schematic (written down independently
+1. Netlist check: the nets of pcb/smartmeter-v3.1.kicad_pcb against the intended schematic (written down independently
    below), copper connectivity (unconnected / shorts) and track widths against the currents.
 2. Meter mode: time-domain model of the power path with the own LDO (U3, MCP1825S) feeding the 3V3 pin.
 3. USB-only start: charge of C1 through D2 + limiter and through the body diode of U3 from the 3V3 rail of the LOLIN.
@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import sim as base
 
-BOARD = os.path.join(HERE, "..", "..", "..", "pcb", "v3.1", "smartmeter-v3.1.kicad_pcb")
+BOARD = os.path.join(HERE, "..", "pcb", "smartmeter-v3.1.kicad_pcb")
 
 # ------------------------------------------------------------------------------------------------ 1. netlist
 EXPECTED = {

@@ -1,22 +1,36 @@
-# SmartMeter v3 hardware (ESP32-C3) — work in progress
+# SmartMeter v3.1 hardware (ESP32-C3)
 
-This directory holds the **hardware** only; the firmware lives in [`../firmware`](../firmware).
-`notes/v3.1/` contains the v3.1 redesign work (concept schematic, draft BOM, simulations).
+Hardware of the P1 meter kit around a LOLIN C3 Mini. The firmware lives in [`../firmware`](../firmware), the enclosure in
+[`../enclosure`](../enclosure). v3.0 was the first proof of concept (board ordered 2026-11-10); its files were removed from the
+tree so they cannot be confused with v3.1 (they are in the git history, last on `main` at commit `3e2d0ad`).
 
-Recovered on 2026-11-24 from the design session of 2026-11-10; the original working
-directory was lost. Kept on a local branch only.
+| Path | Contents |
+|---|---|
+| [`pcb/`](pcb/) | KiCad 7 board `smartmeter-v3.1.kicad_pcb` (66.3 x 47.2 mm, 2 layers) |
+| [`gerbers/`](gerbers/) | Gerber and drill files of that board |
+| [`bom/bom-v3.1.csv`](bom/bom-v3.1.csv) | Bill of materials (semicolon separated) |
+| [`docs/design-notes.md`](docs/design-notes.md) | Design, decisions and rejected options |
+| [`docs/verification.md`](docs/verification.md) | Netlist check, simulation and calculations before the first prototype |
+| [`sim/`](sim/) | Power-path model (`sim.py`) and the verification script (`verify_v31.py`, results in `verify_v31_results.txt`) |
 
-- `docs/ontwerp.html` — design document (concept 4): schematic, calculations, simulations
-- `docs/bestel.html` — parts list, PCB ordering and assembly order
-- `docs/handleiding.html` — assembly guide (part C)
-- `docs/SmartMeter-v3-ontwerp-onderdelen-bestukking.pdf` — design, parts list and assembly guide in one PDF
-- `bom/SmartMeter-v3-BOM.csv` — bill of materials (semicolon separated)
-- `scripts/schematic.py` — schematic (schemdraw), `scripts/sim.py` — supply simulation
-  (`python sim.py out`), `scripts/build.py` / `finish.py` — PCB generation (KiCad 7 pcbnew)
-- `out/` — generated schematic and simulation plots
-- `img/` — PCB renders (top/bottom) and enclosure v4.6 previews (screenshots only)
-- The enclosure moved to [`../enclosure`](../enclosure) (old v4.2 STL and scripts in `../enclosure/legacy`);
-  `img/doos-v46.png` stays here because the assembly guide uses it
+Status: ready for a prototype order, not built or measured yet.
 
-Gerbers as ordered: `gerbers/v3/`; KiCad board file: `pcb/`. Not recovered: enclosure v4.6 STL/3MF and the TME order CSVs.
-The Gerbers were ordered at JLCPCB; the parts at TME.
+## Circuit (nets)
+
+The board has no separate schematic file; the netlist is the board and is checked against this table by `sim/verify_v31.py`.
+
+| Net | Pins |
+|---|---|
+| P1_5V | J1.1, J2.1, D1 anode |
+| A | D1 K, R1.1, Q2 emitter, D4 anode |
+| E | R1.2, Q1 emitter, Q2 base |
+| BASE | Q1 base, Q2 collector, R2.1 |
+| B | Q1 collector, C1+, U3 VIN |
+| 3V3 | U3 VOUT, C2, LOLIN 3V3 pin, U2 VDD, R3.1 |
+| VBUS | LOLIN 5V pin, D2 anode |
+| REQ | J1.2, J2.2 (Data Request), D2 K, D4 K |
+| DATA / RX | J1.5, J2.5, D3 K / LOLIN IO10, R3.2, D3 anode |
+| EN | LOLIN EN, U2 reset |
+
+R1 (3.3 Ohm) and Q1/Q2 form a current limiter of 160-230 mA, C1 buffers the WiFi bursts, U3 feeds the ESP from C1 through the 3V3
+pin so that C1 is not on VBUS, D2/D4 feed the Data Request pins from USB or from the meter.

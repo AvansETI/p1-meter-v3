@@ -5,15 +5,14 @@ The repository has three clearly separated parts:
 
 | Directory | Contents |
 |---|---|
-| [`hardware/`](hardware/) | Printed circuit board, power supply design and simulations, bill of materials, assembly guide. |
-| [`enclosure/`](enclosure/) | Enclosure: complete redesign (the old design is only kept in `enclosure/legacy/`). |
+| [`hardware/`](hardware/) | Printed circuit board (KiCad), Gerbers, bill of materials, design notes, verification and simulation. |
+| [`enclosure/`](enclosure/) | Enclosure: complete redesign (still to do). |
 | [`firmware/`](firmware/) | ESP32-C3 firmware (`firmware/sm-esp32c3`, Arduino/PlatformIO) and the web flasher. |
 
 ## Status
 
-- **Firmware**: `firmware/sm-esp32c3` V2.0 for the v3 kit (LOLIN C3 Mini). See `firmware/sm-esp32c3/README.md`.
-- **Hardware v3**: recovered design files in `hardware/` (design document, BOM, assembly guide, scripts).
-  The KiCad board file, Gerbers and the final enclosure are not part of the recovered set.
-- **Hardware v3.1 (in progress)**: redesign of the power supply so that the ESP is fed through the 3V3 pin from its own
-  low-dropout regulator (fixes the USB-only start-up caused by the 10 000 uF buffer capacitor on VBUS).
-  Notes, simulations and concept schematic: [`hardware/notes/v3.1/`](hardware/notes/v3.1/README.md).
+- **Firmware**: `firmware/sm-esp32c3` V2.0 for the v3 kits (LOLIN C3 Mini). See `firmware/sm-esp32c3/README.md`.
+- **Hardware v3.1**: current design (own 3V3 regulator, lying C1, status via the LED on the LOLIN). Board, Gerbers, BOM, design notes and
+  verification in [`hardware/`](hardware/README.md). Ready for a prototype order, not built or measured yet.
+- **Hardware v3.0**: the first proof of concept (board ordered 2026-11-10). Its design files were removed to avoid confusion with v3.1;
+  they are in the git history (`main` at commit `3e2d0ad`).
