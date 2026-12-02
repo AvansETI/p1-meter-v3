@@ -150,8 +150,9 @@ void otaLogBridge(int level, const char *message); // Log callback of OtaUpdate.
 #define FACTORY_RESET_HOLD_MS 5000
 
 // Status led brightness (0-255 per channel). Only one colour is on at a time; a WS2812 channel
-// draws ~20 mA at 255, so 32 is ~2.5 mA. Verify on hardware (see README) and keep it low.
-#define ONBOARD_LED_LEVEL 32
+// draws ~20 mA at 255, so 128 is ~10 mA. Raised from 32 (~2.5 mA) at the request of the owner; check the
+// supply current on hardware (the kit is powered from the P1 port).
+#define ONBOARD_LED_LEVEL 128
 
 // Static part of the signature; the dynamic part is the station MAC address (XXXXXX-XXXXXX)
 #define SIGNATURE_PREFIX "2026-MNEXT-EMON-V02"
