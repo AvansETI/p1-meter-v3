@@ -58,6 +58,12 @@ Status: proposed. Depends on #6 (release pipeline, manifest, Ed25519 signature) 
 - Hardware revision constant `HW_REVISION` (`v3.0`, `v3.1`), from #5, compared with `hardware_revisions`.
 - README: kits flashed with V2.0 have no OTA client and must be reflashed once over USB or the web flasher; the first OTA-capable release is the baseline.
 
+## Spike results (2026-12-02, core 3.3.12, checked in the prebuilt libs, not yet on a board)
+
+- Bootloader rollback is enabled in the prebuilt libs (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`, `CONFIG_APP_ROLLBACK_ENABLE=y`), so the fallback described above is not needed. The Arduino core marks the image valid at start unless the sketch defines `bool verifyRollbackLater() { return true; }`; the firmware must define it and cancel rollback itself. Still to confirm on a board: that a pending image really rolls back after a crash and after `mark_app_invalid`.
+- Ed25519: `libespressif__libsodium` ships with the core (`crypto_sign_verify_detached`), so nothing needs vendoring. Check that it links without growing the image much.
+- Size: the current app is 1.36 MB of the 1.97 MB slot (69%), leaving about 600 KB for the OTA client and libsodium.
+
 ## Implementation steps
 
 1. Spike: confirm rollback support in the bootloader of the pinned core on a real board (decides the verify mechanism). Confirm Ed25519 library and flash/RAM budget in a 1.875 MB slot.
