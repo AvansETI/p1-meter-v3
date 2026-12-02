@@ -28,6 +28,33 @@ bool webParseUint(const char *text, long *value)
   return true;
 }
 
+bool webValidDnsAddress(const char *text)
+{
+  if( text == NULL ) return false;
+  unsigned parts[4];
+  int n = 0;
+  const char *p = text;
+  while( n < 4 ) {
+    if( *p < '0' || *p > '9' ) return false;
+    unsigned v = 0;
+    int digits = 0;
+    while( *p >= '0' && *p <= '9' ) {
+      v = v * 10 + (unsigned) ( *p - '0' );
+      if( ++digits > 3 || v > 255 ) return false;
+      p++;
+    }
+    parts[n++] = v;
+    if( n < 4 ) {
+      if( *p != '.' ) return false;
+      p++;
+    }
+  }
+  if( *p != '\0' ) return false;
+  bool allZero = ( parts[0] | parts[1] | parts[2] | parts[3] ) == 0;
+  bool allOnes = parts[0] == 255 && parts[1] == 255 && parts[2] == 255 && parts[3] == 255;
+  return !allZero && !allOnes;
+}
+
 bool webValidTcpPort(long port)
 {
   return port >= WEB_TCP_PORT_MIN && port <= WEB_TCP_PORT_MAX && port != 80;

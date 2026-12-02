@@ -9,7 +9,7 @@ the git tag has the same name without a `v`.
 
 ### Changed
 
-- DNS servers are fixed to 8.8.8.8 (primary) and 1.1.1.1 (secondary) instead of the ones from DHCP, because the router's resolver was slow or failing in the first minutes after start-up. Local host names (for example an MQTT server on the LAN) are not resolved by these servers; mDNS is not affected.
+- DNS servers: default 8.8.8.8 (primary) and 1.1.1.1 (secondary) instead of the ones from DHCP, because the router's resolver was slow or failing in the first minutes after start-up. Both can be changed on the settings page; leave both empty to use the DHCP ones. Local host names (for example an MQTT server on the LAN) are not resolved by public DNS servers; mDNS is not affected. A factory reset restores the default.
 
 ### Added
 
