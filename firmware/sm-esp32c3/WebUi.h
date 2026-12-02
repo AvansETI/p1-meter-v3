@@ -119,6 +119,15 @@ canvas{width:100%;height:150px;display:block}
 <div class="msg"></div>
 </form>
 
+<h3>DNS servers</h3>
+<form id="fDns">
+<label for="dns1">Primary (default 8.8.8.8)</label><input id="dns1" type="text" maxlength="15" placeholder="8.8.8.8" autocomplete="off">
+<label for="dns2">Secondary (default 1.1.1.1)</label><input id="dns2" type="text" maxlength="15" placeholder="1.1.1.1" autocomplete="off">
+<div class="msg">Leave both empty to use the DNS server of your router (DHCP; applies after a reconnect or reboot). Public DNS servers do not know local names.</div>
+<button type="submit">Save DNS</button>
+<div class="msg"></div>
+</form>
+
 <h3>Automatic updates</h3>
 <form id="fUpd">
 <label><input id="uen" type="checkbox">Automatic updates</label>
@@ -312,7 +321,7 @@ function loadSettings(){
   $('mhost').value=s.mqtt.host;$('mport').value=s.mqtt.port;$('muser').value=s.mqtt.user;
   txt('mpwnote',s.mqtt.password.set?'A password is stored; leave empty to keep it.':'No password stored.');
   $('pbaud').value=String(s.p1.baud);
-  $('tport').value=s.tcp.port;
+  $('tport').value=s.tcp.port;$('dns1').value=s.dns.primary;$('dns2').value=s.dns.secondary;
   $('uen').checked=s.updates.enabled;$('uch').value=s.updates.channel;$('betaw').hidden=$('uch').value!='prerelease';
  }).catch(function(){});
 }
@@ -371,6 +380,10 @@ function init(){
  $('fTcp').onsubmit=function(e){
   e.preventDefault();
   post(this,'/api/settings/tcp',{port:parseInt($('tport').value,10)},'Saved. Clients of the old port were disconnected.',status);
+ };
+ $('fDns').onsubmit=function(e){
+  e.preventDefault();
+  post(this,'/api/settings/dns',{dns1:$('dns1').value,dns2:$('dns2').value},'Saved.',status);
  };
  $('fUpd').onsubmit=function(e){
   e.preventDefault();

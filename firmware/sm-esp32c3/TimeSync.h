@@ -153,6 +153,9 @@ void timeSyncBegin(TimeSyncLogFn logFn);
 // servers, then ask each server in turn (at most attemptMs per server) until the clock is set. Blocks at
 // most dnsMs + 3 * attemptMs; the kit starts without time when nothing answers (sync then continues in
 // timeSyncLoop()). Returns true when the clock is synchronised.
+// Called every ~50-500 ms while timeSyncStartup() waits (e.g. to blink a status led). May be NULL.
+void timeSyncSetWaitHook(void (*hook)(void));
+
 bool timeSyncStartup(uint32_t dnsMs, uint32_t attemptMs);
 
 // Call every loop(). paused: no sync now (an OTA download is running).

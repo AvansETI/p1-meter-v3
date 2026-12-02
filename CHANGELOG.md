@@ -7,6 +7,15 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+### Changed
+
+- DNS servers: default 8.8.8.8 (primary) and 1.1.1.1 (secondary) instead of the ones from DHCP, because the router's resolver was slow or failing in the first minutes after start-up. Both can be changed on the settings page; leave both empty to use the DHCP ones. Local host names (for example an MQTT server on the LAN) are not resolved by public DNS servers; mDNS is not affected. A factory reset restores the default.
+
+### Added
+
+- Status led: while the kit initialises (waiting for DNS, NTP and the first MQTT connection) the led blinks green, 1 s on and 1 s off. It stops at the first MQTT connection, or after 2 minutes if MQTT is not reachable. The fixed 3 s green light at start-up is replaced by this.
+- Status led brightness raised from 32 to 128 (of 255).
+
 ## [2026.12.3] - 2026-12-02
 
 Firmware V2.5 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1).

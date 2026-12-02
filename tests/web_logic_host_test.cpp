@@ -10,6 +10,18 @@ static int failed = 0;
 
 static void testValidation()
 {
+  CHECK(webValidDnsAddress("8.8.8.8"));
+  CHECK(webValidDnsAddress("192.168.100.1"));
+  CHECK(!webValidDnsAddress(""));
+  CHECK(!webValidDnsAddress("0.0.0.0"));
+  CHECK(!webValidDnsAddress("255.255.255.255"));
+  CHECK(!webValidDnsAddress("1.2.3"));
+  CHECK(!webValidDnsAddress("1.2.3.4.5"));
+  CHECK(!webValidDnsAddress("256.1.1.1"));
+  CHECK(!webValidDnsAddress("1.2.3.x"));
+  CHECK(!webValidDnsAddress("1.2.3.4 "));
+  CHECK(!webValidDnsAddress("1..2.3"));
+  CHECK(!webValidDnsAddress(NULL));
   CHECK(!webValidTcpPort(1023));
   CHECK(webValidTcpPort(1024));
   CHECK(webValidTcpPort(3141));

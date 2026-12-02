@@ -150,8 +150,9 @@ void otaLogBridge(int level, const char *message); // Log callback of OtaUpdate.
 #define FACTORY_RESET_HOLD_MS 5000
 
 // Status led brightness (0-255 per channel). Only one colour is on at a time; a WS2812 channel
-// draws ~20 mA at 255, so 32 is ~2.5 mA. Verify on hardware (see README) and keep it low.
-#define ONBOARD_LED_LEVEL 32
+// draws ~20 mA at 255, so 128 is ~10 mA. Raised from 32 (~2.5 mA) at the request of the owner; check the
+// supply current on hardware (the kit is powered from the P1 port).
+#define ONBOARD_LED_LEVEL 128
 
 // Static part of the signature; the dynamic part is the station MAC address (XXXXXX-XXXXXX)
 #define SIGNATURE_PREFIX "2026-MNEXT-EMON-V02"
@@ -206,6 +207,24 @@ uint32_t p1_time = 0; // Unix time (UTC, s) at which p1_buf was received, 0 = ti
 // escaping of the line endings (\r\n) can take up to twice P1_MAX_DATAGRAM_SIZE.
 #define MQTT_CLIENT_BUFFER_SIZE (2 * P1_MAX_DATAGRAM_SIZE + 256)
 esp_mqtt_client_handle_t mqttClient = NULL;
+// Status led while initialising (see initBlinkBegin())
+#define INIT_BLINK_MAX_MS 120000UL
+static bool initBlinkActive = false, initBlinkOn = false;
+static uint32_t initBlinkStartMs = 0, initBlinkWrittenMs = 0;
+void initBlinkBegin();
+void initBlinkUpdate();
+
+// DNS servers: default 8.8.8.8 and 1.1.1.1 instead of the ones from DHCP, because the router resolver was
+// slow or failing in the first minutes after start-up (NTP and MQTT could not resolve/connect). Changeable
+// on the settings page (NVS namespace "net"); both empty = use the DHCP ones. Local host names are not
+// resolved by public DNS servers (mDNS is not affected).
+#define DNS_DEFAULT_PRIMARY   "8.8.8.8"
+#define DNS_DEFAULT_SECONDARY "1.1.1.1"
+static char dnsPrimary[16] = DNS_DEFAULT_PRIMARY;
+static char dnsSecondary[16] = DNS_DEFAULT_SECONDARY;
+void loadDnsSettings();
+void applyFixedDns(bool logIt);
+
 volatile bool mqttConnected = false; // Set from the MQTT event handler (own task)
 
 // Events of the MQTT task, logged from loop() (smLog is not thread safe)
@@ -473,6 +492,10 @@ Version :      DMK, Initial code
   // Start-up order: DNS works, then the clock is set over NTP, and only then the rest (update check,
   // MQTT, web server). At most 10 s for DNS plus 3 x 5 s for NTP; without answers the kit starts
   // anyway and keeps trying in the background (timeSyncLoop()).
+  loadDnsSettings();
+  applyFixedDns(true);
+  initBlinkBegin();
+  timeSyncSetWaitHook(initBlinkUpdate);
   timeSyncBegin(otaLogBridge);
   timeSyncStartup(10000, 5000);
 
@@ -574,6 +597,15 @@ Version :      DMK, Initial code
                V2.0: factory reset by holding the button while running
 *******************************************************************/
 {
+
+  initBlinkUpdate();
+
+  // Keep the fixed DNS servers (DHCP renewals and reconnects put the router's DNS back)
+  static uint32_t dnsCheckedMs = 0;
+  if( millis() - dnsCheckedMs >= 5000 ) {
+    dnsCheckedMs = millis();
+    if( WiFi.status() == WL_CONNECTED ) applyFixedDns(false);
+  }
 
   // Factory reset: button held for FACTORY_RESET_HOLD_MS
   checkFactoryReset();
@@ -714,8 +746,8 @@ Version :   V2.0: ESP32-C3 port
   wifiManager.resetSettings();
   deleteAppConfig();
   webAuthWipe();
-  const char *wipeNamespaces[] = { "ota", "time" };
-  for( uint8_t n = 0; n < 2; n++ ) {
+  const char *wipeNamespaces[] = { "ota", "time", "net" };
+  for( uint8_t n = 0; n < 3; n++ ) {
     Preferences wipe;
     if( wipe.begin(wipeNamespaces[n], false) ) {
       wipe.clear();
@@ -1149,6 +1181,72 @@ Version :      DMK, Initial code
 }
 
 /******************************************************************/
+void loadDnsSettings()
+/*
+short:      DNS servers from NVS; a missing key is the default, an empty value means "use DHCP"
+*******************************************************************/
+{
+  Preferences prefs;
+  if( !prefs.begin("net", true) ) return;
+  strlcpy(dnsPrimary, prefs.getString("dns1", DNS_DEFAULT_PRIMARY).c_str(), sizeof(dnsPrimary));
+  strlcpy(dnsSecondary, prefs.getString("dns2", DNS_DEFAULT_SECONDARY).c_str(), sizeof(dnsSecondary));
+  prefs.end();
+  if( dnsPrimary[0] != '\0' && !webValidDnsAddress(dnsPrimary) ) strlcpy(dnsPrimary, DNS_DEFAULT_PRIMARY, sizeof(dnsPrimary));
+  if( dnsSecondary[0] != '\0' && !webValidDnsAddress(dnsSecondary) ) dnsSecondary[0] = '\0';
+}
+
+/******************************************************************/
+void applyFixedDns(bool logIt)
+/*
+short:      Use the configured DNS servers (default 8.8.8.8 and 1.1.1.1)
+notes:      DHCP (also a lease renewal) puts the router's DNS back; loop() checks that now and then.
+            Nothing to do when no server is configured (DHCP DNS is used).
+*******************************************************************/
+{
+  IPAddress primary, secondary;
+  if( dnsPrimary[0] == '\0' || !primary.fromString(dnsPrimary) ) return;
+  if( dnsSecondary[0] == '\0' || !secondary.fromString(dnsSecondary) ) secondary = IPAddress((uint32_t) 0);
+  IPAddress offered = WiFi.dnsIP(0);
+  if( offered == primary && WiFi.dnsIP(1) == secondary ) return;
+  WiFi.setDNS(primary, secondary);
+  if( logIt ) {
+    smLog(SM_LOG_INFO, "DNS servers set to %s and %s (DHCP offered %s)", primary.toString().c_str(),
+          secondary.toString().c_str(), offered.toString().c_str());
+  }
+}
+
+/******************************************************************/
+void initBlinkBegin()
+/*
+short:      Green led 1 s on, 1 s off while the kit initialises: waiting for DNS, NTP and the first MQTT
+            connection. Ends at the first MQTT connection, or after INIT_BLINK_MAX_MS.
+notes:      Non-blocking: initBlinkUpdate() is called from loop() and from the waits in setup().
+*******************************************************************/
+{
+  initBlinkStartMs = millis();
+  initBlinkActive = true;
+  initBlinkUpdate();
+}
+
+/******************************************************************/
+void initBlinkUpdate()
+{
+  if( !initBlinkActive ) return;
+  if( mqttConnected || millis() - initBlinkStartMs >= INIT_BLINK_MAX_MS ) {
+    initBlinkActive = false;
+    smartLedColor(GREEN, OFF);
+    return;
+  }
+  bool on = ( ( millis() - initBlinkStartMs ) / 1000UL ) % 2 == 0;
+  // Write on change and refresh now and then, in case another part switched the led meanwhile
+  if( on != initBlinkOn || millis() - initBlinkWrittenMs >= 250 ) {
+    initBlinkOn = on;
+    initBlinkWrittenMs = millis();
+    smartLedColor(GREEN, on ? ON : OFF);
+  }
+}
+
+/******************************************************************/
 void smartLedFlash(RGB_COLOR_ENUM color)
 /*
 short:      Flash current color
@@ -1244,8 +1342,10 @@ void start_pre(void){
 
   // Enter idle mode. DIsplay GREEN for 2 seconds and go Idle
   smartLedInit();
-  smartLedColor(GREEN, ON);
-  delay(3000);
+  if( !initBlinkActive ) { // The blinking led already shows that the kit is starting
+    smartLedColor(GREEN, ON);
+    delay(3000);
+  }
 
   raiseEvent(EV_IDLE);
 }
@@ -1636,6 +1736,9 @@ void handleApiSettings() {
   mqtt["password"]["set"] = ( app_config.mqtt_password[0] != '\0' );
   doc["p1"]["baud"] = atol(app_config.p1_baudrate);
   doc["tcp"]["port"] = app_config.tcp_port;
+  doc["dns"]["primary"] = dnsPrimary;
+  doc["dns"]["secondary"] = dnsSecondary;
+  doc["dns"]["active"] = WiFi.dnsIP(0).toString();
   doc["updates"]["enabled"] = otaEnabled();
   doc["updates"]["channel"] = otaChannel();
   doc["wifi"]["ssid"] = WiFi.SSID();
@@ -1794,6 +1897,49 @@ void handleApiSettingsTcp() {
   smLog(SM_LOG_INFO, "TCP data port changed from %u to %u", (unsigned) previous.tcp_port, (unsigned) app_config.tcp_port);
 }
 
+void handleApiSettingsDns() {
+  if( !webCheckPost() || !webRequireAuth() ) {
+    return;
+  }
+  JsonDocument body;
+  if( !webReadBody(body) ) {
+    return;
+  }
+  String d1 = body["dns1"] | "";
+  String d2 = body["dns2"] | "";
+  d1.trim();
+  d2.trim();
+  if( d1.length() > 15 || d2.length() > 15 ) {
+    webSendError(400, "not an IPv4 address");
+    return;
+  }
+  if( d1.length() == 0 && d2.length() > 0 ) {
+    webSendError(400, "fill in the primary server first");
+    return;
+  }
+  if( ( d1.length() > 0 && !webValidDnsAddress(d1.c_str()) ) || ( d2.length() > 0 && !webValidDnsAddress(d2.c_str()) ) ) {
+    webSendError(400, "DNS servers must be IPv4 addresses such as 8.8.8.8");
+    return;
+  }
+  Preferences prefs;
+  if( !prefs.begin("net", false) ) {
+    webSendError(500, "could not save the settings");
+    return;
+  }
+  prefs.putString("dns1", d1);
+  prefs.putString("dns2", d2);
+  prefs.end();
+  strlcpy(dnsPrimary, d1.c_str(), sizeof(dnsPrimary));
+  strlcpy(dnsSecondary, d2.c_str(), sizeof(dnsSecondary));
+  applyFixedDns(false);
+  if( d1.length() == 0 ) {
+    smLog(SM_LOG_INFO, "DNS servers: using the ones from DHCP (applies at the next reconnect or reboot)");
+  } else {
+    smLog(SM_LOG_INFO, "DNS servers changed to %s and %s", dnsPrimary, dnsSecondary[0] ? dnsSecondary : "-");
+  }
+  webSendOk();
+}
+
 void handleApiSettingsUpdates() {
   if( !webCheckPost() || !webRequireAuth() ) {
     return;
@@ -1887,6 +2033,7 @@ void webApiBegin() {
   server.on("/api/settings/wifi", HTTP_POST, handleApiSettingsWifi);
   server.on("/api/settings/p1", HTTP_POST, handleApiSettingsP1);
   server.on("/api/settings/tcp", HTTP_POST, handleApiSettingsTcp);
+  server.on("/api/settings/dns", HTTP_POST, handleApiSettingsDns);
   server.on("/api/settings/updates", HTTP_POST, handleApiSettingsUpdates);
   server.on("/api/password", HTTP_POST, handleApiPassword);
 }

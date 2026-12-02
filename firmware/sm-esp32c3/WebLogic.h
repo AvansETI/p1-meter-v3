@@ -32,6 +32,7 @@
 // Strict decimal parse: digits only, no sign, no spaces, at most 9 digits
 bool webParseUint(const char *text, long *value);
 
+bool webValidDnsAddress(const char *text);   // dotted IPv4, not 0.0.0.0 or 255.255.255.255
 bool webValidTcpPort(long port);            // 1024-65535, not 80
 bool webValidBaud(long baud);               // 115200 (DSMR 4/5) or 9600 (DSMR 2/3)
 bool webValidSsid(const char *ssid);        // 1-32 characters
