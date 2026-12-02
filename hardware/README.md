@@ -9,9 +9,13 @@ tree so they cannot be confused with v3.1 (they are in the git history, last on 
 | [`pcb/`](pcb/) | KiCad 7 board `smartmeter-v3.1.kicad_pcb` (66.3 x 47.2 mm, 2 layers) |
 | [`gerbers/`](gerbers/) | Gerber and drill files of that board |
 | [`bom/bom-v3.1.csv`](bom/bom-v3.1.csv) | Bill of materials (semicolon separated) |
+| [`docs/smartmeter-v3.1-hardware-en.pdf`](docs/smartmeter-v3.1-hardware-en.pdf) | Complete hardware design, parts list and assembly guide with test procedure (English) |
+| [`docs/smartmeter-v3.1-hardware-nl.pdf`](docs/smartmeter-v3.1-hardware-nl.pdf) | The same document in Dutch |
 | [`docs/design-notes.md`](docs/design-notes.md) | Design, decisions and rejected options |
 | [`docs/verification.md`](docs/verification.md) | Netlist check, simulation and calculations before the first prototype |
 | [`sim/`](sim/) | Power-path model (`sim.py`) and the verification script (`verify_v31.py`, results in `verify_v31_results.txt`) |
+
+The PDFs and `bom/bom-v3.1.csv` are generated from one source: `python3 docs/src/build_docs.py` (needs a headless Chromium).
 
 Status: ready for a prototype order, not built or measured yet.
 
