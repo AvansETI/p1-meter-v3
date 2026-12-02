@@ -53,9 +53,10 @@ class Svg:
             self.line(x - 30, y, x - 12, y); self.line(x + 12, y, x + 30, y); self.rect(x - 12, y - 6, 24, 12)
             self.text(x, y - 12, ref, 11, bold=True); self.text(x, y + 21, val, 10)
 
-    def diode(self, x, y, ref, val):  # anode left, cathode right
+    def diode(self, x, y, ref, val, flip=False):  # anode left, cathode right (flip: cathode left)
+        k = -1 if flip else 1
         self.line(x - 30, y, x - 8, y); self.line(x + 8, y, x + 30, y)
-        self.poly([(x - 8, y - 8), (x - 8, y + 8), (x + 8, y)], fill="#fff"); self.line(x + 8, y - 8, x + 8, y + 8)
+        self.poly([(x - 8 * k, y - 8), (x - 8 * k, y + 8), (x + 8 * k, y)], fill="#fff"); self.line(x + 8 * k, y - 8, x + 8 * k, y + 8)
         self.text(x, y - 14, ref, 11, bold=True); self.text(x, y + 25, val, 10)
 
     def cap(self, x, y, ref, val, polar=False):
@@ -84,7 +85,8 @@ class Svg:
             self.text(x + w / 2, y + 30, sub, 10)
 
     def render(self):
-        return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="100%"><rect width="{W}" height="{H}" fill="#fff"/>'
+        W_, H_ = getattr(self, "W", W), getattr(self, "H", H)
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W_} {H_}" width="100%"><rect width="{W_}" height="{H_}" fill="#fff"/>'
                 + "".join(self.e) + "</svg>")
 
 
@@ -138,5 +140,57 @@ def schematic(t=None):
     return s
 
 
+
+def total_schematic(t=None):
+    """One connected drawing of the whole circuit (no net flags): all panels joined by wires."""
+    t = t or {}
+    g = lambda k, d: t.get(k, d)
+    s = Svg()
+    s.W, s.H = 1200, 600
+    lab = lambda x, y, n, a="start": s.text(x, y, n, 11, a, True, "#0b5394")
+    # connector
+    s.box(20, 70, 90, 480, "J1 / J2"); s.text(65, 540, g("jsub", "RJ12 in parallel"), 9, "middle")
+    for y, n in ((100, "1  +5V"), (430, "5  Data"), (495, "2  Request"), (525, "3, 6  GND")):
+        s.text(26, y + 4, n, 10, "start"); s.line(110, y, 140 if y != 525 else 130, y)
+    s.gnd(130, 525)
+    # limiter
+    s.wire((110, 100), (140, 100)); s.diode(170, 100, "D1", "1N5817"); s.wire((200, 100), (240, 100)); s.dot(240, 100); lab(232, 88, "A", "end")
+    s.resistor(310, 100, "R1", "3.3 Ω 0.6 W"); s.wire((240, 100), (280, 100)); s.dot(370, 100); lab(376, 90, "E"); s.wire((340, 100), (370, 100))
+    q1 = s.pnp(440, 135, "Q1", "BD140-16"); s.wire((370, 100), (454, 100), q1["E"])
+    q2 = s.pnp(300, 200, "", "", flip=True); s.text(294, 262, "Q2", 11, "start", True); s.text(294, 275, "BC557B", 10, "start")
+    s.wire((240, 100), (240, 170), q2["E"]); s.wire(q2["B"], (370, 200), (370, 100))
+    s.wire(q1["B"], (385, 135), (385, 290)); s.dot(385, 290); lab(391, 288, "BASE")
+    s.wire(q2["C"], (q2["C"][0], 290), (385, 290))
+    s.resistor(385, 322, "R2", "560 Ω", vertical=True); s.gnd(385, 352)
+    # B rail, C1, U3
+    s.wire(q1["C"], (q1["C"][0], 200), (620, 200)); s.dot(520, 200); lab(470, 192, "B")
+    s.wire((520, 200), (520, 215)); s.cap(520, 245, "C1", "6800 µF 10 V", polar=True); s.gnd(520, 275)
+    s.box(620, 150, 100, 90, "U3", "MCP1825S-3.3"); s.text(626, 204, "VIN", 10, "start"); s.text(714, 204, "VOUT", 10, "end"); s.text(670, 234, "GND", 10)
+    s.wire((670, 240), (670, 248)); s.gnd(670, 248)
+    s.wire((720, 200), (900, 200)); s.dot(780, 200); s.dot(730, 200); s.dot(830, 200); lab(745, 192, "3V3")
+    s.wire((780, 200), (780, 215)); s.cap(780, 245, "C2", "1 µF"); s.gnd(780, 275)
+    # supervisor
+    s.box(740, 40, 100, 70, "U2", "MCP120-300"); s.text(746, 80, "VDD", 10, "start"); s.text(834, 80, "RST", 10, "end"); s.text(790, 106, "GND", 10)
+    s.wire((730, 200), (730, 75), (740, 75)); s.wire((790, 110), (790, 118)); s.gnd(790, 118)
+    s.wire((840, 75), (870, 75), (870, 150), (900, 150)); lab(876, 140, "EN")
+    # LOLIN
+    s.box(900, 120, 280, 280, "U1  LOLIN C3 Mini v2.1"); s.text(1040, 388, g("u1sub", "ESP32-C3 · ME6211C33 (USB) · WS2812B (IO7)"), 10, "middle")
+    for y, n in ((150, "EN"), (200, "3V3 pin"), (262, "IO10 (P1 RX)"), (312, "5V pin (VBUS)"), (362, "GND")):
+        s.text(906, y + 4, n, 10, "start")
+    s.wire((900, 362), (885, 362)); s.gnd(885, 362)
+    # R3 and D3 (data line)
+    s.wire((830, 200), (830, 202)); s.resistor(830, 232, "R3", "2.2 kΩ", vertical=True)
+    s.wire((830, 262), (900, 262)); s.dot(830, 262); lab(836, 276, "RX")
+    s.wire((830, 262), (830, 340)); s.diode(800, 340, "D3", "BAT85", flip=True)
+    s.wire((770, 340), (740, 340), (740, 430), (110, 430)); lab(420, 424, "DATA")
+    # Data Request
+    s.wire((240, 170), (240, 470)); s.dot(240, 170); s.diode(300, 470, "D4", "1N5817"); s.wire((240, 470), (270, 470))
+    s.wire((330, 470), (360, 470), (360, 495)); s.dot(360, 495); s.wire((360, 495), (110, 495)); lab(200, 489, "REQ")
+    s.diode(440, 520, "D2", "1N5817", flip=True); s.wire((410, 520), (360, 520), (360, 495))
+    s.wire((900, 312), (860, 312), (860, 520), (470, 520)); lab(866, 508, "VBUS")
+    s.text(600, 580, g("tnote", "All nets of the panel schematics joined: A, E, BASE, B, 3V3, EN, RX, DATA, REQ, VBUS, GND"), 9.5, "middle", c="#555")
+    return s
+
+
 if __name__ == "__main__":
-    open("/tmp/schematic.svg", "w").write(schematic().render())
+    open("/tmp/schematic.svg", "w").write(schematic().render()); open("/tmp/total.svg", "w").write(total_schematic().render())

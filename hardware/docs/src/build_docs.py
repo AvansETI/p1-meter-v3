@@ -14,7 +14,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from schematic import schematic
+from schematic import schematic, total_schematic  # noqa: E402
 
 DOCS = os.path.abspath(os.path.join(HERE, ".."))
 BOM_CSV = os.path.abspath(os.path.join(HERE, "..", "..", "bom", "bom-v3.1.csv"))
@@ -246,6 +246,7 @@ T = {
             "8 Test procedure for the first prototype",
             "9 Limits and open points",
             "10 References",
+            "Appendix A Complete schematic",
         ],
         s_cols=("Ref", "Qty", "Value", "Package", "Part", "Alternative", "Remark"),
         sch=dict(),
@@ -270,6 +271,7 @@ T = {
             "8 Testprocedure voor het eerste prototype",
             "9 Beperkingen en open punten",
             "10 Bronnen",
+            "Bijlage A Totaalschema",
         ],
         s_cols=(
             "Ref",
@@ -291,7 +293,7 @@ T = {
             p4="4  Data Request (J1/J2 pin 2): vanuit de meter of vanuit USB",
             note4="REQ = A − 0,2 V (meter) of VBUS − 0,2 V (USB): 4,0-5,5 V, 4-10 mA (DSMR)",
             p5="5  Bewaker en P1-datalijn",
-            note5="DATA = J1/J2 pin 5, open collector, geïnverteerd",
+            note5="DATA = J1/J2 pin 5, open collector, geïnverteerd", jsub="RJ12 parallel", tnote="Alle netten uit de deelschema's aan elkaar gekoppeld: A, E, BASE, B, 3V3, EN, RX, DATA, REQ, VBUS, GND",
         ),
         fig_sch="Figuur 1 - Schema (netten met dezelfde naam zijn verbonden).",
         fig_top="Figuur 2 - Bovenkant (componenten) met silkscreen.",
@@ -363,6 +365,7 @@ The firmware (<code>P1_RX_PIN</code> 10) inverts the UART.</li>
 
 <h2>{t["h"][2]}</h2>
 <div class="fig land">{schematic().render()}<div class="cap">{t["fig_sch"]}</div></div>
+<p>The complete, connected schematic is in Appendix A.</p>
 <h3>Nets</h3>
 {
         tbl(
@@ -617,6 +620,10 @@ P1_5V to A (D1 forward ≈ 0.3 V), REQ to A (D4) and REQ to VBUS (D2) diode beha
 <li>Microchip MCP1825/MCP1825S datasheet (DS22056B); Microchip MCP120/130; Micro One ME6211 datasheet V30; LOLIN C3 Mini v2.1.0 schematic.</li>
 <li>Repository files: <code>hardware/pcb</code>, <code>hardware/gerbers</code>, <code>hardware/bom</code>, <code>hardware/sim</code>, <code>hardware/docs/verification.md</code>, <code>firmware/sm-esp32c3</code>.</li>
 </ul>
+
+<div class="land"><h2>Appendix A Complete schematic</h2>
+<p>The five panel schematics of chapter 3 joined into one drawing: every net name of the panels is now a wire (A, E, BASE, B, 3V3, EN, RX, DATA, REQ, VBUS, GND).</p>
+<div class="fig">{total_schematic().render()}<div class="cap">Figure A1 - Complete schematic of SmartMeter v3.1.</div></div></div>
 """
 
 
@@ -647,6 +654,7 @@ hij laadt alleen (tot ongeveer 2,75 V) via de interne diode van U3, begrensd doo
 <div class="fig land">{schematic(T["nl"]["sch"]).render()}<div class="cap">{
         t["fig_sch"]
     }</div></div>
+<p>Het complete, aan elkaar gekoppelde schema staat in Bijlage A.</p>
 <h3>Netten</h3>
 {
         tbl(
@@ -909,6 +917,10 @@ P1_5V naar A (D1 in doorlaat ≈ 0,3 V), REQ naar A (D4) en REQ naar VBUS (D2) d
 <li>Microchip MCP1825/MCP1825S-datasheet (DS22056B); Microchip MCP120/130; Micro One ME6211-datasheet V30; schema van de LOLIN C3 Mini v2.1.0.</li>
 <li>Bestanden in de repository: <code>hardware/pcb</code>, <code>hardware/gerbers</code>, <code>hardware/bom</code>, <code>hardware/sim</code>, <code>hardware/docs/verification.md</code>, <code>firmware/sm-esp32c3</code>.</li>
 </ul>
+
+<div class="land"><h2>Bijlage A Totaalschema</h2>
+<p>De vijf deelschema's uit hoofdstuk 3 aan elkaar gekoppeld in één tekening: elke netnaam uit de deelschema's is hier een draad (A, E, BASE, B, 3V3, EN, RX, DATA, REQ, VBUS, GND).</p>
+<div class="fig">{total_schematic(T['nl']['sch']).render()}<div class="cap">Figuur A1 - Totaalschema van de SmartMeter v3.1.</div></div></div>
 """
 
 
