@@ -1,0 +1,226 @@
+// Pure helpers of the OTA update (no Arduino or ESP-IDF dependencies, so they run in the host
+// test tests/ota_host_test.cpp): version parsing and comparison, gate and backoff rules,
+// manifest rules, URL check, hex parsing.
+#pragma once
+
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+
+#define OTA_MIN_CHECK_INTERVAL_S   (5UL * 60UL)
+#define OTA_BACKOFF_MAX_S          (24UL * 3600UL)
+#define OTA_BROWNOUT_BLOCK_S       (24UL * 3600UL)
+#define OTA_BROWNOUT_POWERON_S     (10UL * 60UL)
+#define OTA_CHECK_INTERVAL_S       (24UL * 3600UL)
+#define OTA_CHECK_JITTER_S         (6UL * 3600UL)
+#define OTA_FAILURES_MAX           10
+
+// Version YEAR.MONTH.N, for example 2026.12.0
+struct OtaVersion {
+  uint16_t year;
+  uint8_t month;
+  uint16_t n;
+};
+
+inline bool otaParseNumber(const char **p, uint32_t max, uint32_t *out)
+{
+  const char *s = *p;
+  uint32_t v = 0;
+  size_t digits = 0;
+  while( *s >= '0' && *s <= '9' ) {
+    v = v * 10 + (uint32_t)(*s - '0');
+    if( ++digits > 5 || v > max ) return false;
+    s++;
+  }
+  if( digits == 0 || (digits > 1 && **p == '0') ) return false; // no leading zeros
+  *p = s;
+  *out = v;
+  return true;
+}
+
+// Strict YEAR.MONTH.N: three numbers, nothing else ("dev" and "2026.12" are rejected)
+inline bool otaParseVersion(const char *s, OtaVersion *v)
+{
+  if( s == NULL ) return false;
+  uint32_t year, month, n;
+  if( !otaParseNumber(&s, 9999, &year) || year < 2000 || *s++ != '.' ) return false;
+  if( !otaParseNumber(&s, 12, &month) || month < 1 || *s++ != '.' ) return false;
+  if( !otaParseNumber(&s, 65535, &n) || *s != '\0' ) return false;
+  v->year = (uint16_t) year;
+  v->month = (uint8_t) month;
+  v->n = (uint16_t) n;
+  return true;
+}
+
+inline int otaVersionCompare(const OtaVersion &a, const OtaVersion &b)
+{
+  if( a.year != b.year ) return a.year < b.year ? -1 : 1;
+  if( a.month != b.month ) return a.month < b.month ? -1 : 1;
+  if( a.n != b.n ) return a.n < b.n ? -1 : 1;
+  return 0;
+}
+
+// Failed checks or downloads: min(2^n * 5 min, 24 h)
+inline uint32_t otaBackoffSeconds(uint8_t failures)
+{
+  if( failures > OTA_FAILURES_MAX ) failures = OTA_FAILURES_MAX;
+  uint32_t s = (uint32_t)(1UL << failures) * OTA_MIN_CHECK_INTERVAL_S;
+  return s > OTA_BACKOFF_MAX_S ? OTA_BACKOFF_MAX_S : s;
+}
+
+// Next periodic check: 24 h + 0..6 h (random is any 32-bit random number)
+inline uint32_t otaNextCheckDelaySeconds(uint32_t random)
+{
+  return OTA_CHECK_INTERVAL_S + random % (OTA_CHECK_JITTER_S + 1);
+}
+
+// Delay to the next check: the backoff after a failure (failures > 0), else the normal schedule
+inline uint32_t otaNextDelaySeconds(uint8_t failures, uint32_t random)
+{
+  return failures > 0 ? otaBackoffSeconds(failures) : otaNextCheckDelaySeconds(random);
+}
+
+enum OtaGate {
+  OTA_GATE_OK = 0,
+  OTA_GATE_DISABLED,
+  OTA_GATE_PENDING_VERIFY,
+  OTA_GATE_BROWNOUT,
+  OTA_GATE_TOO_SOON,
+  OTA_GATE_BACKOFF
+};
+
+inline const char *otaGateName(OtaGate g)
+{
+  switch( g ) {
+    case OTA_GATE_OK:       return "ok";
+    case OTA_GATE_DISABLED: return "auto-update off";
+    case OTA_GATE_PENDING_VERIFY: return "new image not verified yet";
+    case OTA_GATE_BROWNOUT: return "brown-out in last 24 h";
+    case OTA_GATE_TOO_SOON: return "less than 5 min since last check";
+    case OTA_GATE_BACKOFF:  return "backoff after failure";
+  }
+  return "?";
+}
+
+// Gate of a check. now_s and the NVS timestamps are Unix seconds; 0 = never.
+// enabled is true for the periodic and boot check when auto-update is on, and always true
+// for the manual check (which only bypasses the 24 h interval, not these rules).
+// pending_verify: the running image is not confirmed yet; no check or download may start, or the
+// rollback slot (the last known good image) would be erased.
+inline OtaGate otaGate(bool enabled, bool pending_verify, uint32_t now_s, uint32_t last_check_s,
+                       uint8_t failures, bool brownout_flag, uint32_t brownout_s)
+{
+  if( !enabled ) return OTA_GATE_DISABLED;
+  if( pending_verify ) return OTA_GATE_PENDING_VERIFY;
+  if( brownout_flag && !(brownout_s != 0 && now_s >= brownout_s && now_s - brownout_s >= OTA_BROWNOUT_BLOCK_S) ) {
+    return OTA_GATE_BROWNOUT;
+  }
+  uint32_t since = ( last_check_s != 0 && now_s >= last_check_s ) ? now_s - last_check_s : 0;
+  if( last_check_s != 0 && since < OTA_MIN_CHECK_INTERVAL_S ) return OTA_GATE_TOO_SOON;
+  if( failures > 0 && last_check_s != 0 && since < otaBackoffSeconds(failures) ) return OTA_GATE_BACKOFF;
+  return OTA_GATE_OK;
+}
+
+// Power-on reset shortly after a brown-out (supply still unstable): the brown-out block is renewed.
+// Both times are Unix seconds.
+inline bool otaBrownoutPowerOnRepeat(uint32_t now_s, uint32_t brownout_s)
+{
+  return now_s < brownout_s || now_s - brownout_s < OTA_BROWNOUT_POWERON_S;
+}
+
+enum OtaManifestResult {
+  OTA_MANIFEST_NEWER = 0,
+  OTA_MANIFEST_BAD_VERSION,       // manifest version is not YEAR.MONTH.N
+  OTA_MANIFEST_BAD_RUNNING,       // running version is not YEAR.MONTH.N (dev build)
+  OTA_MANIFEST_WRONG_HARDWARE,
+  OTA_MANIFEST_NOT_NEWER,
+  OTA_MANIFEST_BELOW_MIN_UPGRADE, // running version too old, reflash over USB
+  OTA_MANIFEST_ROLLED_BACK        // version equals or is older than the rolled back version
+};
+
+inline const char *otaManifestResultName(OtaManifestResult r)
+{
+  switch( r ) {
+    case OTA_MANIFEST_NEWER:              return "newer";
+    case OTA_MANIFEST_BAD_VERSION:        return "invalid manifest version";
+    case OTA_MANIFEST_BAD_RUNNING:        return "dev build";
+    case OTA_MANIFEST_WRONG_HARDWARE:     return "wrong hardware revision";
+    case OTA_MANIFEST_NOT_NEWER:          return "up to date";
+    case OTA_MANIFEST_BELOW_MIN_UPGRADE:  return "too old, reflash over USB";
+    case OTA_MANIFEST_ROLLED_BACK:        return "rolled back before";
+  }
+  return "?";
+}
+
+inline bool otaHardwareListed(const char *const *list, size_t count, const char *revision)
+{
+  for( size_t i = 0; i < count; i++ ) {
+    if( list[i] != NULL && strcmp(list[i], revision) == 0 ) return true;
+  }
+  return false;
+}
+
+// min_upgrade_from and rolled_back may be NULL or empty (= not set)
+inline OtaManifestResult otaManifestDecide(const char *running, const char *manifest_version,
+                                           bool hardware_ok, const char *min_upgrade_from,
+                                           const char *rolled_back)
+{
+  OtaVersion run, next, other;
+  if( !otaParseVersion(manifest_version, &next) ) return OTA_MANIFEST_BAD_VERSION;
+  if( !otaParseVersion(running, &run) ) return OTA_MANIFEST_BAD_RUNNING;
+  if( !hardware_ok ) return OTA_MANIFEST_WRONG_HARDWARE;
+  if( otaVersionCompare(next, run) <= 0 ) return OTA_MANIFEST_NOT_NEWER;
+  if( min_upgrade_from != NULL && min_upgrade_from[0] != '\0' ) {
+    if( !otaParseVersion(min_upgrade_from, &other) ) return OTA_MANIFEST_BAD_VERSION;
+    if( otaVersionCompare(run, other) < 0 ) return OTA_MANIFEST_BELOW_MIN_UPGRADE;
+  }
+  if( rolled_back != NULL && otaParseVersion(rolled_back, &other) && otaVersionCompare(next, other) <= 0 ) {
+    return OTA_MANIFEST_ROLLED_BACK;
+  }
+  return OTA_MANIFEST_NEWER;
+}
+
+// Only https URLs of the manifest host: https://<host>/path, no user info, no port, no control
+// characters or spaces
+inline bool otaUrlAllowed(const char *url, const char *host)
+{
+  const char prefix[] = "https://";
+  size_t hostLen = strlen(host);
+  if( url == NULL || strncmp(url, prefix, sizeof(prefix) - 1) != 0 ) return false;
+  const char *p = url + sizeof(prefix) - 1;
+  for( size_t i = 0; i < hostLen; i++ ) {
+    char c = p[i], h = host[i];
+    if( c >= 'A' && c <= 'Z' ) c = (char)(c + 32);
+    if( h >= 'A' && h <= 'Z' ) h = (char)(h + 32);
+    if( c != h ) return false;
+  }
+  p += hostLen;
+  if( *p != '/' ) return false;
+  for( ; *p != '\0'; p++ ) {
+    if( (unsigned char)*p <= ' ' || *p == 0x7f || *p == '\\' ) return false;
+  }
+  return true;
+}
+
+// 64 hex characters to 32 bytes
+inline bool otaParseSha256(const char *hex, uint8_t out[32])
+{
+  if( hex == NULL || strlen(hex) != 64 ) return false;
+  for( size_t i = 0; i < 64; i++ ) {
+    char c = hex[i];
+    uint8_t v;
+    if( c >= '0' && c <= '9' ) v = (uint8_t)(c - '0');
+    else if( c >= 'a' && c <= 'f' ) v = (uint8_t)(c - 'a' + 10);
+    else if( c >= 'A' && c <= 'F' ) v = (uint8_t)(c - 'A' + 10);
+    else return false;
+    if( i % 2 == 0 ) out[i / 2] = (uint8_t)(v << 4);
+    else out[i / 2] |= v;
+  }
+  return true;
+}
+
+// A gap between P1 telegrams longer than 3 intervals
+inline bool otaGapExceeded(uint32_t gap_ms, uint32_t interval_ms)
+{
+  return interval_ms != 0 && gap_ms > 3UL * interval_ms;
+}

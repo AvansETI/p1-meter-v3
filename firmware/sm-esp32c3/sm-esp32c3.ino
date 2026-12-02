@@ -57,6 +57,8 @@
           was received is sent as "timestamp" in the MQTT payload (omitted when the time is not synchronised)
         - Messages with a timestamp are published with QoS 1, messages without with QoS 0
         - MQTT client switched from PubSubClient to the ESP-IDF MQTT client (part of the ESP32 core)
+  V2.2: Automatic over-the-air updates (OtaUpdate.cpp): signed releases from GitHub Pages, checked
+        at start-up and every 24 h, with rollback of an image that does not come up
 
   Installation Arduino IDE:
   - Install the ESP32 boards (Espressif, version 3.x) and select "LOLIN C3 Mini",
@@ -84,6 +86,9 @@
 
 // Homeserver credentials
 #include "MqttSendlab.h"
+
+// Automatic over-the-air updates (V2.2)
+#include "OtaUpdate.h"
 
 // Release version (YEAR.MONTH.N), set by the release build with -DFW_VERSION
 #ifndef FW_VERSION
@@ -115,6 +120,7 @@ uint16_t smLogHead = 0;  // Next write position in the ring buffer
 uint32_t smLogTotal = 0; // Number of events since start-up (entries beyond SM_LOG_SIZE are dropped)
 void smLog(ENUM_SM_LOG_LEVEL level, const char *format, ...);
 void logResetReason();
+void otaLogBridge(int level, const char *message); // Log callback of OtaUpdate.cpp
 
 //
 // LOLIN C3 Mini   Use on SmartMeter v3.0                Warning
@@ -214,6 +220,7 @@ void handleRoot(); // Handle root page callback
 void handleDataApi(); // Handle data page/api callback
 void handleNotFound(); // Handle not found page callback
 void handleLoggingApi(); // Handle logging api callback
+void handleUpdateCheck(); // Handle POST /update/check (manual update check)
 
 // Varibles to store the P1 data that is provided to the webpage
 char DSMRVersion[5] = "-";
@@ -353,6 +360,7 @@ Version :      DMK, Initial code
 #endif
 
   logResetReason();
+  otaInit(otaLogBridge);
 
   // Define I/O
   pinMode(RST_PIN, INPUT_PULLUP); // Button on the board (also pulled up on the board)
@@ -402,6 +410,16 @@ Version :      DMK, Initial code
   wifiManager.addParameter(&custom_mqtt_remote_port);
   wifiManager.addParameter(&custom_p1_baudrate);
 
+  // Automatic updates (V2.2), stored by otaSaveSettings() in the NVS namespace "ota"
+  WiFiManagerParameter wmp_ota_text("<br/>Firmware updates:</br>");
+  wifiManager.addParameter(&wmp_ota_text);
+  WiFiManagerParameter custom_ota_enabled("ota_enabled", "Automatic updates (on or off)", otaEnabled() ? "on" : "off", 4,
+                                          "pattern=\"on|off\"");
+  WiFiManagerParameter custom_ota_channel("ota_channel", "Update channel: stable or prerelease", otaChannel(), 12,
+                                          "pattern=\"stable|prerelease\"");
+  wifiManager.addParameter(&custom_ota_enabled);
+  wifiManager.addParameter(&custom_ota_channel);
+
   // Add the unit ID to the webpage
   char fd_str[128]="<p>Your EMON ID: <b>";
   strcat(fd_str, app_config.mqtt_id);
@@ -446,7 +464,11 @@ Version :      DMK, Initial code
     if( !writeAppConfig(&app_config) ) {
       smLog(SM_LOG_ERROR, "Could not save the configuration");
     }
+    otaSaveSettings(strcmp(custom_ota_enabled.getValue(), "off") != 0, custom_ota_channel.getValue());
   }
+
+  // Update check before MQTT starts (hard 5 s budget, nothing at all when auto-update is off)
+  otaBootCheck();
 
   mqtt_init();
 
@@ -457,6 +479,7 @@ Version :      DMK, Initial code
   server.on("/", handleRoot);               // Call the 'handleRoot' function when a client requests URI "/"
   server.on("/data", handleDataApi);        // Call the 'handleDataApi' function when a client requests URI "/data"
   server.on("/logging", handleLoggingApi);  // Event log as JSON, optional ?level=debug|info|warning|error (minimum)
+  server.on("/update/check", HTTP_POST, handleUpdateCheck); // Check for a new firmware now (not the 5 min minimum)
   server.onNotFound(handleNotFound);        // When a client requests an unknown URI (i.e. something other than "/"), call function "handleNotFound"
   server.begin();                           // Actually start the server
 
@@ -590,6 +613,7 @@ Version :      DMK, Initial code
   // Capture P1 messages. If P1 msg is available raise MQTT event
   if( true == capture_p1() ) {
     p1LastTelegramMs = millis();
+    otaNotifyTelegram();
     p1_time = ntp_time();
     if( p1Silent ) {
       smLog(SM_LOG_INFO, "P1 telegrams received again");
@@ -612,6 +636,11 @@ Version :      DMK, Initial code
     smLog(SM_LOG_WARNING, "No P1 telegram for %d s (cable, baudrate %s?)", P1_SILENCE_WARNING_MS / 1000, app_config.p1_baudrate);
     p1Silent = true;
   }
+
+  // Over-the-air update, in small steps. Only starts or reboots with no publish in flight and
+  // no partial P1 telegram in the buffer.
+  otaStep(mqttConnected, mqttClient != NULL && esp_mqtt_client_get_outbox_size(mqttClient) > 0,
+          p1_msg_state != P1_MSG_S0 || Serial1.available() > 0);
 
   //
   // Handle heartbeat (Ticker.h causes crashes)
@@ -1292,6 +1321,19 @@ $(document).ready(function(){
  });
 });
   </script>
+  <div class="container py-2 small text-secondary">
+   Firmware <span id="fw">-</span> &middot; updates: <span id="ota">-</span>
+   <button class="btn btn-sm btn-outline-secondary ms-2" id="ota-check">Check for update now</button>
+  </div>
+  <script>
+function otaStatus(){
+ $.getJSON("/data", function(d){ $('#fw').text(d.firmware_version); $('#ota').text(d.ota.state); });
+}
+$('#ota-check').on('click', function(){
+ $.post("/update/check").always(function(r){ $('#ota').text((r.responseJSON || r).message || 'check queued'); setTimeout(otaStatus, 3000); });
+});
+otaStatus();
+  </script>
  </body>
 </html>)";
   server.send(200, "text/html", rootHtml);
@@ -1319,9 +1361,17 @@ void handleDataApi() {
   appendSeries(dataJson, "energy_production2", dataEnergyProduction2);
   dataJson = dataJson + "\"DSMRVersion\":\"" + DSMRVersion +
              "\",\"DSMRTimestamp\":\"" + DSMRTimestamp +
-             "\",\"firmware_version\":\"" + FW_VERSION + "\"}";
+             "\",\"firmware_version\":\"" + FW_VERSION +
+             "\",\"ota\":" + otaStatusJson() + "}";
 
   server.send(200, "text/json", dataJson);
+}
+
+/******************************************************************/
+void handleUpdateCheck() {
+  const char *message = "";
+  bool queued = otaRequestManualCheck(&message);
+  server.send(queued ? 202 : 409, "text/json", String("{\"message\":\"") + message + "\"}");
 }
 
 /******************************************************************/
@@ -1497,6 +1547,12 @@ Version :   V2.0
   smLogTotal++;
 
   Serial.printf("[%10lu] %-7s %s\n", (unsigned long) entry->uptime_ms, smLogLevelNames[level], entry->message);
+}
+
+/******************************************************************/
+void otaLogBridge(int level, const char *message)
+{
+  smLog((ENUM_SM_LOG_LEVEL) level, "%s", message);
 }
 
 /******************************************************************/

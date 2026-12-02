@@ -66,7 +66,8 @@ Still to verify on hardware (not done yet):
 | Endpoint | Content |
 |---|---|
 | `GET /` | Dashboard |
-| `GET /data` | Measurement series and DSMR version/timestamp (JSON) |
+| `GET /data` | Measurement series, DSMR version/timestamp, `firmware_version` and `ota` (`enabled`, `channel`, `last_check`, `state`) (JSON) |
+| `POST /update/check` | Check for a new firmware now (202 queued, 409 with the reason when not possible) |
 | `GET /logging` | Event log (JSON), oldest first; optional `?level=debug\|info\|warning\|error` as minimum level (400 on an unknown level) |
 | TCP port 3141 | Raw P1 telegrams |
 
@@ -130,7 +131,40 @@ cannot be changed over the air, so it must be right at the first USB flash. Chan
 later means a USB flash per kit and formats LittleFS (the MQTT settings are lost; WiFi
 credentials in nvs stay).
 
-OTA itself is not implemented yet.
+## Automatic updates (OTA)
+
+The firmware updates itself from signed releases on GitHub Pages
+(`https://avanseti.github.io/p1-meter-v3/stable.json` or `prerelease.json`). Design:
+`docs/design/2026-12-02-ota-updates.md`.
+
+**Kits flashed with V2.0 have no OTA client and must be reflashed once** over USB or the web
+flasher. The first OTA-capable release is the baseline. Builds with version `dev` (the
+default of `build.sh`) never update themselves; set `VERSION=YEAR.MONTH.N` to test.
+
+- **When:** after WiFi is up and before MQTT starts (hard 5 s budget; the time must be known through
+  NTP, otherwise the check is skipped), then every 24 h plus a random 0-6 h. A check never
+  happens within 5 min of the previous one (also not after resets), after a failure the wait
+  grows as min(2^n × 5 min, 24 h), and not within 24 h after a brown-out reset.
+- **Settings:** the configuration portal has "Automatic updates" (default on) and the channel
+  (`stable` or `prerelease`), stored in NVS namespace `ota`, separate from WiFi and MQTT.
+  With automatic updates off nothing is checked, also not at start-up. The dashboard footer
+  shows the version and the update state; its button (`POST /update/check`) checks right now
+  but skips only the 24 h interval, not the other rules.
+- **Accepted:** hardware revision (`HW_REVISION`, default `v3.0`, override with
+  `-DHW_REVISION=\"v3.1\"`) listed in the manifest, version newer than the running one, running
+  version not below `min_upgrade_from`, version newer than a rolled back one; only https URLs on
+  `avanseti.github.io`, TLS verified against the pinned roots ISRG Root X1 and GTS Root R1 (`OtaCerts.h`).
+- **Install:** 4 KB reads with short pauses (about 40 KB/s) and WiFi TX power capped at 11 dBm,
+  from the main loop, so P1 reading and MQTT go on. It starts and reboots only with no publish in
+  flight and no partial telegram; gaps over 3 telegram intervals are logged (`OTA gap`). SHA-256
+  and the Ed25519 signature (key in `OtaKey.h`, from `release-signing.pub`) are verified over the
+  new slot **before** it is selected; a failure leaves the running firmware untouched.
+- **Rollback:** the new image cancels the rollback only with WiFi and (a P1 telegram or MQTT)
+  within 5 min; otherwise, or after a crash, the old image returns and that version is not
+  tried again until a newer one is released (NVS `rolled_back_ver`).
+
+Events appear in `/logging` as `OTA ...` (check start/skip, manifest, download progress, sha256,
+signature, reboot, valid, rollback, failure).
 
 ## First use
 
@@ -161,7 +195,7 @@ such as `@VERSION@` are replaced with `sed`) and deploys it with `actions/deploy
 |---|---|
 | `/` | Web flasher page |
 | `/manifest.json` | esp-web-tools manifest: merged image, chip family ESP32-C3, offset 0 |
-| `/ota/latest.json` | OTA manifest of the latest stable release (the `manifest.json` of the release: version, hardware revisions, `min_upgrade_from`, files with `url` relative to the site root, `sha256` and size) |
+| `/stable.json`, `/prerelease.json` | OTA manifest of the newest stable / any release (the release `manifest.json` with absolute https URLs: version, hardware revisions, `min_upgrade_from`, files with `sha256` and size, signature) |
 | `/firmware/<version>/` | `sm-esp32c3.app.bin`, `sm-esp32c3.merged.bin`, `SHA256SUMS`, `manifest.json`, `release-notes.md` |
 | `/licenses/` | `LICENSE`, `NOTICE`, `THIRD-PARTY-LICENSES.md`, `LGPL-2.1.txt`, `components.txt`, `SOURCE.txt` |
 

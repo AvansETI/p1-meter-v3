@@ -1,0 +1,144 @@
+// Host test of OtaVersion.h (version, gate, backoff, manifest rules, URL check).
+//   g++ -std=c++17 -Ifirmware/sm-esp32c3 tests/ota_host_test.cpp -o /tmp/ota_test && /tmp/ota_test
+#include <stdio.h>
+#include "OtaVersion.h"
+
+static int failed = 0;
+#define CHECK(cond) do { if( !(cond) ) { printf("FAIL line %d: %s\n", __LINE__, #cond); failed++; } } while( 0 )
+
+static int cmp(const char *a, const char *b)
+{
+  OtaVersion x, y;
+  if( !otaParseVersion(a, &x) || !otaParseVersion(b, &y) ) return 99;
+  return otaVersionCompare(x, y);
+}
+
+static void testVersions()
+{
+  OtaVersion v;
+  CHECK(otaParseVersion("2026.12.0", &v) && v.year == 2026 && v.month == 12 && v.n == 0);
+  CHECK(!otaParseVersion("dev", &v));
+  CHECK(!otaParseVersion("2026.12", &v));
+  CHECK(!otaParseVersion("2026.12.0.1", &v));
+  CHECK(!otaParseVersion("2026.13.0", &v));
+  CHECK(!otaParseVersion("2026.00.1", &v));
+  CHECK(!otaParseVersion("2026.1.01", &v));
+  CHECK(!otaParseVersion("2026.1.x", &v));
+  CHECK(!otaParseVersion("v2026.1.1", &v));
+  CHECK(!otaParseVersion("", &v));
+  CHECK(!otaParseVersion(NULL, &v));
+  CHECK(cmp("2026.12.0", "2026.12.0") == 0);
+  CHECK(cmp("2026.12.9", "2026.12.10") < 0); // integers, not strings
+  CHECK(cmp("2026.9.5", "2026.10.0") < 0);
+  CHECK(cmp("2027.1.0", "2026.12.99") > 0);
+}
+
+static void testBackoff()
+{
+  CHECK(otaBackoffSeconds(0) == 300);
+  CHECK(otaBackoffSeconds(1) == 600);
+  CHECK(otaBackoffSeconds(3) == 2400);
+  CHECK(otaBackoffSeconds(8) == 256UL * 300UL); // 21.3 h
+  CHECK(otaBackoffSeconds(9) == 24UL * 3600UL);
+  CHECK(otaBackoffSeconds(255) == 24UL * 3600UL);
+  CHECK(otaNextCheckDelaySeconds(0) == 24UL * 3600UL);
+  CHECK(otaNextCheckDelaySeconds(0xFFFFFFFFUL) <= 30UL * 3600UL);
+  CHECK(otaNextCheckDelaySeconds(0xFFFFFFFFUL) >= 24UL * 3600UL);
+  CHECK(otaNextDelaySeconds(0, 0) == 24UL * 3600UL);
+  CHECK(otaNextDelaySeconds(1, 12345) == 600); // a failure is retried after the backoff, not after 24 h
+  CHECK(otaNextDelaySeconds(10, 12345) == 24UL * 3600UL);
+}
+
+static void testGate()
+{
+  const uint32_t now = 1800000000UL;
+  CHECK(otaGate(true, false, now, 0, 0, false, 0) == OTA_GATE_OK);
+  CHECK(otaGate(false, false, now, 0, 0, false, 0) == OTA_GATE_DISABLED);
+  CHECK(otaGate(true, false, now, now - 299, 0, false, 0) == OTA_GATE_TOO_SOON);
+  CHECK(otaGate(true, false, now, now - 300, 0, false, 0) == OTA_GATE_OK);
+  CHECK(otaGate(true, false, now, now + 100, 0, false, 0) == OTA_GATE_TOO_SOON); // clock went back
+  CHECK(otaGate(true, false, now, now - 599, 1, false, 0) == OTA_GATE_BACKOFF);
+  CHECK(otaGate(true, false, now, now - 600, 1, false, 0) == OTA_GATE_OK);
+  CHECK(otaGate(true, false, now, now - 3600, 4, false, 0) == OTA_GATE_BACKOFF);
+  CHECK(otaGate(true, false, now, now - 24UL * 3600UL, 20, false, 0) == OTA_GATE_OK);
+  // Brown-out flag: 24 h, unknown time (0) blocks
+  CHECK(otaGate(true, false, now, 0, 0, true, now - 3600) == OTA_GATE_BROWNOUT);
+  CHECK(otaGate(true, false, now, 0, 0, true, 0) == OTA_GATE_BROWNOUT);
+  CHECK(otaGate(true, false, now, 0, 0, true, now - 24UL * 3600UL) == OTA_GATE_OK);
+  CHECK(otaGate(true, false, now, 0, 0, false, now - 3600) == OTA_GATE_OK);
+  // Pending verification blocks everything, also a manual check
+  CHECK(otaGate(true, true, now, 0, 0, false, 0) == OTA_GATE_PENDING_VERIFY);
+  CHECK(otaGate(true, true, now, now - 86400, 0, false, 0) == OTA_GATE_PENDING_VERIFY);
+  CHECK(otaGate(false, true, now, 0, 0, false, 0) == OTA_GATE_DISABLED);
+  // Power-on reset within 10 min after a brown-out
+  CHECK(otaBrownoutPowerOnRepeat(now, now - 599));
+  CHECK(!otaBrownoutPowerOnRepeat(now, now - 600));
+  CHECK(!otaBrownoutPowerOnRepeat(now, now - 3600));
+  CHECK(otaBrownoutPowerOnRepeat(now, now + 5)); // clock went back
+}
+
+static void testManifest()
+{
+  const char *run = "2026.12.0";
+  CHECK(otaManifestDecide(run, "2026.12.1", true, "", "") == OTA_MANIFEST_NEWER);
+  CHECK(otaManifestDecide(run, "2026.12.1", true, NULL, NULL) == OTA_MANIFEST_NEWER);
+  CHECK(otaManifestDecide(run, "2026.12.1", false, "", "") == OTA_MANIFEST_WRONG_HARDWARE);
+  CHECK(otaManifestDecide(run, "2026.12.0", true, "", "") == OTA_MANIFEST_NOT_NEWER);
+  CHECK(otaManifestDecide(run, "2026.11.9", true, "", "") == OTA_MANIFEST_NOT_NEWER);
+  CHECK(otaManifestDecide(run, "2026.12.1", true, "2027.1.0", "") == OTA_MANIFEST_BELOW_MIN_UPGRADE);
+  CHECK(otaManifestDecide(run, "2026.12.1", true, "2026.12.0", "") == OTA_MANIFEST_NEWER);
+  CHECK(otaManifestDecide(run, "2026.12.2", true, "", "2026.12.2") == OTA_MANIFEST_ROLLED_BACK);
+  CHECK(otaManifestDecide(run, "2026.12.2", true, "", "2026.12.3") == OTA_MANIFEST_ROLLED_BACK);
+  CHECK(otaManifestDecide(run, "2026.12.4", true, "", "2026.12.3") == OTA_MANIFEST_NEWER);
+  CHECK(otaManifestDecide(run, "garbage", true, "", "") == OTA_MANIFEST_BAD_VERSION);
+  CHECK(otaManifestDecide(run, "2026.12.1", true, "garbage", "") == OTA_MANIFEST_BAD_VERSION);
+  CHECK(otaManifestDecide("dev", "2026.12.1", true, "", "") == OTA_MANIFEST_BAD_RUNNING);
+
+  const char *hw[] = { "v3.0", "v3.1" };
+  CHECK(otaHardwareListed(hw, 2, "v3.1"));
+  CHECK(!otaHardwareListed(hw, 2, "v3.2"));
+  CHECK(!otaHardwareListed(hw, 0, "v3.0"));
+}
+
+static void testUrls()
+{
+  const char *host = "avanseti.github.io";
+  CHECK(otaUrlAllowed("https://avanseti.github.io/p1-meter-v3/a.bin", host));
+  CHECK(otaUrlAllowed("https://AvansETI.github.io/x", host));
+  CHECK(!otaUrlAllowed("http://avanseti.github.io/x", host));
+  CHECK(!otaUrlAllowed("https://github.com/x", host));
+  CHECK(!otaUrlAllowed("https://avanseti.github.io.evil.com/x", host));
+  CHECK(!otaUrlAllowed("https://avanseti.github.io@evil.com/x", host));
+  CHECK(!otaUrlAllowed("https://avanseti.github.io:8443/x", host));
+  CHECK(!otaUrlAllowed("https://avanseti.github.io", host));
+  CHECK(!otaUrlAllowed("https://avanseti.github.io/a b", host));
+  CHECK(!otaUrlAllowed("https://avanseti.github.io/a\\b", host));
+  CHECK(!otaUrlAllowed("ftp://avanseti.github.io/x", host));
+  CHECK(!otaUrlAllowed(NULL, host));
+}
+
+static void testHexAndGap()
+{
+  uint8_t out[32];
+  CHECK(otaParseSha256("00ff10Ab00000000000000000000000000000000000000000000000000000001", out));
+  CHECK(out[0] == 0x00 && out[1] == 0xff && out[2] == 0x10 && out[3] == 0xab && out[31] == 0x01);
+  CHECK(!otaParseSha256("00ff", out));
+  CHECK(!otaParseSha256("zz00000000000000000000000000000000000000000000000000000000000000", out));
+  CHECK(!otaParseSha256(NULL, out));
+
+  CHECK(!otaGapExceeded(3000, 1000));
+  CHECK(otaGapExceeded(3001, 1000));
+  CHECK(!otaGapExceeded(60000, 0)); // interval not known yet
+}
+
+int main()
+{
+  testVersions();
+  testBackoff();
+  testGate();
+  testManifest();
+  testUrls();
+  testHexAndGap();
+  if( failed == 0 ) printf("all OTA host tests passed\n");
+  return failed == 0 ? 0 : 1;
+}
