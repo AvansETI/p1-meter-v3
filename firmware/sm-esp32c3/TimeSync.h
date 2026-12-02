@@ -19,7 +19,7 @@
 #define TIMESYNC_MAX_AGE_S          (6UL * 3600UL)
 #define TIMESYNC_ERROR_BOUND_S      4.0     // 1 s under the 5 s requirement
 #define TIMESYNC_MIN_AGE_DRIFT_PPM  50.0
-#define TIMESYNC_BACKOFF_BASE_S     15UL
+#define TIMESYNC_BACKOFF_BASE_S     5UL
 #define TIMESYNC_BACKOFF_MAX_S      300UL
 #define TIMESYNC_DEFAULT_ZONE       "Europe/Amsterdam"
 
@@ -50,10 +50,10 @@ inline uint32_t timeSyncMaxAgeSeconds(double driftPpm)
   return ( s >= (double) TIMESYNC_MAX_AGE_S ) ? TIMESYNC_MAX_AGE_S : (uint32_t) s;
 }
 
-// Retry delay after n failed syncs in a row: 15 s, 30 s, 60 s, ... up to 300 s
+// Retry delay after n failed syncs in a row: 5 s, 10 s, 20 s, 40 s, ... up to 300 s
 inline uint32_t timeSyncBackoffSeconds(uint8_t failures)
 {
-  if( failures >= 5 ) return TIMESYNC_BACKOFF_MAX_S;
+  if( failures >= 6 ) return TIMESYNC_BACKOFF_MAX_S;
   uint32_t s = TIMESYNC_BACKOFF_BASE_S << failures;
   return ( s > TIMESYNC_BACKOFF_MAX_S ) ? TIMESYNC_BACKOFF_MAX_S : s;
 }

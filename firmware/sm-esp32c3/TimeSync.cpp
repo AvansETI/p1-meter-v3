@@ -15,7 +15,7 @@
 #define TS_STEP_US          1000000LL    // |offset| >= 1 s: step, below: slew
 #define TS_CONFIRM_US       2000000LL    // |offset| > 2 s: confirming sync
 #define TS_CONFIRM_DELAY_MS 10000UL
-#define TS_TIMEOUT_MS       30000UL      // A sync is late when it takes longer than interval + this
+#define TS_TIMEOUT_MS       10000UL      // A sync attempt counts as failed when no answer arrives within this
 
 #ifndef TIMESYNC_SIMULATED_DRIFT_PPM
 #define TIMESYNC_SIMULATED_DRIFT_PPM 0

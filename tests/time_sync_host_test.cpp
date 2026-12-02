@@ -51,13 +51,14 @@ static void testMaxAge()
 
 static void testBackoff()
 {
-  CHECK(timeSyncBackoffSeconds(0) == 15);
-  CHECK(timeSyncBackoffSeconds(1) == 30);
-  CHECK(timeSyncBackoffSeconds(2) == 60);
-  CHECK(timeSyncBackoffSeconds(3) == 120);
-  CHECK(timeSyncBackoffSeconds(4) == 240);
-  CHECK(timeSyncBackoffSeconds(5) == 300);
+  CHECK(timeSyncBackoffSeconds(0) == 5);
+  CHECK(timeSyncBackoffSeconds(1) == 10);
+  CHECK(timeSyncBackoffSeconds(2) == 20);
+  CHECK(timeSyncBackoffSeconds(3) == 40);
+  CHECK(timeSyncBackoffSeconds(4) == 80);
+  CHECK(timeSyncBackoffSeconds(5) == 160);
   CHECK(timeSyncBackoffSeconds(6) == 300);
+  CHECK(timeSyncBackoffSeconds(7) == 300);
   CHECK(timeSyncBackoffSeconds(255) == 300);
 }
 
