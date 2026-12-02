@@ -11,3 +11,5 @@
   errors; the one remaining error (courtyard of the LOLIN against mounting hole H3) is intended.
 - Export Gerbers: `kicad-cli pcb export gerbers --layers F.Cu,B.Cu,F.Mask,B.Mask,F.Silkscreen,B.Silkscreen,Edge.Cuts` and
   `kicad-cli pcb export drill --format excellon --excellon-separate-th`.
+
+Back silkscreen: MNEXT logo, "P1-Smartmeter v3.1" and "Lectoraat Smart Energy" (readable when the board is turned over). Front: MNEXT logo and "SmartMeter v3.1 ESP32-C3".
