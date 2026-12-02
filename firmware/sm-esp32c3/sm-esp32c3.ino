@@ -90,6 +90,9 @@
 // Automatic over-the-air updates (V2.2)
 #include "OtaUpdate.h"
 
+// NTP time sync, drift monitoring and local timestamps (V2.3)
+#include "TimeSync.h"
+
 // Release version (YEAR.MONTH.N), set by the release build with -DFW_VERSION
 #ifndef FW_VERSION
 #define FW_VERSION "dev"
@@ -186,9 +189,6 @@ APP_CONFIG_STRUCT app_config;
 char p1_buf[P1_MAX_DATAGRAM_SIZE]; // Complete P1 telegram
 char *p1;
 uint32_t p1_time = 0; // Unix time (UTC, s) at which p1_buf was received, 0 = time not synchronised
-
-// Time is synchronised when it is at or after 2026-01-01 00:00:00 UTC
-#define NTP_VALID_AFTER_S 1767225600UL
 
 // ESP-IDF MQTT client. Its in and out buffers must hold the JSON payload: the telegram plus the
 // escaping of the line endings (\r\n) can take up to twice P1_MAX_DATAGRAM_SIZE.
@@ -449,8 +449,8 @@ Version :      DMK, Initial code
   smLog(SM_LOG_INFO, "WiFi connected to %s, IP %s, RSSI %d dBm", WiFi.SSID().c_str(),
         WiFi.localIP().toString().c_str(), WiFi.RSSI());
 
-  // Time for the telegram timestamps (SNTP keeps running and resyncs by itself)
-  configTime(0, 0, "pool.ntp.org", "time.google.com");
+  // Time for the telegram timestamps (SNTP keeps running, timeSyncLoop() watches it)
+  timeSyncBegin(otaLogBridge);
 
   //
   // Update config if needed
@@ -565,6 +565,15 @@ Version :      DMK, Initial code
   // Factory reset: button held for FACTORY_RESET_HOLD_MS
   checkFactoryReset();
 
+  // NTP sync, paused while an OTA download runs (state checked once per second)
+  static uint32_t otaCheckedMs = 0;
+  static bool otaDownloading = false;
+  if( millis() - otaCheckedMs >= 1000 ) {
+    otaCheckedMs = millis();
+    otaDownloading = ( otaStatusJson().indexOf("downloading") >= 0 );
+  }
+  timeSyncLoop(otaDownloading);
+
   // Log WiFi loss and recovery (the ESP32 reconnects by itself)
   bool wifiConnected = ( WiFi.status() == WL_CONNECTED );
   if( wifiConnected != wifiWasConnected ) {
@@ -614,7 +623,7 @@ Version :      DMK, Initial code
   if( true == capture_p1() ) {
     p1LastTelegramMs = millis();
     otaNotifyTelegram();
-    p1_time = ntp_time();
+    p1_time = timeSyncUnix();
     if( p1Silent ) {
       smLog(SM_LOG_INFO, "P1 telegrams received again");
       p1Silent = false;
@@ -698,20 +707,6 @@ Version :   V2.0: ESP32-C3 port
 * MQTT section
 *
 ******************************************************************/
-
-/******************************************************************/
-uint32_t ntp_time()
-/*
-short:      Current Unix time (UTC, s)
-inputs:
-outputs:    Unix time, 0 when the time is not synchronised (yet)
-notes:
-Version :   V2.1
-*******************************************************************/
-{
-  time_t now = time(nullptr);
-  return ( now >= (time_t) NTP_VALID_AFTER_S ) ? (uint32_t) now : 0;
-}
 
 /******************************************************************/
 void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_t event_id, void *event_data)
@@ -1324,11 +1319,41 @@ $(document).ready(function(){
   <div class="container py-2 small text-secondary">
    Firmware <span id="fw">-</span> &middot; updates: <span id="ota">-</span>
    <button class="btn btn-sm btn-outline-secondary ms-2" id="ota-check">Check for update now</button>
+   <div id="time-block" class="mt-1">
+    Time: <span id="clock">-</span> <span id="zone"></span> &middot; <span id="time-sync">-</span>
+    &middot; last sync: <span id="last-sync">-</span> (offset <span id="last-offset">-</span>)
+   </div>
   </div>
   <script>
-function otaStatus(){
- $.getJSON("/data", function(d){ $('#fw').text(d.firmware_version); $('#ota').text(d.ota.state); });
+var clockBase = null, clockAt = 0;
+function pad(n){ return (n < 10 ? '0' : '') + n; }
+function showClock(){
+ if(clockBase === null){ return; }
+ var t = new Date((clockBase + Math.floor((Date.now() - clockAt) / 1000)) * 1000 + tzShift * 60000);
+ $('#clock').text(t.getUTCFullYear() + '-' + pad(t.getUTCMonth() + 1) + '-' + pad(t.getUTCDate()) + ' ' +
+  pad(t.getUTCHours()) + ':' + pad(t.getUTCMinutes()) + ':' + pad(t.getUTCSeconds()));
 }
+var tzShift = 0;
+function otaStatus(){
+ $.getJSON("/data", function(d){
+  $('#fw').text(d.firmware_version); $('#ota').text(d.ota.state);
+  var tm = d.time;
+  $('#zone').text(tm.zone);
+  $('#last-sync').text(tm.last_sync ? tm.last_sync.replace('T', ' ') : 'never');
+  $('#last-offset').text(tm.last_offset_ms === null ? '-' : tm.last_offset_ms + ' ms');
+  if(d.time_synced && d.unix){
+   var m = /([+-])(\d\d):(\d\d)$/.exec(d.timestamp);
+   tzShift = m ? (m[1] == '-' ? -1 : 1) * (parseInt(m[2]) * 60 + parseInt(m[3])) : 0;
+   clockBase = d.unix; clockAt = Date.now();
+   $('#time-sync').text('synchronised'); showClock();
+  } else {
+   clockBase = null;
+   $('#clock').text('Time not synchronised'); $('#time-sync').text('not synchronised');
+  }
+ });
+}
+setInterval(showClock, 1000);
+setInterval(otaStatus, 30000);
 $('#ota-check').on('click', function(){
  $.post("/update/check").always(function(r){ $('#ota').text((r.responseJSON || r).message || 'check queued'); setTimeout(otaStatus, 3000); });
 });
@@ -1362,7 +1387,12 @@ void handleDataApi() {
   dataJson = dataJson + "\"DSMRVersion\":\"" + DSMRVersion +
              "\",\"DSMRTimestamp\":\"" + DSMRTimestamp +
              "\",\"firmware_version\":\"" + FW_VERSION +
-             "\",\"ota\":" + otaStatusJson() + "}";
+             "\",\"ota\":" + otaStatusJson() + ",\"time_synced\":" + ( timeSynced() ? "true" : "false" );
+  char iso[32];
+  if( timeSyncLocalIso(iso, sizeof(iso)) ) {
+    dataJson = dataJson + ",\"timestamp\":\"" + iso + "\",\"unix\":" + timeSyncUnix();
+  }
+  dataJson = dataJson + ",\"time\":" + timeSyncJson() + "}";
 
   server.send(200, "text/json", dataJson);
 }
@@ -1405,6 +1435,11 @@ Version :   V2.0
 
   JsonDocument doc;
   doc["uptime_ms"] = millis();
+  char iso[32];
+  if( timeSyncLocalIso(iso, sizeof(iso)) ) {
+    doc["timestamp"] = iso;
+  }
+  doc["time_synced"] = timeSynced();
   doc["total"] = smLogTotal;
   doc["dropped"] = smLogTotal - stored;
   JsonArray entries = doc["entries"].to<JsonArray>();

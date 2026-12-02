@@ -7,6 +7,25 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+### Added
+
+- NTP time sync with drift monitoring (issue #13). ESP-IDF SNTP with three servers
+  (default `pool.ntp.org`, `time.google.com`, `time.cloudflare.com`) and a time zone (default
+  `Europe/Amsterdam`) in NVS namespace `time`. The offset is measured at each sync (step from 1 s,
+  slew below), the drift is estimated and the interval adapts between 5 and 60 min (+-10 % jitter).
+  Failed syncs retry with backoff on the next server. The time counts as synchronised only after a
+  good sync that is not older than the maximum age (at most 6 h, shorter with more drift).
+- `timestamp` (local ISO 8601), `unix` and `time_synced` in `GET /data`, `timestamp` and `time_synced`
+  in `GET /logging`, the `time` object in `GET /data`, and a Time block with a running local clock
+  on the dashboard. Without sync the timestamps are omitted (MQTT keeps QoS 0 and no `timestamp`).
+- Build flag `TIMESYNC_SIMULATED_DRIFT_PPM` to test the adaptive interval, and a host test
+  (`tests/time_sync_host_test.cpp`).
+
+### Changed
+
+- `configTime()` and the fixed one-hour SNTP interval are replaced by `TimeSync`; sync is paused
+  while an OTA download runs.
+
 ## [2026.12.1] - 2026-12-02
 
 Firmware V2.2 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1).
