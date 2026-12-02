@@ -32,7 +32,7 @@ interval, a real "synchronised" state, retry/backoff, time zone, and local times
 
 ## Failure, backoff and "not synchronised"
 
-- A sync attempt that gets no answer within 10 s counts as failed (changed from 30 s in 2026.12.5): warning in the log,
+- A sync attempt that gets no answer within 5 s counts as failed (changed from 30 s in 2026.12.5): warning in the log,
   switch to the next server, retry after `min(5 s * 2^n, 300 s)` (+jitter); `n` resets on success.
 - `synced = last_sync_ok && age <= max_age`, with `max_age = min(6 h, 4 s / max(drift_ppm, 50 ppm))`
   (margin 1 s under the 5 s requirement). Not synced at boot until the first success. Going unsynced and
