@@ -7,6 +7,10 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+### Changed
+
+- DNS servers are fixed to 8.8.8.8 (primary) and 1.1.1.1 (secondary) instead of the ones from DHCP, because the router's resolver was slow or failing in the first minutes after start-up. Local host names (for example an MQTT server on the LAN) are not resolved by these servers; mDNS is not affected.
+
 ### Added
 
 - Status led: while the kit initialises (waiting for DNS, NTP and the first MQTT connection) the led blinks green, 1 s on and 1 s off. It stops at the first MQTT connection, or after 2 minutes if MQTT is not reachable. The fixed 3 s green light at start-up is replaced by this.

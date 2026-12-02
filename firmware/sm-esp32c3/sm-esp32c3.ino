@@ -214,6 +214,13 @@ static uint32_t initBlinkStartMs = 0, initBlinkWrittenMs = 0;
 void initBlinkBegin();
 void initBlinkUpdate();
 
+// DNS servers are fixed instead of the ones from DHCP: the router resolver was slow or failing in the
+// first minutes after start-up (NTP and MQTT could not resolve/connect). Local names are not resolved by
+// these servers (mDNS is not affected).
+#define DNS_PRIMARY   IPAddress(8, 8, 8, 8)
+#define DNS_SECONDARY IPAddress(1, 1, 1, 1)
+void applyFixedDns(bool logIt);
+
 volatile bool mqttConnected = false; // Set from the MQTT event handler (own task)
 
 // Events of the MQTT task, logged from loop() (smLog is not thread safe)
@@ -481,6 +488,7 @@ Version :      DMK, Initial code
   // Start-up order: DNS works, then the clock is set over NTP, and only then the rest (update check,
   // MQTT, web server). At most 10 s for DNS plus 3 x 5 s for NTP; without answers the kit starts
   // anyway and keeps trying in the background (timeSyncLoop()).
+  applyFixedDns(true);
   initBlinkBegin();
   timeSyncSetWaitHook(initBlinkUpdate);
   timeSyncBegin(otaLogBridge);
@@ -586,6 +594,13 @@ Version :      DMK, Initial code
 {
 
   initBlinkUpdate();
+
+  // Keep the fixed DNS servers (DHCP renewals and reconnects put the router's DNS back)
+  static uint32_t dnsCheckedMs = 0;
+  if( millis() - dnsCheckedMs >= 5000 ) {
+    dnsCheckedMs = millis();
+    if( WiFi.status() == WL_CONNECTED ) applyFixedDns(false);
+  }
 
   // Factory reset: button held for FACTORY_RESET_HOLD_MS
   checkFactoryReset();
@@ -1158,6 +1173,22 @@ Version :      DMK, Initial code
 *******************************************************************/
 {
   smartLedWrite(color, state);
+}
+
+/******************************************************************/
+void applyFixedDns(bool logIt)
+/*
+short:      Use 8.8.8.8 (primary) and 1.1.1.1 (secondary) as DNS servers
+notes:      DHCP (also a lease renewal) puts the router's DNS back; loop() checks that now and then.
+*******************************************************************/
+{
+  IPAddress offered = WiFi.dnsIP(0);
+  if( offered == DNS_PRIMARY && WiFi.dnsIP(1) == DNS_SECONDARY ) return;
+  WiFi.setDNS(DNS_PRIMARY, DNS_SECONDARY);
+  if( logIt ) {
+    smLog(SM_LOG_INFO, "DNS servers set to %s and %s (DHCP offered %s)", DNS_PRIMARY.toString().c_str(),
+          DNS_SECONDARY.toString().c_str(), offered.toString().c_str());
+  }
 }
 
 /******************************************************************/
