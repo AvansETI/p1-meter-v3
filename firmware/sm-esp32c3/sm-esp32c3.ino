@@ -470,8 +470,11 @@ Version :      DMK, Initial code
   smLog(SM_LOG_INFO, "WiFi connected to %s, IP %s, RSSI %d dBm", WiFi.SSID().c_str(),
         WiFi.localIP().toString().c_str(), WiFi.RSSI());
 
-  // Time for the telegram timestamps (SNTP keeps running, timeSyncLoop() watches it)
+  // Start-up order: DNS works, then the clock is set over NTP, and only then the rest (update check,
+  // MQTT, web server). At most 10 s for DNS plus 3 x 5 s for NTP; without answers the kit starts
+  // anyway and keeps trying in the background (timeSyncLoop()).
   timeSyncBegin(otaLogBridge);
+  timeSyncStartup(10000, 5000);
 
   //
   // Update config if needed

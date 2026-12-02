@@ -146,8 +146,14 @@ struct TimeSyncStatus {
   char server[48];
 };
 
-// After WiFi is up: loads the NVS settings (namespace "time") and starts SNTP
+// After WiFi is up: loads the NVS settings (namespace "time"); SNTP is started by timeSyncStartup()
 void timeSyncBegin(TimeSyncLogFn logFn);
+
+// Start-up sequence, right after timeSyncBegin(): first wait (at most dnsMs) until DNS resolves the NTP
+// servers, then ask each server in turn (at most attemptMs per server) until the clock is set. Blocks at
+// most dnsMs + 3 * attemptMs; the kit starts without time when nothing answers (sync then continues in
+// timeSyncLoop()). Returns true when the clock is synchronised.
+bool timeSyncStartup(uint32_t dnsMs, uint32_t attemptMs);
 
 // Call every loop(). paused: no sync now (an OTA download is running).
 void timeSyncLoop(bool paused);
