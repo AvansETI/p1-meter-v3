@@ -24,13 +24,13 @@ SRC, OUT = sys.argv[1], sys.argv[2]
 FPLIB = os.environ.get("KICAD7_FOOTPRINT_DIR", "/usr/share/kicad/footprints")
 MM = pcbnew.FromMM
 U3_POS = (
-    float(os.environ.get("U3X", 137.0)),
+    float(os.environ.get("U3X", 136.6)),
     float(os.environ.get("U3Y", 73.5)),
     float(os.environ.get("U3R", 0)),
 )
 C2_POS = (
-    float(os.environ.get("C2X", 146.0)),
-    float(os.environ.get("C2Y", 75.0)),
+    float(os.environ.get("C2X", 147.0)),
+    float(os.environ.get("C2Y", 74.5)),
     float(os.environ.get("C2R", 0)),
 )
 
@@ -39,7 +39,7 @@ def V(x, y):
     return pcbnew.VECTOR2I(MM(x), MM(y))
 
 
-DROP_REFS = ("C1", "D4", "R4", "R5", "R6")  # C1 is replaced by a new footprint, the external RGB led is dropped
+DROP_REFS = ("C1", "D2", "R2", "D4", "R4", "R5", "R6")  # C1 is replaced by a new footprint, the external RGB led is dropped
 
 
 def strip_tracks(src, dst):
@@ -105,7 +105,6 @@ def setnet(ref, pad, net):
 
 
 setnet("U1", "1", "VBUS")
-setnet("D2", "2", "VBUS")
 
 
 # ---------------------------------------------------------------- new parts
@@ -151,9 +150,9 @@ for ref in ("U3", "C2"):
 
 # ---------------------------------------------------------------- C1 lying (6800 uF 10 V, 16 x 25 mm, pitch 7.5 mm)
 # Footprint origin = pad 1 (+). The can lies along +y with its end face 2.5 mm behind the pads; leads are bent down.
-UNDER = {"R3": (113.0, 67.0), "D3": (113.0, 61.5), "U2": (124.0, 60.0)}
-C1_POS = (151.25, 31.4)
-CAN_D, CAN_L, PITCH, GAP = 16.0, 25.0, 7.5, 2.5
+# Envelope of the largest can that must fit (10 000 uF, 18 x 35.5 mm, e.g. EEU-FC1A103); the BOM part is 6800 uF 16 x 25 mm.
+C1_POS = (150.45, 31.4)
+CAN_D, CAN_L, PITCH, GAP = 18.0, 35.5, 7.5, 2.5
 
 
 def lying_cap(ref, value, x, y):
@@ -202,7 +201,7 @@ def lying_cap(ref, value, x, y):
     return fp
 
 
-c1 = lying_cap("C1", "6800uF 10V 16x25 lying", *C1_POS)
+c1 = lying_cap("C1", "6800uF 10V (room for 10000uF 18x35.5)", *C1_POS)
 c1.FindPadByNumber("1").SetNet(NETS["B"])
 c1.FindPadByNumber("2").SetNet(NETS["GND"])
 fps["C1"] = c1
@@ -213,11 +212,17 @@ for pn in ("10", "12", "13"):
         if p_.GetNumber() == pn:
             p_.SetNetCode(0)
 
-# The supervisor and RX network sit under the LOLIN module (about 8 mm between board and module, flat underside):
-# only low parts (<= 6 mm), at least 3 mm from the header rows (y 51,6 and 74,5).
-fps["R3"].SetPosition(V(UNDER["R3"][0], UNDER["R3"][1]))
-fps["D3"].SetPosition(V(UNDER["D3"][0], UNDER["D3"][1]))
-fps["U2"].SetPosition(V(UNDER["U2"][0], UNDER["U2"][1]))
+# Parts left of the can, all resistors and diodes lying flat (axial, 7,62 / 10,16 mm pitch), nothing under the module.
+RES7 = "R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal"
+place("Diode_THT", "D_DO-35_SOD27_P7.62mm_Horizontal", "D2", "BAT85", 143.12, 53.0, 180, {"1": "A", "2": "VBUS"})
+place("Resistor_THT", RES7, "R2", "560R", 135.5, 56.2, 0, {"1": "BASE", "2": "GND"})
+for ref, (px, py, rot) in {
+    "D1": (142.16, 37.6, 180), "R1": (142.16, 40.8, 180),
+    "Q1": (132.0, 44.6, 0), "Q2": (135.2, 49.2, 0),
+    "R3": (135.5, 59.4, 0), "D3": (135.5, 62.6, 0), "U2": (135.5, 66.7, 0),
+}.items():
+    fps[ref].SetPosition(V(px, py))
+    fps[ref].SetOrientationDegrees(rot)
 
 # ---------------------------------------------------------------- silkscreen
 # Re-use the v3 title texts (removing items breaks the python wrapper); the MNEXT logo (F.Silkscreen polygons in
