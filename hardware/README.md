@@ -15,8 +15,8 @@ directory was lost. Kept on a local branch only.
   (`python sim.py out`), `scripts/build.py` / `finish.py` — PCB generation (KiCad 7 pcbnew)
 - `out/` — generated schematic and simulation plots
 - `img/` — PCB renders (top/bottom) and enclosure v4.6 previews (screenshots only)
-- `enclosure/` — original enclosure v4.2 STL; `scripts/box_v43.py` and `fitcheck.py`
-  were used for the later versions
+- The enclosure moved to [`../enclosure`](../enclosure) (old v4.2 STL and scripts in `../enclosure/legacy`);
+  `img/doos-v46.png` stays here because the assembly guide uses it
 
 Gerbers as ordered: `gerbers/v3/`; KiCad board file: `pcb/`. Not recovered: enclosure v4.6 STL/3MF and the TME order CSVs.
 The Gerbers were ordered at JLCPCB; the parts at TME.

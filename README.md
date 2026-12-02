@@ -1,11 +1,12 @@
 # p1-meter-v3
 
 New redesign of the SmartMeter DIY (P1 meter kit) around an ESP32-C3 (LOLIN C3 Mini).
-The repository has two clearly separated parts:
+The repository has three clearly separated parts:
 
 | Directory | Contents |
 |---|---|
 | [`hardware/`](hardware/) | Printed circuit board, power supply design and simulations, bill of materials, enclosure, assembly guide. |
+| [`enclosure/`](enclosure/) | Enclosure: complete redesign (the old design is only kept in `enclosure/legacy/`). |
 | [`firmware/`](firmware/) | ESP32-C3 firmware (`firmware/sm-esp32c3`, Arduino/PlatformIO) and the web flasher. |
 
 ## Status
