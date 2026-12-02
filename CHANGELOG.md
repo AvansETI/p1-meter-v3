@@ -7,6 +7,10 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+## [2026.12.4] - 2026-12-02
+
+Firmware V2.6 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1).
+
 ### Changed
 
 - DNS servers: default 8.8.8.8 (primary) and 1.1.1.1 (secondary) instead of the ones from DHCP, because the router's resolver was slow or failing in the first minutes after start-up. Both can be changed on the settings page; leave both empty to use the DHCP ones. Local host names (for example an MQTT server on the LAN) are not resolved by public DNS servers; mDNS is not affected. A factory reset restores the default.
