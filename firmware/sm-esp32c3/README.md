@@ -25,7 +25,7 @@ Firmware V2.1:
 | Board | WeMos D1 mini (lite) | LOLIN C3 Mini v2.1.0 |
 | P1 input | UART0 after `Serial.swap()`, inverted by a transistor | UART1 RX on GPIO10, inverted by the UART (`invert = true`) |
 | Debug/config output | Serial1 (TX only) | USB-C (USB CDC) |
-| RGB led | D6/D1/D5, on/off | GPIO3/GPIO1/GPIO0 (red/green/blue), PWM, one colour at a time, red limited to 50 %; mirrored on the WS2812 of the board (GPIO7) |
+| Status led | external RGB led on D6/D1/D5, on/off | WS2812 of the board (GPIO7) only, one colour at a time at low brightness; no external led |
 | Factory reset | Button held during power-up | Board button (GPIO9) held **5 s while running**; GPIO9 low at power-up starts the ROM download mode |
 | WiFi | Defaults | Power save (modem sleep) on, 802.11b rates off (station and configuration portal) |
 | Signature | `2019-ETI-EMON-V01-<chip id>-<flash id>` | `2026-MNEXT-EMON-V02-<MAC[0..2]>-<MAC[3..5]>` (station MAC address) |
@@ -35,18 +35,29 @@ Firmware V2.1:
 
 The WiFi settings follow the power budget of the hardware design: the P1 port supplies at
 most 250 mA and the buffer capacitor only bridges short transmit bursts, so long 802.11b
-frames are avoided and the led draws at most ~6 mA on average.
+frames are avoided and the status led is kept at low brightness (see [Status led](#status-led)).
 
 The receiving side only needs `datagram.signature` and `datagram.p1` (`datagram.timestamp` is optional) (as in
 `Software/Example_Emon2Influx.py` with `Software/mqtt.py`); new attributes can be added to `datagram` later.
+
+## Status led
+
+All states (start, idle, MQTT, flash per telegram, errors, config portal, factory reset) are shown on the
+WS2812 of the board only; GPIO3/1/0 are unused. One colour is on at a time at `ONBOARD_LED_LEVEL` (32 of
+255, about 2.5 mA estimated from ~20 mA per channel at full level), so the average current stays far
+below the 250 mA of the P1 port.
+
+Still to verify on hardware (not done yet):
+
+- [ ] Measured average current with the led in each colour (value: _tbd_ mA).
+- [ ] Colours clearly distinguishable through enclosure v4.6; raise or lower `ONBOARD_LED_LEVEL` if not.
 
 ## Pins (LOLIN C3 Mini on SmartMeter v3.0)
 
 | GPIO | Function |
 |---|---|
 | 10 | P1 data (RXD), inverted |
-| 3 / 1 / 0 | RGB led red / green / blue, low = on |
-| 7 | WS2812 on the board (mirror of the RGB led) |
+| 7 | WS2812 on the board (status led) |
 | 9 | Board button: factory reset (hold 5 s) |
 | EN | Supervisor MCP130-300 / MCP120-300 |
 
