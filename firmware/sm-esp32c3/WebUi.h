@@ -122,8 +122,9 @@ canvas{width:100%;height:150px;display:block}
 <h3>Automatic updates</h3>
 <form id="fUpd">
 <label><input id="uen" type="checkbox">Automatic updates</label>
-<label for="uch">Channel</label>
-<select id="uch"><option value="stable">stable</option><option value="prerelease">prerelease</option></select>
+<label for="uch">Release channel</label>
+<select id="uch" onchange="$('betaw').hidden=this.value!='prerelease'"><option value="stable">stable</option><option value="prerelease">beta</option></select>
+<div id="betaw" class="msg" hidden>Beta versions are not approved yet. With a bad build the kit may stop working and must then be flashed again over USB.</div>
 <button type="submit">Save updates</button>
 <div class="msg"></div>
 </form>
@@ -198,7 +199,7 @@ function status(){
   txt('up',dur(s.uptime_s));
   var t=s.time;
   txt('tsync',(t.synced?'synchronised':'not synchronised')+(t.zone?', zone '+t.zone:'')+', last sync '+(t.last_sync?t.last_sync.replace('T',' '):'never')+(t.last_offset_ms===null?'':' (offset '+t.last_offset_ms+' ms)'));
-  txt('ota',(s.ota.enabled?'automatic ('+s.ota.channel+')':'off')+', '+s.ota.state);
+  txt('ota',(s.ota.enabled?'automatic ('+(s.ota.channel=='prerelease'?'beta':s.ota.channel)+')':'off')+', '+s.ota.state);
   var was=sess.password_set;
   $('warn').classList.toggle('hide',s.password_set);
   if(was!==s.password_set)getSession();
@@ -311,7 +312,7 @@ function loadSettings(){
   txt('mpwnote',s.mqtt.password.set?'A password is stored; leave empty to keep it.':'No password stored.');
   $('pbaud').value=String(s.p1.baud);
   $('tport').value=s.tcp.port;
-  $('uen').checked=s.updates.enabled;$('uch').value=s.updates.channel;
+  $('uen').checked=s.updates.enabled;$('uch').value=s.updates.channel;$('betaw').hidden=$('uch').value!='prerelease';
  }).catch(function(){});
 }
 

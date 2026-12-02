@@ -10,6 +10,7 @@ the git tag has the same name without a `v`.
 ### Changed
 
 - Install page: a drop-down chooses between the newest stable and the newest beta (shown only when a beta is newer than the release). Choosing a beta shows a warning that a bad build may need a USB re-flash. The page publishes `manifest-stable.json` and `manifest-beta.json`; `manifest.json` stays the stable one.
+- Web interface: the update channel drop-down reads stable and beta (was stable and prerelease), with a warning for beta.
 - Start-up order: after WiFi the kit first waits until DNS resolves (at most 10 s), then sets the clock over NTP (3 servers in turn, 5 s each), and only then runs the update check, MQTT and the web server. Without answers it starts anyway and keeps retrying in the background.
 - `GET /logging`: every event has a local `timestamp` (ISO 8601 with UTC offset) next to `uptime_ms`, also events from before the first NTP sync once the time is synchronised.
 - The WiFi configuration portal access point is now called `MNEXT EMON Config` (was `ETI EMON config`).
