@@ -52,6 +52,7 @@ canvas{width:100%;height:150px;display:block}
 <dl>
 <dt>Emon ID</dt><dd><span id="sig">-</span> <button class="sec" id="copy" type="button">Copy</button></dd>
 <dt>WiFi</dt><dd id="wifi">-</dd>
+<dt id="wchgt" class="hide">WiFi change</dt><dd id="wchg" class="hide">-</dd>
 <dt>MQTT</dt><dd id="mqtt">-</dd>
 <dt>P1</dt><dd id="p1">-</dd>
 <dt>TCP data</dt><dd id="tcp">-</dd>
@@ -185,6 +186,9 @@ function status(){
   txt('sig',s.signature);
   var w=s.wifi;
   txt('wifi',(w.connected?w.ssid:'not connected')+' ('+w.rssi+' dBm), '+w.ip);
+  var c=s.wifi_change;
+  $('wchg').classList.toggle('hide',!c);$('wchgt').classList.toggle('hide',!c);
+  if(c)txt('wchg',(c.result==='ok'?'succeeded':'failed, back on the old network ('+c.reason+')')+', '+dur(s.uptime_s-c.at_s)+' ago');
   var m=s.mqtt;
   txt('mqtt',(m.connected?'connected':'not connected')+', last publish '+(m.last_publish_s===null?'never':dur(m.last_publish_s)+' ago')+(m.last_error?', last error: '+m.last_error:''));
   txt('p1',(s.p1.last_telegram_s===null?'no telegram yet':'last telegram '+dur(s.p1.last_telegram_s)+' ago')+', '+s.p1.baud+' baud');
@@ -351,7 +355,7 @@ function init(){
  };
  $('fWifi').onsubmit=function(e){
   e.preventDefault();
-  post(this,'/api/settings/wifi',{ssid:$('wssid').value,password:$('wpw').value},'Accepted. If the address changes, reconnect to the kit on the new network.',function(){$('wpw').value=''});
+  post(this,'/api/settings/wifi',{ssid:$('wssid').value,password:$('wpw').value},'Applying. The kit tries the new network for up to 20 s and goes back to the old one if that fails. Reconnect at http://diy_smartmeter.local or the new IP address; the result is shown under Status.',function(){$('wpw').value=''});
  };
  $('fMqtt').onsubmit=function(e){
   e.preventDefault();

@@ -60,7 +60,8 @@
   V2.2: Automatic over-the-air updates (OtaUpdate.cpp): signed releases from GitHub Pages, checked
         at start-up and every 24 h, with rollback of an image that does not come up
   V2.4: JSON API for status and settings under /api/ with an optional password (WebAuth.cpp,
-        WebLogic.h), TCP port and baud rate adjustable without a reboot
+        WebLogic.h), TCP port and baud rate adjustable without a reboot, WiFi change with
+        rollback (WifiChange.cpp)
 
   Installation Arduino IDE:
   - Install the ESP32 boards (Espressif, version 3.x) and select "LOLIN C3 Mini",
@@ -99,6 +100,7 @@
 
 // Web interface: optional password, sessions, validation (V2.4)
 #include "WebAuth.h"
+#include "WifiChange.h"
 #include "WebUi.h"
 
 // Release version (YEAR.MONTH.N), set by the release build with -DFW_VERSION
@@ -448,6 +450,9 @@ Version :      DMK, Initial code
   esp_wifi_config_11b_rate(WIFI_IF_STA, true);
   wifiManager.setAPCallback(configPortalStarted);
 
+  // A WiFi change that was interrupted by a reset: new network, then old; autoConnect() does the portal
+  wifiChangeBegin(otaLogBridge);
+
   // Blue led on. Will go GREEN if WiFi network is available or
   // stays BLUE when WiFi credentials are needed.
   smartLedColor(BLUE, ON);
@@ -570,6 +575,9 @@ Version :      DMK, Initial code
   // Factory reset: button held for FACTORY_RESET_HOLD_MS
   checkFactoryReset();
 
+  // WiFi change from the web interface (non-blocking)
+  wifiChangeLoop();
+
   // NTP sync, paused while an OTA download runs (state checked once per second)
   static uint32_t otaCheckedMs = 0;
   static bool otaDownloading = false;
@@ -581,7 +589,9 @@ Version :      DMK, Initial code
 
   // Log WiFi loss and recovery (the ESP32 reconnects by itself)
   bool wifiConnected = ( WiFi.status() == WL_CONNECTED );
-  if( wifiConnected != wifiWasConnected ) {
+  if( wifiChangeActive() ) {
+    wifiWasConnected = wifiConnected; // The change logs its own result
+  } else if( wifiConnected != wifiWasConnected ) {
     if( wifiConnected ) {
       smLog(SM_LOG_INFO, "WiFi reconnected, IP %s, RSSI %d dBm", WiFi.localIP().toString().c_str(), WiFi.RSSI());
     } else {
@@ -1550,6 +1560,7 @@ void handleApiStatus() {
   doc["time"] = serialized(timeSyncJson());
   doc["ota"] = serialized(otaStatusJson());
   doc["password_set"] = webAuthPasswordSet();
+  doc["wifi_change"] = serialized(wifiChangeResultJson());
 
   String json;
   serializeJson(doc, json);
@@ -1681,6 +1692,38 @@ void handleApiSettingsMqtt() {
   mqttLastPublishMs = 0;
   mqtt_init();
   webSendOk();
+}
+
+void handleApiSettingsWifi() {
+  if( !webCheckPost() || !webRequireAuth() ) {
+    return;
+  }
+  JsonDocument body;
+  if( !webReadBody(body) ) {
+    return;
+  }
+  const char *ssid = body["ssid"] | "";
+  const char *password = body["password"] | "";
+  if( !webValidSsid(ssid) ) {
+    webSendError(400, "the SSID needs 1 to 32 characters");
+    return;
+  }
+  if( !webValidWifiPassword(password) ) {
+    webSendError(400, "the WiFi password needs 8 to 63 characters, or none for an open network");
+    return;
+  }
+  if( wifiChangeActive() ) {
+    webSendError(409, "a WiFi change is already running");
+    return;
+  }
+  if( !wifiChangeStart(ssid, password) ) {
+    smLog(SM_LOG_ERROR, "Could not store the WiFi change");
+    webSendError(500, "could not store the settings");
+    return;
+  }
+  smLog(SM_LOG_INFO, "WiFi change to %s requested", ssid);
+  // The IP address may change, so answer before the connection drops
+  webSendJson(202, "{\"ok\":true,\"applying\":true}");
 }
 
 void handleApiSettingsP1() {
@@ -1838,6 +1881,7 @@ void webApiBegin() {
   server.on("/api/logout", HTTP_POST, handleApiLogout);
   server.on("/api/settings", HTTP_GET, handleApiSettings);
   server.on("/api/settings/mqtt", HTTP_POST, handleApiSettingsMqtt);
+  server.on("/api/settings/wifi", HTTP_POST, handleApiSettingsWifi);
   server.on("/api/settings/p1", HTTP_POST, handleApiSettingsP1);
   server.on("/api/settings/tcp", HTTP_POST, handleApiSettingsTcp);
   server.on("/api/settings/updates", HTTP_POST, handleApiSettingsUpdates);

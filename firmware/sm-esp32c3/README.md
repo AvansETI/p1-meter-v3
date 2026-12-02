@@ -68,11 +68,12 @@ Still to verify on hardware (not done yet):
 | `GET /` | Dashboard |
 | `GET /data` | Measurement series, DSMR version/timestamp, `firmware_version`, `ota` (`enabled`, `channel`, `last_check`, `state`), `time_synced`, `timestamp` and `unix` (only when synchronised) and `time` (see Time sync) (JSON) |
 | `POST /update/check` | Check for a new firmware now (202 queued, 409 with the reason when not possible); needs the password when one is set and the `X-CSRF` header |
-| `GET /api/status` | Public status: `signature`, `wifi`, `mqtt` (`connected`, `last_publish_s`, `last_error`), `p1` (`last_telegram_s`, `baud`), `tcp` (`port`, `clients`), `firmware`, `uptime_s`, `time`, `ota`, `password_set` |
+| `GET /api/status` | Public status: `signature`, `wifi`, `mqtt` (`connected`, `last_publish_s`, `last_error`), `p1` (`last_telegram_s`, `baud`), `tcp` (`port`, `clients`), `firmware`, `uptime_s`, `time`, `ota`, `password_set`, `wifi_change` (`null` or `{result: ok\|failed, reason, at_s}`, `at_s` = uptime) |
 | `GET /api/session` | `{password_set, logged_in, csrf}`; the `csrf` token goes in the `X-CSRF` header of every POST |
 | `POST /api/login`, `/api/logout` | Start or end a session (`{"password":"..."}`) |
 | `GET /api/settings` | Settings without secrets (passwords only as `"set": true`); login needed when a password is set |
 | `POST /api/settings/mqtt`, `/p1`, `/tcp`, `/updates` | `{host,port,user,password}` (empty or missing password keeps the stored one), `{baud}` (115200 or 9600), `{port}` (1024-65535, not 80), `{enabled,channel}` |
+| `POST /api/settings/wifi` | `{ssid,password}` (SSID 1-32 characters, password 8-63 or empty for an open network); answers `202 {"ok":true,"applying":true}` at once, see WiFi change below (409 while a change runs) |
 | `POST /api/password` | `{"new":"..."}` sets, `{"current":"...","new":"..."}` changes, `{"current":"...","remove":true}` removes the password |
 | `GET /logging` | Event log (JSON), oldest first; optional `?level=debug\|info\|warning\|error` as minimum level (400 on an unknown level); also `timestamp` (only when synchronised) and `time_synced` |
 | TCP port 3141 (setting `tcp_port`) | Raw P1 telegrams |
@@ -105,6 +106,16 @@ matching HTTP code (400 invalid input, 401 login needed, 403 CSRF/Origin, 429 lo
 - Changes to the MQTT client, baud rate (9600 = 7E1, 115200 = 8N1) and TCP port (listener and
   mDNS record) apply at once, without a reboot. `tcp_port` is a new key in the LittleFS config;
   a missing key means 3141, so existing configs keep working.
+- **WiFi change with rollback:** the old and new credentials and `state=trying` go into NVS
+  namespace `web` before the kit disconnects. From `loop()` (P1 reading and the TCP server keep
+  running) it tries the new network for 20 s. On success the state is cleared and the new IP is
+  logged; reconnect at `http://diy_smartmeter.local` or the new address. On failure it goes back to
+  the old network (20 s), logs a warning and shows `wifi_change` (`failed` + reason) in
+  `/api/status`. If the old network is gone too, the kit restarts and the existing start-up flow
+  opens the WiFiManager portal. A reset or power loss during the change leaves `state=trying`: the
+  next boot tries new, then old, then the portal. SSIDs may be logged, passwords never. The
+  credentials in the state are stored like the WiFi settings (plain, in NVS) and removed after the
+  change.
 - **No password by default**: then anyone on the local network can change the settings and start
   an update. Set a password with `POST /api/password` to prevent that.
 - The password is stored as PBKDF2-HMAC-SHA256 (16-byte salt, 8000 iterations) in NVS namespace

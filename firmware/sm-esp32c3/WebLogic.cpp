@@ -274,3 +274,21 @@ size_t webJsonError(char *buf, size_t size, const char *error, uint32_t retryAft
   }
   return o;
 }
+
+WebWifiPhase webWifiNext(WebWifiPhase phase, WebWifiEvent event)
+{
+  switch( phase ) {
+    case WEB_WIFI_IDLE:
+      return ( event == WEB_WIFI_EV_START ) ? WEB_WIFI_PENDING : phase;
+    case WEB_WIFI_PENDING:
+      return ( event == WEB_WIFI_EV_SETTLED ) ? WEB_WIFI_TRYING_NEW : phase;
+    case WEB_WIFI_TRYING_NEW:
+      if( event == WEB_WIFI_EV_CONNECTED ) return WEB_WIFI_IDLE;
+      return ( event == WEB_WIFI_EV_TIMEOUT ) ? WEB_WIFI_RESTORING_OLD : phase;
+    case WEB_WIFI_RESTORING_OLD:
+      if( event == WEB_WIFI_EV_CONNECTED ) return WEB_WIFI_IDLE;
+      return ( event == WEB_WIFI_EV_TIMEOUT ) ? WEB_WIFI_GIVE_UP : phase;
+    default:
+      return phase;
+  }
+}

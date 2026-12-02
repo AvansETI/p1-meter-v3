@@ -89,6 +89,14 @@ WebSession *webSessionFind(WebSessionTable *table, const char *token, uint32_t n
 void webSessionRemove(WebSessionTable *table, const char *token);
 void webSessionClear(WebSessionTable *table);
 
+// WiFi change with rollback (WifiChange.cpp runs it): PENDING lets the 202 answer leave first,
+// then the new network is tried, then the old one. GIVE_UP: both failed, the portal follows.
+enum WebWifiPhase { WEB_WIFI_IDLE, WEB_WIFI_PENDING, WEB_WIFI_TRYING_NEW, WEB_WIFI_RESTORING_OLD, WEB_WIFI_GIVE_UP };
+enum WebWifiEvent { WEB_WIFI_EV_START, WEB_WIFI_EV_SETTLED, WEB_WIFI_EV_CONNECTED, WEB_WIFI_EV_TIMEOUT };
+
+// Next phase for an event; events that do not apply leave the phase as it is (START while busy too)
+WebWifiPhase webWifiNext(WebWifiPhase phase, WebWifiEvent event);
+
 // {"ok":true}
 size_t webJsonOk(char *buf, size_t size);
 // {"ok":false,"error":"..."} or with "retry_after":n when retryAfterS > 0. The message is escaped.

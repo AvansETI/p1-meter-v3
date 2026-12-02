@@ -206,6 +206,20 @@ static void testJson()
   CHECK(tl < sizeof(tiny) && strcmp(tiny + tl - 2, "\"}") == 0); // Truncated, still closed
 }
 
+static void testWifiChange()
+{
+  CHECK(webWifiNext(WEB_WIFI_IDLE, WEB_WIFI_EV_START) == WEB_WIFI_PENDING);
+  CHECK(webWifiNext(WEB_WIFI_IDLE, WEB_WIFI_EV_TIMEOUT) == WEB_WIFI_IDLE);
+  CHECK(webWifiNext(WEB_WIFI_PENDING, WEB_WIFI_EV_START) == WEB_WIFI_PENDING); // Busy
+  CHECK(webWifiNext(WEB_WIFI_PENDING, WEB_WIFI_EV_SETTLED) == WEB_WIFI_TRYING_NEW);
+  CHECK(webWifiNext(WEB_WIFI_TRYING_NEW, WEB_WIFI_EV_CONNECTED) == WEB_WIFI_IDLE);
+  CHECK(webWifiNext(WEB_WIFI_TRYING_NEW, WEB_WIFI_EV_TIMEOUT) == WEB_WIFI_RESTORING_OLD);
+  CHECK(webWifiNext(WEB_WIFI_TRYING_NEW, WEB_WIFI_EV_START) == WEB_WIFI_TRYING_NEW);
+  CHECK(webWifiNext(WEB_WIFI_RESTORING_OLD, WEB_WIFI_EV_CONNECTED) == WEB_WIFI_IDLE);
+  CHECK(webWifiNext(WEB_WIFI_RESTORING_OLD, WEB_WIFI_EV_TIMEOUT) == WEB_WIFI_GIVE_UP);
+  CHECK(webWifiNext(WEB_WIFI_GIVE_UP, WEB_WIFI_EV_CONNECTED) == WEB_WIFI_GIVE_UP);
+}
+
 int main()
 {
   testValidation();
@@ -214,6 +228,7 @@ int main()
   testConstTime();
   testSessions();
   testJson();
+  testWifiChange();
   if( failed == 0 ) printf("All web logic tests passed\n");
   return failed == 0 ? 0 : 1;
 }
