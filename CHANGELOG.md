@@ -7,6 +7,10 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+### Added
+
+- Status led: while the kit initialises (waiting for DNS, NTP and the first MQTT connection) the led blinks green, 1 s on and 1 s off. It stops at the first MQTT connection, or after 2 minutes if MQTT is not reachable. The fixed 3 s green light at start-up is replaced by this.
+
 ## [2026.12.3] - 2026-12-02
 
 Firmware V2.5 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1).

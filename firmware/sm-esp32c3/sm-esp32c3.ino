@@ -206,6 +206,13 @@ uint32_t p1_time = 0; // Unix time (UTC, s) at which p1_buf was received, 0 = ti
 // escaping of the line endings (\r\n) can take up to twice P1_MAX_DATAGRAM_SIZE.
 #define MQTT_CLIENT_BUFFER_SIZE (2 * P1_MAX_DATAGRAM_SIZE + 256)
 esp_mqtt_client_handle_t mqttClient = NULL;
+// Status led while initialising (see initBlinkBegin())
+#define INIT_BLINK_MAX_MS 120000UL
+static bool initBlinkActive = false, initBlinkOn = false;
+static uint32_t initBlinkStartMs = 0, initBlinkWrittenMs = 0;
+void initBlinkBegin();
+void initBlinkUpdate();
+
 volatile bool mqttConnected = false; // Set from the MQTT event handler (own task)
 
 // Events of the MQTT task, logged from loop() (smLog is not thread safe)
@@ -473,6 +480,8 @@ Version :      DMK, Initial code
   // Start-up order: DNS works, then the clock is set over NTP, and only then the rest (update check,
   // MQTT, web server). At most 10 s for DNS plus 3 x 5 s for NTP; without answers the kit starts
   // anyway and keeps trying in the background (timeSyncLoop()).
+  initBlinkBegin();
+  timeSyncSetWaitHook(initBlinkUpdate);
   timeSyncBegin(otaLogBridge);
   timeSyncStartup(10000, 5000);
 
@@ -574,6 +583,8 @@ Version :      DMK, Initial code
                V2.0: factory reset by holding the button while running
 *******************************************************************/
 {
+
+  initBlinkUpdate();
 
   // Factory reset: button held for FACTORY_RESET_HOLD_MS
   checkFactoryReset();
@@ -1149,6 +1160,37 @@ Version :      DMK, Initial code
 }
 
 /******************************************************************/
+void initBlinkBegin()
+/*
+short:      Green led 1 s on, 1 s off while the kit initialises: waiting for DNS, NTP and the first MQTT
+            connection. Ends at the first MQTT connection, or after INIT_BLINK_MAX_MS.
+notes:      Non-blocking: initBlinkUpdate() is called from loop() and from the waits in setup().
+*******************************************************************/
+{
+  initBlinkStartMs = millis();
+  initBlinkActive = true;
+  initBlinkUpdate();
+}
+
+/******************************************************************/
+void initBlinkUpdate()
+{
+  if( !initBlinkActive ) return;
+  if( mqttConnected || millis() - initBlinkStartMs >= INIT_BLINK_MAX_MS ) {
+    initBlinkActive = false;
+    smartLedColor(GREEN, OFF);
+    return;
+  }
+  bool on = ( ( millis() - initBlinkStartMs ) / 1000UL ) % 2 == 0;
+  // Write on change and refresh now and then, in case another part switched the led meanwhile
+  if( on != initBlinkOn || millis() - initBlinkWrittenMs >= 250 ) {
+    initBlinkOn = on;
+    initBlinkWrittenMs = millis();
+    smartLedColor(GREEN, on ? ON : OFF);
+  }
+}
+
+/******************************************************************/
 void smartLedFlash(RGB_COLOR_ENUM color)
 /*
 short:      Flash current color
@@ -1244,8 +1286,10 @@ void start_pre(void){
 
   // Enter idle mode. DIsplay GREEN for 2 seconds and go Idle
   smartLedInit();
-  smartLedColor(GREEN, ON);
-  delay(3000);
+  if( !initBlinkActive ) { // The blinking led already shows that the kit is starting
+    smartLedColor(GREEN, ON);
+    delay(3000);
+  }
 
   raiseEvent(EV_IDLE);
 }

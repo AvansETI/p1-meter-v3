@@ -213,6 +213,22 @@ void timeSyncBegin(TimeSyncLogFn logFn)
   // SNTP is started by timeSyncStartup(), after DNS works
 }
 
+static void (*waitHook)(void) = NULL;
+
+void timeSyncSetWaitHook(void (*hook)(void))
+{
+  waitHook = hook;
+}
+
+static void waitMs(uint32_t ms)
+{
+  uint32_t t = millis();
+  do {
+    if( waitHook != NULL ) waitHook();
+    delay(50);
+  } while( millis() - t < ms );
+}
+
 bool timeSyncStartup(uint32_t dnsMs, uint32_t attemptMs)
 {
   uint32_t t0 = millis();
@@ -230,7 +246,7 @@ bool timeSyncStartup(uint32_t dnsMs, uint32_t attemptMs)
         serverIndex = idx;
       }
     }
-    if( !dnsOk ) delay(500);
+    if( !dnsOk ) waitMs(500);
   }
   if( dnsOk ) {
     tsLog(1, "DNS works (%s is %s) after %lu ms", servers[serverIndex], ip.toString().c_str(),
@@ -249,6 +265,7 @@ bool timeSyncStartup(uint32_t dnsMs, uint32_t attemptMs)
     uint32_t t1 = millis();
     while( !timeSynced() && millis() - t1 < attemptMs ) {
       timeSyncLoop(false); // handles the result of the hook and logs it
+      if( waitHook != NULL ) waitHook();
       delay(50);
     }
     if( !timeSynced() && attempt < 2 ) {
