@@ -37,17 +37,11 @@ EXPECTED = {
         "H3.1",
     },
     "P1_5V": {"D1.2", "J1.1", "J2.1"},  # meter +5 V, anode of D1
-    "A": {
-        "D1.1",
-        "R1.1",
-        "Q2.3",
-        "D2.1",
-        "J1.2",
-        "J2.2",
-    },  # after D1: Q2 emitter, Rs, Data Request, D2 cathode
+    "A": {"D1.1", "R1.1", "Q2.3", "D4.2"},  # after D1: Q2 emitter, Rs, anode of D4
     "E": {"R1.2", "Q1.1", "Q2.2"},  # Rs - Q1 emitter - Q2 base
     "BASE": {"Q1.3", "Q2.1", "R2.1"},  # Q2 collector drives Q1 base, Rb to GND
     "B": {"Q1.2", "C1.1", "U3.1"},  # Q1 collector, C1+, LDO input
+    "REQ": {"D4.1", "D2.1", "J1.2", "J2.2"},                # Data Request pins: from A via D4, from VBUS via D2
     "VBUS": {"U1.1", "D2.2"},  # LOLIN 5V pin only to the anode of D2
     "3V3": {
         "U3.3",
@@ -67,7 +61,8 @@ PINOUT = {
     "U2 MCP120 (TO-92)": "1 RST, 2 VDD, 3 VSS -> EN / 3V3 / GND",
     "U3 MCP1825S (TO-220)": "1 VIN, 2 GND(tab), 3 VOUT -> B / GND / 3V3 (datasheet table 3-1)",
     "D1 1N5817": "pad1 = cathode -> A, pad2 = anode -> P1_5V",
-    "D2 BAT85": "pad1 = cathode -> A, pad2 = anode -> VBUS",
+    "D2 1N5817": "pad1 = cathode -> REQ, pad2 = anode -> VBUS",
+    "D4 1N5817": "pad1 = cathode -> REQ, pad2 = anode -> A",
     "D3 BAT85": "pad1 = cathode -> DATA, pad2 = anode -> RX",
 }
 
@@ -283,7 +278,7 @@ def usb_start(c_nom, i_fold, worst, path_a=True):
 
 def run_usb():
     print(
-        "\n== 3. USB-only start (C1 empty), ESP powered by the ME6211 on the LOLIN, C1 charges through D2+limiter and through U3's body diode =="
+        "\n== 3. USB-only start (C1 empty), ESP powered by the ME6211 on the LOLIN; D2 only feeds the Data Request pins (REQ), so C1 charges only through U3's body diode =="
     )
     print(
         "   ME6211 foldback current is not verified (search results: ~50-120 mA short-circuit, 500 mA max)."
@@ -291,7 +286,7 @@ def run_usb():
     for c in (6800e-6, 10000e-6):
         for worst in (False, True):
             for fold in (0.07, 0.12, 0.5):
-                r = usb_start(c, fold, worst)
+                r = usb_start(c, fold, worst, path_a=False)
                 print(
                     f"   {c * 1e6:5.0f} uF {'worst' if worst else 'typ  '} foldback {fold * 1000:3.0f} mA: USB peak {r['peak'] * 1000:4.0f} mA, 3V3 rail at 3.3 V after {r['t_rail'] * 1000:5.0f} ms (ESP released 150 ms later), C1 charged to {r['vb']:.2f} V after {r['t_end']:.2f} s"
                 )
@@ -343,6 +338,5 @@ if __name__ == "__main__":
         print(f"  pinout {k}: {v}")
     run_meter()
     run_usb()
-    run_usb_variant()
     run_static()
     sys.exit(0 if ok else 1)

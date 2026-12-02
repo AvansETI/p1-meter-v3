@@ -25,7 +25,7 @@ FPLIB = os.environ.get("KICAD7_FOOTPRINT_DIR", "/usr/share/kicad/footprints")
 MM = pcbnew.FromMM
 U3_POS = (
     float(os.environ.get("U3X", 136.6)),
-    float(os.environ.get("U3Y", 73.5)),
+    float(os.environ.get("U3Y", 73.8)),
     float(os.environ.get("U3R", 0)),
 )
 C2_POS = (
@@ -92,6 +92,9 @@ NETS = {str(k): v for k, v in NETS.items() if str(k)}
 vbus = pcbnew.NETINFO_ITEM(board, "VBUS")
 board.Add(vbus)
 NETS["VBUS"] = vbus
+req = pcbnew.NETINFO_ITEM(board, "REQ")
+board.Add(req)
+NETS["REQ"] = req
 
 fps = {f.GetReference(): f for f in board.GetFootprints()}
 
@@ -105,6 +108,8 @@ def setnet(ref, pad, net):
 
 
 setnet("U1", "1", "VBUS")
+setnet("J1", "2", "REQ")  # Data Request pins: from A through D4, from VBUS through D2
+setnet("J2", "2", "REQ")
 
 
 # ---------------------------------------------------------------- new parts
@@ -214,19 +219,20 @@ for pn in ("10", "12", "13"):
 
 # Parts left of the can, all resistors and diodes lying flat (axial, 7,62 / 10,16 mm pitch), nothing under the module.
 RES7 = "R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal"
-place("Diode_THT", "D_DO-35_SOD27_P7.62mm_Horizontal", "D2", "BAT85", 143.12, 53.0, 180, {"1": "A", "2": "VBUS"})
-place("Resistor_THT", RES7, "R2", "560R", 135.5, 56.2, 0, {"1": "BASE", "2": "GND"})
+place("Diode_THT", "D_DO-41_SOD81_P7.62mm_Horizontal", "D2", "1N5817", 143.12, 53.6, 180, {"1": "REQ", "2": "VBUS"})
+place("Diode_THT", "D_DO-41_SOD81_P7.62mm_Horizontal", "D4", "1N5817", 134.6, 33.0, 0, {"1": "REQ", "2": "A"})
+place("Resistor_THT", RES7, "R2", "560R", 135.5, 57.0, 0, {"1": "BASE", "2": "GND"})
 for ref, (px, py, rot) in {
     "D1": (142.16, 37.6, 180), "R1": (142.16, 40.8, 180),
     "Q1": (132.0, 44.6, 0), "Q2": (135.2, 49.2, 0),
-    "R3": (135.5, 59.4, 0), "D3": (135.5, 62.6, 0), "U2": (135.5, 66.7, 0),
+    "R3": (135.5, 60.2, 0), "D3": (135.5, 63.4, 0), "U2": (135.5, 67.7, 0),
 }.items():
     fps[ref].SetPosition(V(px, py))
     fps[ref].SetOrientationDegrees(rot)
 
 # Reference labels of the tight column: small text centred on the body of each axial part, U2 to the right of its pads.
-for ref, (lx, ly) in {"D2": (139.31, 53.0), "R2": (139.31, 56.2), "R3": (139.31, 59.4), "D3": (139.31, 62.6),
-                      "U2": (143.2, 66.7), "U3": (147.0, 70.9), "C2": (153.0, 74.5), "Q1": (140.2, 44.2)}.items():
+for ref, (lx, ly) in {"D2": (139.31, 53.6), "D4": (138.4, 33.0), "R2": (139.31, 57.0), "R3": (139.31, 60.2), "D3": (139.31, 63.4),
+                      "U2": (143.2, 67.7), "U3": (147.0, 70.9), "C2": (153.0, 74.5), "Q1": (140.2, 44.2)}.items():
     t = fps[ref].Reference()
     t.SetTextAngleDegrees(0)
     t.SetTextSize(V(0.8, 0.8))
@@ -292,6 +298,7 @@ NET_NAMES = [
     "LGk",
     "LBk",
     "VBUS",
+    "REQ",
 ]
 POWER = {
     "P1_5V": 0.6,
@@ -301,6 +308,7 @@ POWER = {
     "GND": 0.6,
     "3V3": 0.6,
     "VBUS": 0.5,
+    "REQ": 0.4,
 }
 SIGNAL_W = 0.3
 net_id = {n: i for i, n in enumerate(NET_NAMES)}
@@ -517,12 +525,13 @@ ORDER = [
     ("BASE", [("Q1", "3"), ("Q2", "1"), ("R2", "1")], BOT),
     (
         "A",
-        [("D1", "1"), ("R1", "1"), ("Q2", "3"), ("D2", "1"), ("J2", "2"), ("J1", "2")],
+        [("D1", "1"), ("R1", "1"), ("Q2", "3"), ("D4", "2")],
         BOT,
     ),
     ("P1_5V", [("D1", "2"), ("J2", "1"), ("J1", "1")], TOP),
     ("B", [("Q1", "2"), ("C1", "1"), ("U3", "1")], TOP),
     ("VBUS", [("U1", "1"), ("D2", "2")], BOT),
+    ("REQ", [("D4", "1"), ("J2", "2"), ("J1", "2"), ("D2", "1")], BOT),
     (
         "3V3",
         [("U3", "3"), ("C2", "1"), ("U1", "16"), ("U2", "2"), ("R3", "1")],
