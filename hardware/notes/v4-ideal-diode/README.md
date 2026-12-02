@@ -46,3 +46,13 @@ Print 66,3 x 47,2 mm (X 97,536-163,83; Y 29,464-76,708), gaten H1 (129,8; 33,0),
 RJ12 J1/J2 en LOLIN-positie komen uit rev 2.1. Print rust in de doos op z = 6,0 mm (6 mm ruimte eronder).
 LOLIN op headers 13,5 mm hoog; C1 nu 41 mm hoog staand (doos ~49 mm binnenin).
 Liggende C1 (40 x 18 mm) onder de print past niet (6 mm ruimte); boven de print: hoogte ~18 mm -> doos ~27 mm.
+
+## JLCPCB en de WLP-uitvoering (onderzocht 2026-12-02, bronnen: jlcpcb.com capabilities/pricing, lcsc.com; niet live geverifieerd)
+- MAX40200 WLP: 0,73 x 0,73 mm, 4 bumps, **0,35 mm bump-pitch** (datasheet). JLCPCB: min. IC-pitch 0,4 mm Economic / 0,35 mm Standard;
+  min. BGA-pitch 0,5 mm Economic / 0,35 mm Standard (bronnen spreken elkaar deels tegen). WLP dus alleen mogelijk op Standard PCBA,
+  op de grens van hun capaciteit; geen mogelijkheid om met de hand na te solderen of te inspecteren.
+- LCSC C3227637 (WLP, "BGA-4 0.7x0.7"): voorraad JLCPCB 886, LCSC 691-2502; prijs 1+ ca. $0,55-0,78.
+- Kosten (indicatief): Economic setup ca. $8,18, Standard ca. $25,56 per zijde; stencil ca. $1,50; Extended-onderdeel $1,50-3 per uniek onderdeel;
+  handsolderen THT ca. $3,50 per bestelling; SMT ca. $0,0016 per joint.
+- Advies: niet WLP. Alternatieven op Economic: 2x MAX40200AUK (SOT-23-5, C2649430) parallel (~0,1 ohm; parallel gebruik niet in datasheet
+  bevestigd, op hardware toetsen), of ideale-diodecontroller (bijv. LTC4412, SOT-23-6) + P-FET met lage Rds(on).
