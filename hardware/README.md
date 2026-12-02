@@ -18,5 +18,5 @@ directory was lost. Kept on a local branch only.
 - `enclosure/` — original enclosure v4.2 STL; `scripts/box_v43.py` and `fitcheck.py`
   were used for the later versions
 
-Not recovered: KiCad board file, Gerbers, enclosure v4.6 STL/3MF and the TME order CSVs.
+Gerbers as ordered: `gerbers/v3/`. Not recovered: KiCad board file, enclosure v4.6 STL/3MF and the TME order CSVs.
 The Gerbers were ordered at JLCPCB; the parts at TME.
