@@ -7,6 +7,10 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+## [2026.12.5] - 2026-12-02
+
+Firmware V2.7 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1).
+
 ### Changed
 
 - NTP: the server name is resolved first and the SNTP client is given the IP address (logged as "NTP server X is a.b.c.d"); a failing lookup is logged as such and counts as a failed attempt. In the background the lookup runs in its own task, so a slow DNS server does not block the P1 reading.
