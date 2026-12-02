@@ -29,9 +29,9 @@ U3_POS = (
     float(os.environ.get("U3R", 0)),
 )
 C2_POS = (
-    float(os.environ.get("C2X", 146.8)),
-    float(os.environ.get("C2Y", 72.4)),
-    float(os.environ.get("C2R", 90)),
+    float(os.environ.get("C2X", 146.0)),
+    float(os.environ.get("C2Y", 75.0)),
+    float(os.environ.get("C2R", 0)),
 )
 
 
@@ -39,16 +39,14 @@ def V(x, y):
     return pcbnew.VECTOR2I(MM(x), MM(y))
 
 
+DROP_REFS = ("C1", "R4", "R5", "R6")  # replaced by new footprints below
+
+
 def strip_tracks(src, dst):
-    """Copy a .kicad_pcb without its (segment ...) and (via ...) items (pcbnew's python Remove breaks the wrapper)."""
+    """Copy a .kicad_pcb without segments, vias and the footprints in DROP_REFS (python Remove breaks the wrapper)."""
     text = open(src).read()
-    out, i, n = [], 0, len(text)
-    while i < n:
-        m = min((k for k in (text.find("\n  (segment", i), text.find("\n  (via", i)) if k >= 0), default=-1)
-        if m < 0:
-            out.append(text[i:])
-            break
-        out.append(text[i:m])
+
+    def block_end(m):
         depth, j = 0, m + 1
         while True:
             c = text[j]
@@ -57,9 +55,21 @@ def strip_tracks(src, dst):
             elif c == ")":
                 depth -= 1
                 if depth == 0:
-                    break
+                    return j + 1
             j += 1
-        i = j + 1
+
+    out, i = [], 0
+    while True:
+        cands = [k for k in (text.find("\n  (segment", i), text.find("\n  (via", i), text.find('\n  (footprint "', i)) if k >= 0]
+        if not cands:
+            out.append(text[i:])
+            break
+        m = min(cands)
+        e = block_end(m + 1)
+        blk = text[m:e]
+        drop = not blk.startswith('\n  (footprint') or any(f'reference "{r}"' in blk for r in DROP_REFS)
+        out.append(text[i:m] + ("" if drop else blk))
+        i = e
     open(dst, "w").write("".join(out))
 
 
@@ -139,27 +149,105 @@ for ref in ("U3", "C2"):
         if p.GetNetname() == "GND":
             p.SetZoneConnection(pcbnew.ZONE_CONNECTION_FULL)
 
+# ---------------------------------------------------------------- C1 lying (6800 uF 10 V, 16 x 25 mm, pitch 7.5 mm)
+# Footprint origin = pad 1 (+). The can lies along +y with its end face 2.5 mm behind the pads; leads are bent down.
+C1_POS = (151.25, 31.4)
+CAN_D, CAN_L, PITCH, GAP = 16.0, 25.0, 7.5, 2.5
+
+
+def lying_cap(ref, value, x, y):
+    fp = pcbnew.FOOTPRINT(board)
+    fp.SetFPID(pcbnew.LIB_ID("SmartMeter", "CP_Radial_D16.0mm_P7.50mm_Lying"))
+    for n, px in (("1", 0.0), ("2", PITCH)):
+        p = pcbnew.PAD(fp)
+        p.SetNumber(n)
+        p.SetAttribute(pcbnew.PAD_ATTRIB_PTH)
+        p.SetShape(pcbnew.PAD_SHAPE_RECT if n == "1" else pcbnew.PAD_SHAPE_CIRCLE)
+        p.SetSize(V(2.4, 2.4))
+        p.SetDrillSize(V(1.2, 1.2))
+        p.SetLayerSet(pcbnew.PAD.PTHMask())
+        p.SetPosition(V(px, 0))
+        fp.Add(p)
+    cx = PITCH / 2
+    x0, x1, y0, y1 = cx - CAN_D / 2, cx + CAN_D / 2, GAP, GAP + CAN_L
+
+    def line(a, b, layer, w):
+        sh = pcbnew.FP_SHAPE(fp, pcbnew.SHAPE_T_SEGMENT)
+        sh.SetLayer(layer)
+        sh.SetStart0(V(*a))
+        sh.SetEnd0(V(*b))
+        sh.SetWidth(MM(w))
+        fp.Add(sh)
+
+    for a_, b_ in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))):
+        line(a_, b_, pcbnew.F_SilkS, 0.15)
+    for a_, b_ in (((x0 - 0.3, y0 - 0.3), (x1 + 0.3, y0 - 0.3)), ((x1 + 0.3, y0 - 0.3), (x1 + 0.3, y1 + 0.3)),
+                   ((x1 + 0.3, y1 + 0.3), (x0 - 0.3, y1 + 0.3)), ((x0 - 0.3, y1 + 0.3), (x0 - 0.3, y0 - 0.3))):
+        line(a_, b_, pcbnew.F_CrtYd, 0.05)
+    # polarity stripe on the (-) side of the can
+    line((x1 - 2.5, y0 + 0.4), (x1 - 2.5, y1 - 0.4), pcbnew.F_SilkS, 0.3)
+    line((-1.3, 0.0), (-2.3, 0.0), pcbnew.F_SilkS, 0.2)  # plus sign next to pad 1
+    line((-1.8, -0.5), (-1.8, 0.5), pcbnew.F_SilkS, 0.2)
+    fp.SetReference(ref)
+    fp.SetValue(value)
+    fp.Reference().SetPos0(V(cx, GAP + CAN_L / 2 - 2))
+    fp.Value().SetPos0(V(cx, GAP + CAN_L / 2 + 2))
+    fp.Value().SetVisible(False)
+    fp.SetPosition(V(x, y))
+    for p_ in fp.Pads():  # explicit absolute positions (pcbnew does not move pads of a fresh footprint reliably)
+        p_.SetPosition(V(x + (0.0 if p_.GetNumber() == "1" else PITCH), y))
+        p_.SetPos0(V(0.0 if p_.GetNumber() == "1" else PITCH, 0))
+    board.Add(fp)
+    return fp
+
+
+c1 = lying_cap("C1", "6800uF 10V 16x25 lying", *C1_POS)
+c1.FindPadByNumber("1").SetNet(NETS["B"])
+c1.FindPadByNumber("2").SetNet(NETS["GND"])
+fps["C1"] = c1
+
+# LED cluster below the can (the can must stay clear of D4's dome); R4-R6 now stand upright (2,54 mm pitch).
+fps["D4"].SetPosition(V(150.5, 62.5))
+for ref, rx, net in (("R4", 146.2, "LRk"), ("R5", 151.9, "LGk"), ("R6", 157.6, "LBk")):
+    led = {"R4": "LED_R", "R5": "LED_G", "R6": "LED_B"}[ref]
+    place("Resistor_THT", "R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical", ref, "100R", rx, 67.5, 0,
+          {"1": led, "2": net})
+
 # ---------------------------------------------------------------- silkscreen
-# Re-use the two v3 title texts (removing items breaks the python wrapper) and move the MNEXT logo 1.5 mm
-# to the right to make room for C2.
+# Re-use the v3 title texts (removing items breaks the python wrapper); the MNEXT logo (F.Silkscreen polygons in
+# the bottom-right corner of v3) moves to the top-left corner.
+logo = [d for d in board.GetDrawings()
+        if d.GetClass() == "PCB_SHAPE" and d.GetLayer() == pcbnew.F_SilkS
+        and d.GetPosition().x > MM(145) and d.GetPosition().y > MM(68)]
+lx = min(d.GetBoundingBox().GetX() for d in logo)
+ly = min(d.GetBoundingBox().GetY() for d in logo)
+for d in logo:
+    d.Move(V(101.6 - lx / 1e6, 30.0 - ly / 1e6))
 for d in board.GetDrawings():
-    cls = d.GetClass()
-    if cls == "PCB_TEXT":
+    if d.GetClass() == "PCB_TEXT":
         t = d.GetText()
         if t == "SmartMeter v3.0":
-            d.SetText("SmartMeter v3.1  ESP32-C3")
-            d.SetPosition(V(113.0, 32.0))
+            d.SetText("SmartMeter v3.1")
+            d.SetPosition(V(118.5, 31.6))
         elif t == "ESP32-C3":
-            d.SetText("SmartMeter v3.1  ESP32-C3")
-            d.SetLayer(pcbnew.B_SilkS)
-            d.SetMirrored(True)
-            d.SetPosition(V(113.0, 32.0))
+            d.SetPosition(V(118.5, 33.7))
         elif t.startswith("Avans"):
             d.SetPosition(V(113.0, 34.3))
-    elif cls == "PCB_SHAPE" and d.GetLayer() == pcbnew.F_SilkS:
-        pos = d.GetPosition()
-        if pos.x > MM(145) and pos.y > MM(68):
-            d.Move(V(1.5, 0))
+
+
+def text(s_, x, y, size=1.0, layer=pcbnew.F_SilkS, bold=False):
+    t = pcbnew.PCB_TEXT(board)
+    t.SetText(s_)
+    t.SetLayer(layer)
+    t.SetTextSize(V(size, size))
+    t.SetTextThickness(MM(size * (0.2 if bold else 0.15)))
+    t.SetPosition(V(x, y))
+    if layer == pcbnew.B_SilkS:
+        t.SetMirrored(True)
+    board.Add(t)
+
+
+text("SmartMeter v3.1  ESP32-C3", 113.0, 32.0, 1.0, layer=pcbnew.B_SilkS, bold=True)
 
 # ---------------------------------------------------------------- grid router (as in build.py)
 X0, Y0, X1, Y1 = 97.536, 29.464, 163.83, 76.708

@@ -9,8 +9,10 @@ Changes with respect to v3 (see `../../notes/v3.1/README.md` for the reasoning):
   VOUT on net 3V3 (U1 pin 16 = LOLIN 3V3 pin, U2, R3, D4). New C2 1 uF on the output of U3.
 - The LOLIN 5V/VBUS pin (U1 pin 1) is a separate net VBUS and goes only to the anode of D2 (D2 cathode stays on A).
   C1 is no longer connected to VBUS.
-- All routing redone (grid router, 0,6-0,8 mm power tracks, GND pours kept). MNEXT logo moved 1,5 mm right, title text
-  moved to the top strip (front and back).
+- C1 is now a lying 6800 uF 10 V can (16 x 25 mm, pitch 7,5 mm, e.g. Panasonic EEU-FK1A682) in the top-right corner, pads
+  at (151,25; 31,4) and (158,75; 31,4), can along +y (to y 58,9). The status LED D4 and R4-R6 (now mounted upright, 2,54 mm) moved below it.
+- All routing redone (grid router, 0,6-0,8 mm power tracks, GND pours kept). MNEXT logo moved to the top-left corner, title text
+  moved to the top strip (front and back). U3 at (137,0; 73,5), C2 at (146; 75).
 
 Check status: python `pcbnew.WriteDRCReport` (KiCad 7 has no DRC in kicad-cli) gives no clearance, short or unconnected
 errors; the only error is the courtyard overlap of U1 with mounting hole H3, which is also in v3.
