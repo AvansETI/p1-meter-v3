@@ -1,0 +1,54 @@
+== 1. Netlist (board vs. intended) ==
+  netlist identical to the intended schematic
+  track widths (mm) per net: 3V3 0.60-0.70, A 0.60-0.60, B 0.70-0.80, BASE 0.30-0.30, DATA 0.30-0.70, E 0.60-0.60, EN 0.30-0.70, P1_5V 0.60-0.60, REQ 0.40-0.70, RX 0.30-0.70, VBUS 0.50-0.50
+  pinout Q1 BD140 (TO-126): 1 E, 2 C, 3 B -> pads E / B(coll.) / BASE
+  pinout Q2 BC557 (TO-92): 1 C, 2 B, 3 E -> pads BASE(coll.) / E(base) / A(emitter)
+  pinout U2 MCP120 (TO-92): 1 RST, 2 VDD, 3 VSS -> EN / 3V3 / GND
+  pinout U3 MCP1825S (TO-220): 1 VIN, 2 GND(tab), 3 VOUT -> B / GND / 3V3 (datasheet table 3-1)
+  pinout D1 1N5817: pad1 = cathode -> A, pad2 = anode -> P1_5V
+  pinout D2 1N5817: pad1 = cathode -> REQ, pad2 = anode -> VBUS
+  pinout D4 1N5817: pad1 = cathode -> REQ, pad2 = anode -> A
+  pinout D3 BAT85: pad1 = cathode -> DATA, pad2 = anode -> RX
+
+== 2. Meter mode: own LDO U3 on the 3V3 pin (worst case: 4.9 V meter, 0.85 ohm cable, hot, C -20 %, dropout 0.35 V max, VOUT -2.5 %, trip 3.075 V) ==
+  as designed (no series diode)
+    6800 uF typ   | regular: res=0 VDDmin=3.30 VBmin=4.21 | regular-noPS: res=0 VDDmin=3.30 VBmin=3.94 | stress-no11b: res=0 VDDmin=3.30 VBmin=3.92 | stress: res=2 VDDmin=2.92 VBmin=3.08
+    6800 uF worst | regular: res=0 VDDmin=3.22 VBmin=3.84 | regular-noPS: res=0 VDDmin=3.22 VBmin=3.53 | stress-no11b: res=0 VDDmin=3.22 VBmin=3.48 | stress: res=2 VDDmin=3.07 VBmin=3.33
+   10000 uF typ   | regular: res=0 VDDmin=3.30 VBmin=4.33 | regular-noPS: res=0 VDDmin=3.30 VBmin=4.03 | stress-no11b: res=0 VDDmin=3.30 VBmin=4.01 | stress: res=2 VDDmin=2.92 VBmin=3.08
+   10000 uF worst | regular: res=0 VDDmin=3.22 VBmin=3.99 | regular-noPS: res=0 VDDmin=3.22 VBmin=3.66 | stress-no11b: res=0 VDDmin=3.22 VBmin=3.63 | stress: res=2 VDDmin=3.07 VBmin=3.33
+  with 1N5817 in series with U3 input (variant D5)
+    6800 uF typ   | regular: res=0 VDDmin=3.30 VBmin=4.21 | regular-noPS: res=0 VDDmin=3.30 VBmin=3.94 | stress-no11b: res=0 VDDmin=3.30 VBmin=3.92 | stress: res=2 VDDmin=2.92 VBmin=3.43
+    6800 uF worst | regular: res=0 VDDmin=3.22 VBmin=3.84 | regular-noPS: res=2 VDDmin=3.07 VBmin=3.68 | stress-no11b: res=2 VDDmin=3.07 VBmin=3.64 | stress: res=2 VDDmin=3.07 VBmin=3.68
+   10000 uF typ   | regular: res=0 VDDmin=3.30 VBmin=4.33 | regular-noPS: res=0 VDDmin=3.30 VBmin=4.03 | stress-no11b: res=0 VDDmin=3.30 VBmin=4.01 | stress: res=2 VDDmin=2.92 VBmin=3.43
+   10000 uF worst | regular: res=0 VDDmin=3.22 VBmin=3.99 | regular-noPS: res=2 VDDmin=3.07 VBmin=3.68 | stress-no11b: res=2 VDDmin=3.07 VBmin=3.64 | stress: res=2 VDDmin=3.07 VBmin=3.68
+  meter current: limit 158 mA (worst/hot), max seen 173 mA; start (release) at 0.26 s
+  cold/high Vbe: limit 227 mA (DSMR continuous 250 mA)
+
+== 3. USB-only start (C1 empty), ESP powered by the ME6211 on the LOLIN; D2 only feeds the Data Request pins (REQ), so C1 charges only through U3's body diode ==
+   ME6211 foldback current is not verified (search results: ~50-120 mA short-circuit, 500 mA max).
+    6800 uF typ   foldback  70 mA: USB peak  505 mA, 3V3 rail at 3.3 V after    77 ms (ESP released 150 ms later), C1 charged to 2.75 V after 0.09 s
+    6800 uF typ   foldback 500 mA: USB peak  505 mA, 3V3 rail at 3.3 V after    35 ms (ESP released 150 ms later), C1 charged to 2.75 V after 0.04 s
+    6800 uF worst foldback  70 mA: USB peak  505 mA, 3V3 rail at 3.3 V after    61 ms (ESP released 150 ms later), C1 charged to 2.75 V after 0.07 s
+    6800 uF worst foldback 500 mA: USB peak  505 mA, 3V3 rail at 3.3 V after    28 ms (ESP released 150 ms later), C1 charged to 2.75 V after 0.04 s
+   10000 uF typ   foldback  70 mA: USB peak  505 mA, 3V3 rail at 3.3 V after   113 ms (ESP released 150 ms later), C1 charged to 2.75 V after 0.13 s
+   10000 uF typ   foldback 500 mA: USB peak  505 mA, 3V3 rail at 3.3 V after    52 ms (ESP released 150 ms later), C1 charged to 2.75 V after 0.07 s
+   10000 uF worst foldback  70 mA: USB peak  505 mA, 3V3 rail at 3.3 V after    90 ms (ESP released 150 ms later), C1 charged to 2.75 V after 0.10 s
+   10000 uF worst foldback 500 mA: USB peak  505 mA, 3V3 rail at 3.3 V after    41 ms (ESP released 150 ms later), C1 charged to 2.75 V after 0.05 s
+
+== 5. Data Request level (limit 4.0 V min, 4-10 mA) ==
+   typ             : A = 4.70 V at 80 mA, REQ = 4.54 V (margin +0.54 V); USB: 4.54 V min
+   worst           : A = 4.40 V at 170 mA, REQ = 4.19 V (margin +0.19 V); USB: 4.54 V min
+   worst + cold D4 : A = 4.40 V at 170 mA, REQ = 4.09 V (margin +0.09 V); USB: 4.54 V min
+
+== 4. Static numbers ==
+   limiter typ      : I_lim  188 mA, R1 dissipation 0.12 W (0.6 W part), Q1 at output short (VA~4.8 V): 0.89 W -> dT 89 K at 100 K/W (BD140 free air)
+   limiter hot/low  : I_lim  158 mA, R1 dissipation 0.08 W (0.6 W part), Q1 at output short (VA~4.6 V): 0.72 W -> dT 72 K at 100 K/W (BD140 free air)
+   limiter cold/high: I_lim  227 mA, R1 dissipation 0.17 W (0.6 W part), Q1 at output short (VA~5.2 V): 1.17 W -> dT 117 K at 100 K/W (BD140 free air)
+   U3 at VB=4.0 V, burst 0.35 A: 0.25 W, dT 15 K (TO-220 free air, ~60 K/W assumed); average 60 mA: 0.04 W
+   U3 at VB=4.4 V, burst 0.35 A: 0.39 W, dT 23 K (TO-220 free air, ~60 K/W assumed); average 60 mA: 0.07 W
+   C1 hold-up (meter lost, 40 mA load, from 4.4 V to the 3.65 V LDO limit): 102 ms (6800 uF -20 %)
+   track 0.3 mm: 1.00 A at 10 K rise (IPC-2221, 1 oz, external)
+   track 0.5 mm: 1.45 A at 10 K rise (IPC-2221, 1 oz, external)
+   track 0.6 mm: 1.65 A at 10 K rise (IPC-2221, 1 oz, external)
+   track 0.8 mm: 2.03 A at 10 K rise (IPC-2221, 1 oz, external)
+   D2 BAT85: IF 200 mA continuous vs limiter 158-227 mA in USB charging / overload; D1 1N5817 1 A
