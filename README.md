@@ -5,7 +5,7 @@ The repository has three clearly separated parts:
 
 | Directory | Contents |
 |---|---|
-| [`hardware/`](hardware/) | Printed circuit board, power supply design and simulations, bill of materials, enclosure, assembly guide. |
+| [`hardware/`](hardware/) | Printed circuit board, power supply design and simulations, bill of materials, assembly guide. |
 | [`enclosure/`](enclosure/) | Enclosure: complete redesign (the old design is only kept in `enclosure/legacy/`). |
 | [`firmware/`](firmware/) | ESP32-C3 firmware (`firmware/sm-esp32c3`, Arduino/PlatformIO) and the web flasher. |
 
