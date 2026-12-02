@@ -7,6 +7,10 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+## [2026.12.3] - 2026-12-02
+
+Firmware V2.5 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1).
+
 ### Changed
 
 - Start-up order: after WiFi the kit first waits until DNS resolves (at most 10 s), then sets the clock over NTP (3 servers in turn, 5 s each), and only then runs the update check, MQTT and the web server. Without answers it starts anyway and keeps retrying in the background.
