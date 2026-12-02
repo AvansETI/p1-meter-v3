@@ -181,12 +181,34 @@ creates the GitHub release with all files and deploys the site.
 Kits that already installed the bad version need a newer release; a lower version is not
 installed by the OTA client.
 
-### Pending
+### Signing
 
-- TODO: signing. The release is not signed yet and the manifest has no signature field. The
-  signing step (key as a CI secret, public key in the firmware, signature over the app binary)
-  is added when the owner has set up the key; the place is marked in `release.yml`.
-- TODO: key rotation. Document the procedure when the signing key exists.
+Every release carries an Ed25519 signature over `sm-esp32c3.app.bin` (`sm-esp32c3.app.bin.sig`),
+listed in `manifest.json` under `signature` and in `SHA256SUMS`.
+
+- The private key is the secret `RELEASE_SIGNING_KEY` of the GitHub environment `release`, which
+  only accepts release tags (`20??.*.*`). Only the `sign` job of `release.yml` can read it; that job
+  runs no build tools. The key is never in the repository.
+- The public key is `firmware/sm-esp32c3/release-signing.pub` (also published on the Pages site).
+  The `sign` job verifies the signature with it and fails the release when it does not match.
+- Verify a download by hand:
+  `openssl pkeyutl -verify -pubin -inkey release-signing.pub -rawin -in sm-esp32c3.app.bin -sigfile sm-esp32c3.app.bin.sig`
+- The OTA client that checks the signature in the kit and carries the public key is part of #7.
+
+### Key rotation
+
+1. Generate a new pair in your own terminal (`openssl genpkey -algorithm ed25519 -out new.key`,
+   `openssl pkey -in new.key -pubout -out new.pub`) and back up `new.key` offline.
+2. Release a firmware version that contains **both** public keys (old and new) and is still signed
+   with the old key; wait until the kits have installed it (#7).
+3. Replace the secret: `gh secret set RELEASE_SIGNING_KEY --env release < new.key`, replace
+   `release-signing.pub`, and release again: the new versions are signed with the new key.
+4. Remove the old public key from the firmware in a later release.
+
+If the private key is compromised: remove the secret, publish a new public key through a release
+that can still be verified by the old key (only possible when the old key is not in the attacker's
+hands; otherwise kits have to be re-flashed over USB with the web flasher), and withdraw the
+affected releases (see above).
 
 ### Local test
 

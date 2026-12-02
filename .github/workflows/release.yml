@@ -171,18 +171,74 @@ jobs:
               f.write("\n")
           PY
 
-      # TODO(signing): sign sm-esp32c3.app.bin here once the owner has set up the signing key
-      # (CI secret, public key in the firmware, see #6 and #7). Add the signature as a release
-      # asset and to manifest.json only then; no unverifiable signature field is published before.
-
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
           path: out/
           if-no-files-found: error
 
-  release:
+  sign:
     needs: build
+    runs-on: ubuntu-24.04
+    # The signing key is a secret of the `release` environment, which only accepts release tags.
+    # It is only available to this job, which runs no build tools.
+    environment: release
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: firmware/sm-esp32c3/release-signing.pub
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: out
+
+      - name: Sign the app binary and verify the signature
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "$RELEASE_SIGNING_KEY" ] || { echo "Secret RELEASE_SIGNING_KEY is not set"; exit 1; }
+          umask 077
+          key="$RUNNER_TEMP/release-signing.key"
+          printf '%s\n' "$RELEASE_SIGNING_KEY" > "$key"
+          openssl pkeyutl -sign -rawin -inkey "$key" -in out/sm-esp32c3.app.bin -out out/sm-esp32c3.app.bin.sig
+          shred -u "$key" 2>/dev/null || rm -f "$key"
+          # The public key in the repository must verify the signature, or the release fails.
+          openssl pkeyutl -verify -pubin -inkey firmware/sm-esp32c3/release-signing.pub -rawin \
+            -in out/sm-esp32c3.app.bin -sigfile out/sm-esp32c3.app.bin.sig
+          (cd out && sha256sum sm-esp32c3.app.bin.sig >> SHA256SUMS)
+          python3 - <<'PY2'
+          import hashlib, json, os
+          tag = os.environ["TAG"]
+          sig = open("out/sm-esp32c3.app.bin.sig", "rb").read()
+          m = json.load(open("out/manifest.json"))
+          m["signature"] = {
+              "algorithm": "ed25519",
+              "signed_file": "sm-esp32c3.app.bin",
+              "url": f"firmware/{tag}/sm-esp32c3.app.bin.sig",
+              "sha256": hashlib.sha256(sig).hexdigest(),
+              "public_key": "firmware/sm-esp32c3/release-signing.pub",
+          }
+          with open("out/manifest.json", "w") as f:
+              json.dump(m, f, indent=2)
+              f.write("\n")
+          PY2
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-signed
+          path: out/
+          if-no-files-found: error
+
+  release:
+    needs: sign
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -193,18 +249,18 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release
+          name: release-signed
           path: out
       - name: Create the GitHub release
         run: |
           gh release create "$TAG" --verify-tag --title "$TAG" --notes-file out/release-notes.md \
             out/sm-esp32c3.app.bin out/sm-esp32c3.merged.bin out/SHA256SUMS out/manifest.json \
-            out/release-notes.md out/LICENSES/*
+            out/sm-esp32c3.app.bin.sig out/release-notes.md out/LICENSES/*
 
   pages:
-    needs: build
-    # build is skipped on a manual run, which publishes the assets of an existing release.
-    if: ${{ !cancelled() && (needs.build.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.build.result == 'skipped')) }}
+    needs: [build, sign]
+    # build and sign are skipped on a manual run, which publishes the assets of an existing release.
+    if: ${{ !cancelled() && (needs.sign.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.build.result == 'skipped' && needs.sign.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -230,12 +286,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: site
+          sparse-checkout: |
+            site
+            firmware/sm-esp32c3/release-signing.pub
+          sparse-checkout-cone-mode: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: github.event_name == 'push'
         with:
-          name: release
+          name: release-signed
           path: assets
 
       - name: Download the assets of the release
@@ -265,12 +324,13 @@ jobs:
 
           fw="_site/firmware/$TAG"
           mkdir -p "$fw" _site/ota _site/licenses
-          cp assets/sm-esp32c3.app.bin assets/sm-esp32c3.merged.bin assets/SHA256SUMS assets/manifest.json assets/release-notes.md "$fw/"
+          cp assets/sm-esp32c3.app.bin assets/sm-esp32c3.merged.bin assets/sm-esp32c3.app.bin.sig assets/SHA256SUMS assets/manifest.json assets/release-notes.md "$fw/"
           cp assets/manifest.json _site/ota/latest.json
           cp assets/LICENSES/* _site/licenses/
           # Plain .txt copies so that browsers show them instead of downloading them
           cp assets/LICENSES/LICENSE _site/licenses/LICENSE.txt
           cp assets/LICENSES/NOTICE _site/licenses/NOTICE.txt
+          cp firmware/sm-esp32c3/release-signing.pub _site/release-signing.pub
 
           python3 - <<'PY'
           import json, os
