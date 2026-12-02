@@ -1,0 +1,6 @@
+Ron 0.2 regular resets 0 vdd_min 3.3
+Ron 0.2 regular-noPS resets 1 vdd_min 3.0
+Ron 0.2 stress-no11b resets 0 vdd_min 3.03
+Ron 0.35 regular resets 0 vdd_min 3.25
+Ron 0.35 regular-noPS resets 1 vdd_min 3.0
+Ron 0.35 stress-no11b resets 1 vdd_min 3.0

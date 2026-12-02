@@ -1,0 +1,48 @@
+# v4 ontwerpnotities: ideale diode tussen C1 en VBUS (2026-12-02)
+
+Doel: USB-only start (inrush in C1 = 10 000 uF) oplossen zonder C1 te vergroten. C1 blijft 10 000 uF.
+Alles hier is werkdocumentatie; er is nog geen schema/print aangepast.
+
+## Probleem
+C1 hangt op knooppunt B = VBUS. Bij inpluggen van USB laadt C1 direct uit de USB-host (spec: max ~10 uF bij hot-plug)
+-> host begrenst / spanning zakt -> ESP start niet. C1 is alleen nodig in meter-modus (Q1 begrenst daar op 158-227 mA).
+
+## Voorgestelde oplossing
+Ideale diode tussen C1 (anode, IN/VDD) en VBUS (kathode, OUT): sluit USB -> C1 uit, C1 -> ESP geleidt.
+Netlist: net BC = {Q1 pin2, C1+, U3 VDD, U3 EN}; net VBUS = {U1 pin1, D2 pin2 (anode), U3 OUT}.
+D2 blijft (VBUS -> A, Data Request bij DSMR <= 4). In USB-modus laadt C1 via D2 -> A -> Q1 (begrensd, <= ~0,2 A).
+
+## Simulatie (scripts in sim/, uitbreiding van ../../scripts/sim.py; model ESP-profiel/limiter ongewijzigd)
+- Gewone Schottky 1N5817 als diode: typisch OK, slechtste hoek 6 resets (opstart WiFi): afgevallen.
+- Passieve P-MOSFET-soft-start (RC/Miller): USB-piek 1,9-4,4 A, of gate-tijdconstante ~1 s en dan resets: afgevallen.
+- Ideale diode, C1 = 10 000 uF, slechtste hoek (meter): zie tabel.
+
+| Ron-equivalent | normaal | zonder stroombesparing | stress zonder 802.11b |
+|---|---|---|---|
+| 0,085 ohm (WLP) | 0 resets, 3,30 V | 0 resets, 3,02 V | 0 resets, 3,07 V |
+| 0,2 ohm (SOT-23-5 typ) | 0 resets, 3,30 V | 1 reset, 3,00 V | 0 resets, 3,03 V |
+| 0,35 ohm (SOT-23-5 max) | 0 resets, 3,25 V | 1 reset, 3,00 V | 1 reset, 3,00 V |
+Huidig ontwerp (geen diode): 0 resets overal, minimum 3,05 V (zonder stroombesparing).
+USB-modus met ideale diode: ESP start na 0,15 s, USB-piek 0,39 A, C1 >= 4 V na 0,23-0,29 s.
+Trip-drempel supervisor in model: 3,0 V (slechtste hoek).
+
+## MAX40200 datasheet (Maxim, gelezen via kopie datasheet.chipsmall.com/MAX40200ANS/104102.pdf, 15 p.)
+- Abs. max any pin: -0,3 .. +6 V; VDD 1,5-5,5 V; stabiele COUT 0,3-100 uF (min 0,33 uF op OUT en op VDD).
+- Doorlaat (VDD-OUT) bij VDD = 3,3 V, typ / max:
+  - WLP:  100 mA 21/52 mV; 200 mA 24/57; 500 mA 43/89; 1 A 85/175 mV.
+  - SOT-23-5 (JLCPCB C2649430): 100 mA 32/65; 200 mA 46/90; 500 mA 97/175; 1 A 197/350 mV.
+  Dus SOT-23-5 ~0,2 ohm (max ~0,35-0,45 ohm), WLP ~0,085 ohm. Alleen de WLP haalt de aangenomen 0,085 ohm.
+- Sperren (EN laag of omgekeerd) tot 6 V; lekstroom omgekeerd 70 nA typ / 1,5 uA max; IDD 7 uA typ.
+- Pinout SOT-23-5: 1 VDD, 2 GND, 3 EN, 4 NC, 5 OUT. EN actief hoog, naar VDD.
+- Let op: datasheet adviseert CIN <= COUT/10 voor optimale transient (hier CIN = C1 10 mF >> COUT): op hardware toetsen.
+- WLP is MAX40200ANS+T (LCSC C3227637, 0,73 x 0,73 mm); of JLCPCB dat kan plaatsen is niet nagegaan.
+
+## JLCPCB
+Economic PCBA 2-50 stuks, eenzijdig, SMD en THT; Standard 2-80 000, tweezijdig. THT-onderdelen met de hand gesoldeerd
+(toeslag, bedrag niet geverifieerd). MAX40200AUK+T = Extended-onderdeel (toeslag per uniek onderdeel).
+
+## Printplaat en doos (zie fitcheck.py)
+Print 66,3 x 47,2 mm (X 97,536-163,83; Y 29,464-76,708), gaten H1 (129,8; 33,0), H2 (160,1; 72,9), H3 (101,2; 73,0),
+RJ12 J1/J2 en LOLIN-positie komen uit rev 2.1. Print rust in de doos op z = 6,0 mm (6 mm ruimte eronder).
+LOLIN op headers 13,5 mm hoog; C1 nu 41 mm hoog staand (doos ~49 mm binnenin).
+Liggende C1 (40 x 18 mm) onder de print past niet (6 mm ruimte); boven de print: hoogte ~18 mm -> doos ~27 mm.
