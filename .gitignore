@@ -3,3 +3,5 @@ __pycache__/
 *-backups/
 fp-info-cache
 *.kicad_pcb.strip.kicad_pcb
+# Local build output (firmware/sm-esp32c3/build.sh)
+firmware/sm-esp32c3/out/

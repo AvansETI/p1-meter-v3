@@ -2,7 +2,7 @@
 
 This repository is licensed under the [Apache License 2.0](LICENSE) (see also [NOTICE](NOTICE)).
 This list names the licenses of everything it contains, links against or loads at runtime.
-Versions are those used for the firmware build (`firmware/sm-esp32c3/build.sh`).
+Versions are those used for the firmware build (`.github/workflows/release.yml` and `firmware/sm-esp32c3/build.sh`).
 
 ## Linked into the firmware binaries (distributed in releases)
 
@@ -18,7 +18,7 @@ Versions are those used for the firmware build (`firmware/sm-esp32c3/build.sh`).
 
 | Component | Version | License | Remarks |
 |---|---|---|---|
-| [esp-web-tools](https://github.com/esphome/esp-web-tools) | 10.0.1 | Apache-2.0 | Loaded from unpkg.com by `firmware/sm-esp32c3/webflash/index.html`. Confirm the license in the published package when the flasher moves to GitHub Pages. |
+| [esp-web-tools](https://github.com/esphome/esp-web-tools) | 10.0.1 | Apache-2.0 | Loaded from unpkg.com at this exact version by `site/index.html`, the page of the GitHub Pages web flasher. It is not copied into this repository or onto the site. |
 
 ## Hardware
 
@@ -46,7 +46,7 @@ To meet the license:
 
 - The complete corresponding source is public in this repository, together with the exact core and library versions in `build.sh`,
   so anyone can rebuild and relink the firmware with a modified core.
-- Every release includes the text of the LGPL-2.1 and a pointer to this file and to the core's source (to be added by the release pipeline).
+- Every release and the web flasher page include the text of the LGPL-2.1, `LICENSE`, `NOTICE`, this file, the component list of the build and a source pointer (tag plus pinned core and library versions). The release workflow generates them and fails when this file does not list the pinned versions.
 
 ## Keeping this list current
 

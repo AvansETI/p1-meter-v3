@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>P1 Smart Meter flasher</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" crossorigin src="https://unpkg.com/esp-web-tools@10.0.1/dist/web/install-button.js?module"></script>
+</head>
+<body>
+  <a class="skip" href="#install">Skip to the installer</a>
+  <main>
+    <h1>P1 Smart Meter firmware @VERSION@</h1>
+    <p>Flash the newest stable firmware onto a SmartMeter kit with a LOLIN C3 Mini (ESP32-C3) from your browser.
+       Nothing needs to be installed.</p>
+
+    <section aria-labelledby="hw">
+      <h2 id="hw">Supported hardware</h2>
+      <ul>
+        <li>SmartMeter hardware <strong>v3.0</strong></li>
+        <li>SmartMeter hardware <strong>v3.1</strong></li>
+      </ul>
+      <p>Both use the LOLIN C3 Mini. This page installs version <strong>@VERSION@</strong>
+         (<a href="@RELEASE_URL@">release page</a>,
+         <a href="firmware/@VERSION@/release-notes.md">release notes</a>).</p>
+    </section>
+
+    <section aria-labelledby="browser">
+      <h2 id="browser">Supported browsers</h2>
+      <p>Chrome or Edge on a computer, or Chrome on Android (Web Serial is needed).
+         Firefox and Safari do not support it.</p>
+      <p id="no-serial" class="warning" role="alert" hidden>
+        This browser does not support Web Serial, so the board cannot be flashed from here.
+        Open this page in Chrome or Edge.</p>
+      <noscript><p class="warning">JavaScript is required for the installer.</p></noscript>
+    </section>
+
+    <section aria-labelledby="install-h">
+      <h2 id="install-h">Install</h2>
+      <ol>
+        <li>Remove the kit from the smart meter.</li>
+        <li>Connect the LOLIN C3 Mini to the computer or phone with a USB-C cable (a data cable, not charge-only).</li>
+        <li>Click <strong>Install</strong> and choose the serial port of the board.</li>
+        <li>Wait until the installation is finished. The whole flash is erased, so earlier WiFi and MQTT settings are lost.</li>
+      </ol>
+      <div id="install">
+        <esp-web-install-button manifest="manifest.json">
+          <button slot="activate" type="button" class="install">Install version @VERSION@</button>
+          <span slot="unsupported" class="warning">This browser does not support Web Serial. Use Chrome or Edge.</span>
+          <span slot="not-allowed" class="warning">Open this page via https or http://localhost.</span>
+        </esp-web-install-button>
+      </div>
+
+      <details>
+        <summary>The board is not detected</summary>
+        <p>Start the bootloader by hand: hold the board button (GPIO9), press RST, release the button
+           and try again.</p>
+      </details>
+    </section>
+
+    <section aria-labelledby="next">
+      <h2 id="next">After flashing</h2>
+      <ol>
+        <li>Power the kit (USB-C is recommended for the first configuration).</li>
+        <li>Connect to the WiFi network <code>ETI EMON config</code> with a phone or computer.</li>
+        <li>In the configuration portal, enter the WiFi and MQTT settings.</li>
+        <li>Note the EMON ID shown on the page (<code>2026-MNEXT-EMON-V02-…</code>).</li>
+      </ol>
+    </section>
+
+    <section aria-labelledby="lic">
+      <h2 id="lic">Licenses and source</h2>
+      <p>The firmware is licensed under the Apache License 2.0 and contains LGPL-2.1-or-later code
+         from the Arduino core for ESP32 (<code>arduino-esp32</code>).</p>
+      <ul>
+        <li><a href="licenses/LICENSE.txt">LICENSE</a> (Apache-2.0) and <a href="licenses/NOTICE.txt">NOTICE</a></li>
+        <li><a href="licenses/THIRD-PARTY-LICENSES.md">THIRD-PARTY-LICENSES.md</a></li>
+        <li><a href="licenses/LGPL-2.1.txt">LGPL-2.1 text</a></li>
+        <li><a href="licenses/components.txt">Components and versions of this build</a></li>
+        <li><a href="licenses/SOURCE.txt">Source pointer</a></li>
+      </ul>
+      <p>Source of the installed version: <a href="@SOURCE_URL@">tag <code>@VERSION@</code></a> of this repository,
+         built with the esp32 core <code>@CORE_VERSION@</code>, WiFiManager <code>@WIFIMANAGER_VERSION@</code>
+         and ArduinoJson <code>@ARDUINOJSON_VERSION@</code>. With these the firmware can be rebuilt and relinked
+         with a modified core.</p>
+      <p>The installer script <code>esp-web-tools</code> 10.0.1 (Apache-2.0) is loaded from unpkg.com.</p>
+    </section>
+  </main>
+  <script>
+    if (!("serial" in navigator)) {
+      document.getElementById("no-serial").hidden = false;
+    }
+  </script>
+</body>
+</html>

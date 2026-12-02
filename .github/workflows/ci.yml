@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  ARDUINO_CLI_VERSION: "1.6.0"
+  ESP32_CORE_VERSION: "3.3.12"
+  WIFIMANAGER_VERSION: "2.0.17"
+  ARDUINOJSON_VERSION: "7.4.3"
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+
+jobs:
+  secret-scan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The binary is used directly: gitleaks-action needs a license secret for organisations.
+      - name: Install gitleaks
+        run: |
+          curl -fsSL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+      - name: Scan the history
+        run: ./gitleaks git --redact --no-banner --verbose .
+
+  compile:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: arduino/setup-arduino-cli@b3cda96fddef6af6c56b4c5efb5c47e2357935db # v2.1.0
+        with:
+          version: ${{ env.ARDUINO_CLI_VERSION }}
+      - name: Install core and libraries
+        env:
+          ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install "esp32:esp32@${ESP32_CORE_VERSION}"
+          arduino-cli lib install "WiFiManager@${WIFIMANAGER_VERSION}" "ArduinoJson@${ARDUINOJSON_VERSION}"
+      # One job: a parallel build of the core can run out of memory on small machines.
+      - name: Compile firmware/sm-esp32c3
+        run: |
+          arduino-cli compile --jobs 1 --fqbn esp32:esp32:lolin_c3_mini \
+            --build-property upload.maximum_size=1966080 \
+            --build-property 'compiler.cpp.extra_flags=-DFW_VERSION="ci"' \
+            --output-dir "${RUNNER_TEMP}/build" firmware/sm-esp32c3
