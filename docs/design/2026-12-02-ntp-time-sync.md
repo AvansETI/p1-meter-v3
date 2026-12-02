@@ -46,9 +46,14 @@ interval, a real "synchronised" state, retry/backoff, time zone, and local times
 - MQTT: unchanged contract. `p1_time` is read when the telegram is complete and travels with that telegram, so
   #14 can buffer messages without losing the reception time. (#14 must store it with the buffered message.)
 - `GET /data` and `GET /logging`: `timestamp` (local ISO 8601 with offset, e.g. `2026-12-02T14:03:20+01:00`,
-  absent when unsynced), `time_synced` (bool); `uptime_ms` and all other fields stay. `/data` also gets
+  absent when unsynced), `unix` (UTC seconds, absent when unsynced), `time_synced` (bool); `uptime_ms` and all other fields stay. `/data` also gets
   `time: {zone, synced, last_sync (ISO), last_offset_ms, drift_ppm, interval_s, server}`.
-- Status page: one extra line with local time, zone, sync state, last sync and offset, filled from `/data`.
+- Status dashboard: a "Time" block showing the **current local time**, ticking every second, plus zone, sync
+  state, last sync and last offset. The page reads `timestamp` and `unix` (UTC seconds, only when synced) from
+  `/data` on each poll and advances the clock in the browser between polls (`setInterval`, 1 s), so it does not
+  need a request per second; it re-aligns at each poll. When unsynced it shows "Time not synchronised" with the
+  last sync (if any) instead of a clock. Added to the existing status block of the root page (next to firmware
+  and update state).
 - Event log entries in `/logging` keep `uptime_ms` and get no per-entry wall-clock time (the ring buffer would
   need 4 extra bytes per entry; can follow later if wanted).
 
