@@ -16,3 +16,8 @@ The repository has three clearly separated parts:
   verification in [`hardware/`](hardware/README.md). Ready for a prototype order, not built or measured yet.
 - **Hardware v3.0**: the first proof of concept (board ordered 2026-11-10). Its design files were removed to avoid confusion with v3.1;
   they are in the git history (`main` at commit `3e2d0ad`).
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). The licenses of the components used are listed in
+[THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md).
