@@ -22,8 +22,9 @@ h2{font-size:1.05em;margin:0 0 8px}
 h3{font-size:.95em;margin:14px 0 6px}
 section,.banner{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0}
 .banner{background:var(--warn);color:var(--warnfg);border-color:var(--warnfg)}
-dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:0}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:0;align-items:center}
 dt{color:var(--mut)}dd{margin:0;word-break:break-all}
+dd button{margin:0 0 0 6px;padding:2px 10px}
 label{display:block;margin:8px 0 2px;color:var(--mut);font-size:.9em}
 input,select,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px}
 input[type=text],input[type=password],input[type=number],select{width:100%}

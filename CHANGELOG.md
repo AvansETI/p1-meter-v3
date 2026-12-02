@@ -7,6 +7,10 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Status page: the Emon ID is on the same line as its label (the Copy button no longer pushes it down).
+
 ## [2026.12.2] - 2026-12-02
 
 Firmware V2.4 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1).
