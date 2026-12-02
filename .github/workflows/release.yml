@@ -334,20 +334,6 @@ jobs:
           cp assets/LICENSES/NOTICE _site/licenses/NOTICE.txt
           cp firmware/sm-esp32c3/release-signing.pub _site/release-signing.pub
 
-          python3 - <<'PY'
-          import json, os
-          tag = os.environ["TAG"]
-          with open("_site/manifest.json", "w") as f:
-              json.dump({
-                  "name": "MNEXT P1 Smart Meter (ESP32-C3, hardware v3.0 and v3.1)",
-                  "version": tag,
-                  "new_install_prompt_erase": True,
-                  "builds": [{"chipFamily": "ESP32-C3",
-                              "parts": [{"path": f"firmware/{tag}/sm-esp32c3.merged.bin", "offset": 0}]}],
-              }, f, indent=2)
-              f.write("\n")
-          PY
-
           # OTA manifests per channel: stable = newest non-prerelease, prerelease = newest of any kind.
           # The pages artifact replaces the whole site, so the files of those releases are included.
           python3 - <<'PY'
@@ -381,6 +367,7 @@ jobs:
                   m["release_notes"] = f"{base}/{m['release_notes']}"
               return m
 
+          chosen = {}
           channels = {"prerelease": lambda t: True, "stable": lambda t: not pre[t]}
           for channel, accept in channels.items():
               for t in order:
@@ -393,13 +380,43 @@ jobs:
                       with open(path, "w") as f:
                           json.dump(absolute(t, json.loads(json.dumps(m))), f, indent=2)
                           f.write("\n")
+                  chosen[channel] = t
                   break
+
+          # Flasher manifests for the install page: one per channel, full image (erases the flash).
+          # A beta is only offered when it is newer than the newest stable release.
+          if "stable" not in chosen:
+              chosen["stable"] = tag
+          if chosen.get("prerelease") == chosen["stable"]:
+              chosen.pop("prerelease", None)
+          for channel, t in chosen.items():
+              d = f"_site/firmware/{t}"
+              if t != tag:
+                  subprocess.check_call(["gh", "release", "download", t, "--dir", d, "--clobber",
+                                         "--pattern", "sm-esp32c3.merged.bin"])
+              names_out = {"stable": ["manifest.json", "manifest-stable.json"],
+                           "prerelease": ["manifest-beta.json"]}[channel]
+              for n in names_out:
+                  with open(f"_site/{n}", "w") as f:
+                      json.dump({
+                          "name": "MNEXT P1 Smart Meter (ESP32-C3, hardware v3.0 and v3.1)",
+                          "version": t,
+                          "new_install_prompt_erase": True,
+                          "builds": [{"chipFamily": "ESP32-C3",
+                                      "parts": [{"path": f"firmware/{t}/sm-esp32c3.merged.bin", "offset": 0}]}],
+                      }, f, indent=2)
+                      f.write("\n")
+          open("_site/.stable", "w").write(chosen["stable"])
+          open("_site/.beta", "w").write(chosen.get("prerelease", ""))
           PY
 
+          stable=$(cat _site/.stable); beta=$(cat _site/.beta); rm _site/.stable _site/.beta
           repo_url="${SERVER_URL}/${GH_REPO}"
           sed -e "s|@VERSION@|${TAG}|g" \
-              -e "s|@RELEASE_URL@|${repo_url}/releases/tag/${TAG}|g" \
-              -e "s|@SOURCE_URL@|${repo_url}/tree/${TAG}|g" \
+              -e "s|@STABLE@|${stable}|g" \
+              -e "s|@BETA@|${beta}|g" \
+              -e "s|@RELEASE_URL@|${repo_url}/releases/tag/${stable}|g" \
+              -e "s|@SOURCE_URL@|${repo_url}/tree/${stable}|g" \
               -e "s|@CORE_VERSION@|${core}|g" \
               -e "s|@WIFIMANAGER_VERSION@|${wifimanager}|g" \
               -e "s|@ARDUINOJSON_VERSION@|${arduinojson}|g" \
