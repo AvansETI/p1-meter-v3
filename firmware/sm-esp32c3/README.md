@@ -5,6 +5,19 @@ Port of `sm-esp8266` V1.7 to the SmartMeter hardware v3.0 with a LOLIN C3 Mini v
 MQTT server every 20 s, and offered locally through the web dashboard, the P1 data server
 (port 3141) and mDNS (`diy_smartmeter.local`).
 
+## What changed
+
+Firmware V2.1:
+
+- New attribute `timestamp` in the MQTT payload: the Unix time (UTC, whole seconds) at which the
+  P1 telegram was received, taken from NTP (`pool.ntp.org`, `time.google.com`). The attribute is
+  omitted while the time is not synchronised yet.
+- Messages with a `timestamp` are published with QoS 1, messages without with QoS 0.
+- The MQTT client switched from PubSubClient to the ESP-IDF MQTT client (part of the esp32
+  core; no extra library). It runs in its own task and reconnects every 60 s by itself.
+  The unused subscription to the own topic is dropped.
+- Firmware version bumped to V2.1.
+
 ## What changed compared to sm-esp8266
 
 | Topic | sm-esp8266 (rev 2.1) | sm-esp32c3 (v3.0) |
@@ -16,7 +29,7 @@ MQTT server every 20 s, and offered locally through the web dashboard, the P1 da
 | Factory reset | Button held during power-up | Board button (GPIO9) held **5 s while running**; GPIO9 low at power-up starts the ROM download mode |
 | WiFi | Defaults | Power save (modem sleep) on, 802.11b rates off (station and configuration portal) |
 | Signature | `2019-ETI-EMON-V01-<chip id>-<flash id>` | `2026-MNEXT-EMON-V02-<MAC[0..2]>-<MAC[3..5]>` (station MAC address) |
-| MQTT payload | `{"datagram":{"p1":…,"signature":…,"s0":{…},"s1":{…}}}` (s0/s1 always 0) | `{"datagram":{"signature":…,"p1":…}}` |
+| MQTT payload | `{"datagram":{"p1":…,"signature":…,"s0":{…},"s1":{…}}}` (s0/s1 always 0) | `{"datagram":{"signature":…,"timestamp":…,"p1":…}}` |
 | Event log | none (debug prints only) | ring buffer of the last 40 events (debug/info/warning/error), on USB serial and `GET /logging` |
 | Start-up | `delay(2000)` for the serial swap | none; the MCP130/MCP120 supervisor holds the chip in reset until the buffer capacitor is charged |
 
@@ -24,7 +37,7 @@ The WiFi settings follow the power budget of the hardware design: the P1 port su
 most 250 mA and the buffer capacitor only bridges short transmit bursts, so long 802.11b
 frames are avoided and the led draws at most ~6 mA on average.
 
-The receiving side only needs `datagram.signature` and `datagram.p1` (as in
+The receiving side only needs `datagram.signature` and `datagram.p1` (`datagram.timestamp` is optional) (as in
 `Software/Example_Emon2Influx.py` with `Software/mqtt.py`); new attributes can be added to `datagram` later.
 
 ## Pins (LOLIN C3 Mini on SmartMeter v3.0)
@@ -52,11 +65,11 @@ Example `GET /logging?level=warning`:
 { "uptime_ms": 3605120, "total": 12, "dropped": 0,
   "entries": [
     { "uptime_ms": 61200, "level": "warning", "message": "No P1 telegram for 60 s (cable, baudrate 115200?)" },
-    { "uptime_ms": 3600011, "level": "error", "message": "MQTT connection to mqtt.sendlab.nl:11883 failed (state -2), retry in 60 s" } ] }
+    { "uptime_ms": 3600011, "level": "error", "message": "MQTT error type 1, code 5, retry in 60 s" } ] }
 ```
 
 Logged events: start-up with reset reason (brown-out = warning, crash/watchdog = error),
-WiFi connected/lost/reconnected with RSSI, MQTT connect success/failure (PubSubClient state)
+WiFi connected/lost/reconnected with RSSI, MQTT connected/disconnected/error (with error details)
 and failed publishes, P1 silence (>60 s) and recovery, truncated or incomplete telegrams,
 configuration file/LittleFS errors, mDNS failure and factory reset. The log lives in RAM
 (40 × 96 characters) and is lost on a restart; `total`/`dropped` show how many events did
@@ -72,7 +85,7 @@ Arduino IDE:
    partition table comes from `partitions.csv` in the sketch folder (see below); the
    board menu has no Minimal SPIFFS option. The IDE still checks the size against the
    default 1.25 MB app partition.
-3. Install the libraries WiFiManager (tzapu), ArduinoJson (7.x) and PubSubClient.
+3. Install the libraries WiFiManager (tzapu), ArduinoJson (7.x). The MQTT client is part of the esp32 core.
 4. Compile and upload over USB-C. If the board is not detected, hold the button (GPIO9),
    press RST, release the button and upload again.
 
@@ -80,7 +93,7 @@ Arduino CLI:
 
 ```
 arduino-cli core install esp32:esp32
-arduino-cli lib install WiFiManager ArduinoJson PubSubClient
+arduino-cli lib install WiFiManager ArduinoJson
 arduino-cli compile --fqbn esp32:esp32:lolin_c3_mini --build-property upload.maximum_size=1966080 -e Firmware/sm-esp32c3
 ```
 

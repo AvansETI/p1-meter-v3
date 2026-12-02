@@ -16,4 +16,3 @@ build_flags =
 lib_deps =
   tzapu/WiFiManager
   bblanchon/ArduinoJson@^7
-  knolleary/PubSubClient

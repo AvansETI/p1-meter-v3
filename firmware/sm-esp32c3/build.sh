@@ -11,7 +11,7 @@ ESP32_INDEX="https://espressif.github.io/arduino-esp32/package_esp32_index.json"
 
 arduino-cli core update-index --additional-urls "$ESP32_INDEX"
 arduino-cli core install esp32:esp32 --additional-urls "$ESP32_INDEX"
-arduino-cli lib install WiFiManager ArduinoJson PubSubClient
+arduino-cli lib install WiFiManager ArduinoJson
 
 # One job: a parallel first build of the core was killed on a 4 GB machine
 BUILD_DIR="$(mktemp -d)"
