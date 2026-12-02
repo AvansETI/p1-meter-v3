@@ -71,7 +71,7 @@
           var stable = pick.dataset.stable, beta = pick.dataset.beta;
           if (!beta) return;
           var sel = document.getElementById('build');
-          [['stable', 'Release ' + stable, 'manifest-stable.json', stable],
+          [['stable', 'Stable ' + stable, 'manifest-stable.json', stable],
            ['beta', 'Beta ' + beta, 'manifest-beta.json', beta]].forEach(function (o) {
             var opt = document.createElement('option');
             opt.value = o[2]; opt.textContent = o[1]; opt.dataset.v = o[3];
