@@ -7,6 +7,10 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+### Changed
+
+- `GET /logging`: every event has a local `timestamp` (ISO 8601 with UTC offset) next to `uptime_ms`, also events from before the first NTP sync once the time is synchronised.
+
 ### Fixed
 
 - Status page: the Emon ID is on the same line as its label (the Copy button no longer pushes it down).

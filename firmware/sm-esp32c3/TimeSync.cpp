@@ -165,6 +165,15 @@ bool timeSyncLocalIso(char *buf, size_t size)
   return timeSyncFormatIso(buf, size, (uint32_t) time(nullptr), zonePosix);
 }
 
+bool timeSyncLocalIsoAt(char *buf, size_t size, uint32_t unixTime)
+{
+  if( !timeSynced() ) {
+    if( size > 0 ) buf[0] = '\0';
+    return false;
+  }
+  return timeSyncFormatIso(buf, size, unixTime, zonePosix);
+}
+
 void timeSyncBegin(TimeSyncLogFn logFn)
 {
   logCb = logFn;

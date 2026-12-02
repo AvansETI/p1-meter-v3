@@ -75,7 +75,7 @@ Still to verify on hardware (not done yet):
 | `POST /api/settings/mqtt`, `/p1`, `/tcp`, `/updates` | `{host,port,user,password}` (empty or missing password keeps the stored one), `{baud}` (115200 or 9600), `{port}` (1024-65535, not 80), `{enabled,channel}` |
 | `POST /api/settings/wifi` | `{ssid,password}` (SSID 1-32 characters, password 8-63 or empty for an open network); answers `202 {"ok":true,"applying":true}` at once, see WiFi change below (409 while a change runs) |
 | `POST /api/password` | `{"new":"..."}` sets, `{"current":"...","new":"..."}` changes, `{"current":"...","remove":true}` removes the password |
-| `GET /logging` | Event log (JSON), oldest first; optional `?level=debug\|info\|warning\|error` as minimum level (400 on an unknown level); also `timestamp` (only when synchronised) and `time_synced` |
+| `GET /logging` | Event log (JSON), oldest first; optional `?level=debug\|info\|warning\|error` as minimum level (400 on an unknown level); also `timestamp` (only when synchronised) and `time_synced`; every entry has its own local `timestamp` (worked out from its uptime, so also entries from before the first sync get a time once synchronised) |
 | TCP port 3141 (setting `tcp_port`) | Raw P1 telegrams |
 
 Example `GET /logging?level=warning`:

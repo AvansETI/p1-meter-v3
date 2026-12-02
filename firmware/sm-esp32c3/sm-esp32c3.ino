@@ -1927,6 +1927,8 @@ Version :   V2.0
   doc["total"] = smLogTotal;
   doc["dropped"] = smLogTotal - stored;
   JsonArray entries = doc["entries"].to<JsonArray>();
+  uint32_t nowMs = millis();
+  uint32_t nowUnix = timeSyncUnix(); // 0 when not synchronised
   for( uint16_t i = 0; i < stored; i++ ) {
     SM_LOG_ENTRY_STRUCT *entry = &smLogEntries[(first + i) % SM_LOG_SIZE];
     if( entry->level < minLevel ) {
@@ -1934,6 +1936,14 @@ Version :   V2.0
     }
     JsonObject item = entries.add<JsonObject>();
     item["uptime_ms"] = entry->uptime_ms;
+    // Local time of the entry, worked out from its uptime once the time is synchronised
+    if( nowUnix != 0 ) {
+      uint32_t ageS = (uint32_t) ( nowMs - entry->uptime_ms ) / 1000UL;
+      char entryIso[32];
+      if( timeSyncLocalIsoAt(entryIso, sizeof(entryIso), nowUnix - ageS) ) {
+        item["timestamp"] = entryIso;
+      }
+    }
     item["level"] = smLogLevelNames[entry->level];
     item["message"] = entry->message;
   }

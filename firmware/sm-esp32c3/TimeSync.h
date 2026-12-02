@@ -163,6 +163,8 @@ uint32_t timeSyncUnix();
 
 // Local time as ISO 8601 with offset, false (empty string) when not synchronised. buf >= 26 bytes.
 bool timeSyncLocalIso(char *buf, size_t size);
+// Local ISO 8601 time of an arbitrary Unix time (false when the time is not synchronised)
+bool timeSyncLocalIsoAt(char *buf, size_t size, uint32_t unixTime);
 
 void timeSyncStatus(TimeSyncStatus *status);
 
