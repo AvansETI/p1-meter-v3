@@ -231,7 +231,7 @@ signature, reboot, valid, rollback, failure).
 ## First use
 
 1. Power the kit over USB-C (recommended for the first configuration).
-2. Connect to the WiFi network **ETI EMON config** and enter the WiFi and MQTT settings.
+2. Connect to the WiFi network **MNEXT EMON Config** and enter the WiFi and MQTT settings.
 3. Note the EMON ID shown on the page (`2026-MNEXT-EMON-V02-…`); it is also printed on the
    USB serial output at start-up.
 

@@ -11,6 +11,7 @@ the git tag has the same name without a `v`.
 
 - Start-up order: after WiFi the kit first waits until DNS resolves (at most 10 s), then sets the clock over NTP (3 servers in turn, 5 s each), and only then runs the update check, MQTT and the web server. Without answers it starts anyway and keeps retrying in the background.
 - `GET /logging`: every event has a local `timestamp` (ISO 8601 with UTC offset) next to `uptime_ms`, also events from before the first NTP sync once the time is synchronised.
+- The WiFi configuration portal access point is now called `MNEXT EMON Config` (was `ETI EMON config`).
 
 ### Fixed
 

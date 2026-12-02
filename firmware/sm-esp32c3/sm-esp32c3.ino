@@ -457,7 +457,7 @@ Version :      DMK, Initial code
   // stays BLUE when WiFi credentials are needed.
   smartLedColor(BLUE, ON);
 
-  if( !wifiManager.autoConnect("ETI EMON config")) {
+  if( !wifiManager.autoConnect("MNEXT EMON Config")) {
     delay(1000);
     ESP.restart();
   }
