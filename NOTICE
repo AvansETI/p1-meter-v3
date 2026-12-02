@@ -1,0 +1,12 @@
+SmartMeter v3 (P1 meter kit)
+Copyright 2025-2026 Avans Hogeschool Lectoraat Smart Energy
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Parts of the firmware (firmware/sm-esp32c3) are derived from the firmware of the
+SmartMeter_DIY project (https://github.com/AvansETI/SmartMeter_DIY), which is
+published under the MIT License. The MIT copyright and permission notice stays in
+the headers of those source files and remains valid for them. The MIT License is
+compatible with this project's Apache License 2.0.
+
+Third-party components and their licenses are listed in THIRD-PARTY-LICENSES.md.
