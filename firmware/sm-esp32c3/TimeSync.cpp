@@ -4,6 +4,7 @@
 #if defined(ARDUINO) || defined(ESP_PLATFORM)
 
 #include <Preferences.h>
+#include <WiFi.h>
 #include <sys/time.h>
 #include "esp_sntp.h"
 #include "esp_timer.h"
@@ -54,6 +55,8 @@ static bool confirmPending = false;
 static uint32_t confirmAtMs = 0;
 static bool reportedSynced = false;
 
+#define TS_DRIFT_MIN_DT_S 300 // Shortest time between two syncs that gives a usable drift estimate
+
 static void tsLog(int level, const char *format, ...)
 {
   char message[96];
@@ -99,9 +102,11 @@ extern "C" void sntp_sync_time(struct timeval *tv)
 
   // Drift: only against a previous good sync
   double offsetS = (double) offsetUs / 1e6;
-  if( lastOk && hookMonoUs != 0 ) {
+  // Not after a step (the offset then says nothing about the drift) and not over a short interval
+  // (a few ms of network jitter over seconds would look like hundreds of ppm).
+  if( lastOk && hookMonoUs != 0 && !hookStepped ) {
     double dt = (double) ( monoUs - hookMonoUs ) / 1e6;
-    if( dt > 0 ) {
+    if( dt >= (double) TS_DRIFT_MIN_DT_S ) {
       double inst = offsetS / dt * 1e6;
       bool big = ( offsetUs > TS_CONFIRM_US || offsetUs < -TS_CONFIRM_US );
       driftPpm = ( driftKnown && !big ) ? (float) ( 0.5 * driftPpm + 0.5 * inst ) : (float) inst;
@@ -165,6 +170,15 @@ bool timeSyncLocalIso(char *buf, size_t size)
   return timeSyncFormatIso(buf, size, (uint32_t) time(nullptr), zonePosix);
 }
 
+bool timeSyncLocalIsoAt(char *buf, size_t size, uint32_t unixTime)
+{
+  if( !timeSynced() ) {
+    if( size > 0 ) buf[0] = '\0';
+    return false;
+  }
+  return timeSyncFormatIso(buf, size, unixTime, zonePosix);
+}
+
 void timeSyncBegin(TimeSyncLogFn logFn)
 {
   logCb = logFn;
@@ -196,9 +210,63 @@ void timeSyncBegin(TimeSyncLogFn logFn)
 #if TIMESYNC_SIMULATED_DRIFT_PPM != 0
   tsLog(1, "Time sync: simulated drift %d ppm", (int) TIMESYNC_SIMULATED_DRIFT_PPM);
 #endif
-  startSntp();
-  deadlineMs = millis() + TS_TIMEOUT_MS;
-  deadlineActive = true;
+  // SNTP is started by timeSyncStartup(), after DNS works
+}
+
+bool timeSyncStartup(uint32_t dnsMs, uint32_t attemptMs)
+{
+  uint32_t t0 = millis();
+
+  // 1. DNS: the NTP names (and the MQTT host later) must resolve before anything else is tried
+  bool dnsOk = false;
+  IPAddress ip;
+  uint8_t tries = 0;
+  while( !dnsOk && millis() - t0 < dnsMs ) {
+    tries++;
+    for( int i = 0; i < 3 && !dnsOk; i++ ) {
+      uint8_t idx = ( serverIndex + i ) % 3;
+      if( WiFi.hostByName(servers[idx], ip) == 1 ) {
+        dnsOk = true;
+        serverIndex = idx;
+      }
+    }
+    if( !dnsOk ) delay(500);
+  }
+  if( dnsOk ) {
+    tsLog(1, "DNS works (%s is %s) after %lu ms", servers[serverIndex], ip.toString().c_str(),
+          (unsigned long) ( millis() - t0 ) );
+  } else {
+    tsLog(2, "DNS did not answer within %lu s (DNS server %s), continuing", (unsigned long) ( dnsMs / 1000UL ),
+          WiFi.dnsIP().toString().c_str());
+  }
+
+  // 2. NTP: one short attempt per server, so a silent server does not hold up the start
+  uint32_t seq = hookSeq;
+  for( int attempt = 0; attempt < 3 && !timeSynced(); attempt++ ) {
+    startSntp();
+    deadlineMs = millis() + TS_TIMEOUT_MS;
+    deadlineActive = true;
+    uint32_t t1 = millis();
+    while( !timeSynced() && millis() - t1 < attemptMs ) {
+      timeSyncLoop(false); // handles the result of the hook and logs it
+      delay(50);
+    }
+    if( !timeSynced() && attempt < 2 ) {
+      stopSntp();
+      tsLog(2, "No NTP answer from %s within %lu s, trying %s", servers[serverIndex],
+            (unsigned long) ( attemptMs / 1000UL ), servers[( serverIndex + 1 ) % 3]);
+      serverIndex = ( serverIndex + 1 ) % 3;
+    }
+  }
+  if( !sntpRunning ) startSntp(); // Keep trying in the background (retry and backoff in timeSyncLoop)
+  if( !timeSynced() ) {
+    tsLog(2, "Start-up without a synchronised clock, continuing; retrying in the background");
+    deadlineMs = millis() + TS_TIMEOUT_MS;
+    deadlineActive = true;
+  } else if( seq != hookSeq ) {
+    tsLog(1, "Clock set at start-up after %lu ms", (unsigned long) ( millis() - t0 ));
+  }
+  return timeSynced();
 }
 
 void timeSyncSaveSettings(const char *srv1, const char *srv2, const char *srv3, const char *zone)

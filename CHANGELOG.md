@@ -7,6 +7,17 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+### Changed
+
+- Start-up order: after WiFi the kit first waits until DNS resolves (at most 10 s), then sets the clock over NTP (3 servers in turn, 5 s each), and only then runs the update check, MQTT and the web server. Without answers it starts anyway and keeps retrying in the background.
+- `GET /logging`: every event has a local `timestamp` (ISO 8601 with UTC offset) next to `uptime_ms`, also events from before the first NTP sync once the time is synchronised.
+- The WiFi configuration portal access point is now called `MNEXT EMON Config` (was `ETI EMON config`).
+
+### Fixed
+
+- Time sync: the drift estimate ignores the sync right after a step and any interval shorter than 5 min. Before, a 9 ms offset 12 s after the first (stepped) sync gave a drift of about 800 ppm, which shortened the sync interval and the time the clock counts as synchronised.
+- Status page: the Emon ID is on the same line as its label (the Copy button no longer pushes it down).
+
 ## [2026.12.2] - 2026-12-02
 
 Firmware V2.4 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1).

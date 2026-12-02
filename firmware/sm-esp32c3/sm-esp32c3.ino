@@ -457,7 +457,7 @@ Version :      DMK, Initial code
   // stays BLUE when WiFi credentials are needed.
   smartLedColor(BLUE, ON);
 
-  if( !wifiManager.autoConnect("ETI EMON config")) {
+  if( !wifiManager.autoConnect("MNEXT EMON Config")) {
     delay(1000);
     ESP.restart();
   }
@@ -470,8 +470,11 @@ Version :      DMK, Initial code
   smLog(SM_LOG_INFO, "WiFi connected to %s, IP %s, RSSI %d dBm", WiFi.SSID().c_str(),
         WiFi.localIP().toString().c_str(), WiFi.RSSI());
 
-  // Time for the telegram timestamps (SNTP keeps running, timeSyncLoop() watches it)
+  // Start-up order: DNS works, then the clock is set over NTP, and only then the rest (update check,
+  // MQTT, web server). At most 10 s for DNS plus 3 x 5 s for NTP; without answers the kit starts
+  // anyway and keeps trying in the background (timeSyncLoop()).
   timeSyncBegin(otaLogBridge);
+  timeSyncStartup(10000, 5000);
 
   //
   // Update config if needed
@@ -1927,6 +1930,8 @@ Version :   V2.0
   doc["total"] = smLogTotal;
   doc["dropped"] = smLogTotal - stored;
   JsonArray entries = doc["entries"].to<JsonArray>();
+  uint32_t nowMs = millis();
+  uint32_t nowUnix = timeSyncUnix(); // 0 when not synchronised
   for( uint16_t i = 0; i < stored; i++ ) {
     SM_LOG_ENTRY_STRUCT *entry = &smLogEntries[(first + i) % SM_LOG_SIZE];
     if( entry->level < minLevel ) {
@@ -1934,6 +1939,14 @@ Version :   V2.0
     }
     JsonObject item = entries.add<JsonObject>();
     item["uptime_ms"] = entry->uptime_ms;
+    // Local time of the entry, worked out from its uptime once the time is synchronised
+    if( nowUnix != 0 ) {
+      uint32_t ageS = (uint32_t) ( nowMs - entry->uptime_ms ) / 1000UL;
+      char entryIso[32];
+      if( timeSyncLocalIsoAt(entryIso, sizeof(entryIso), nowUnix - ageS) ) {
+        item["timestamp"] = entryIso;
+      }
+    }
     item["level"] = smLogLevelNames[entry->level];
     item["message"] = entry->message;
   }
