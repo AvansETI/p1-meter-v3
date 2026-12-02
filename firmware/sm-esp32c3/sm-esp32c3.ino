@@ -59,6 +59,9 @@
         - MQTT client switched from PubSubClient to the ESP-IDF MQTT client (part of the ESP32 core)
   V2.2: Automatic over-the-air updates (OtaUpdate.cpp): signed releases from GitHub Pages, checked
         at start-up and every 24 h, with rollback of an image that does not come up
+  V2.4: JSON API for status and settings under /api/ with an optional password (WebAuth.cpp,
+        WebLogic.h), TCP port and baud rate adjustable without a reboot, WiFi change with
+        rollback (WifiChange.cpp)
 
   Installation Arduino IDE:
   - Install the ESP32 boards (Espressif, version 3.x) and select "LOLIN C3 Mini",
@@ -80,6 +83,8 @@
 #include "esp_wifi.h"
 #include "esp_mac.h"
 #include "esp_system.h"
+#include "mdns.h"
+#include <Preferences.h>
 
 #include "mqtt_client.h"
 #include <time.h>
@@ -92,6 +97,11 @@
 
 // NTP time sync, drift monitoring and local timestamps (V2.3)
 #include "TimeSync.h"
+
+// Web interface: optional password, sessions, validation (V2.4)
+#include "WebAuth.h"
+#include "WifiChange.h"
+#include "WebUi.h"
 
 // Release version (YEAR.MONTH.N), set by the release build with -DFW_VERSION
 #ifndef FW_VERSION
@@ -171,6 +181,7 @@ bool shouldSaveConfig;
 #define MQTT_REMOTE_HOST_LENGTH   128
 #define MQTT_REMOTE_PORT_LENGTH    10
 #define P1_BAUDRATE_LENGTH         10
+#define TCP_PORT_DEFAULT         TCP_DATA_SERVER_PORT
 
 typedef struct {
    char     mqtt_username[MQTT_USERNAME_LENGTH];
@@ -180,6 +191,7 @@ typedef struct {
    char     mqtt_remote_host[MQTT_REMOTE_HOST_LENGTH];
    char     mqtt_remote_port[MQTT_REMOTE_PORT_LENGTH];
    char     p1_baudrate[P1_BAUDRATE_LENGTH];
+   uint16_t tcp_port;  // Key TCP_PORT of the config file, missing = TCP_PORT_DEFAULT
 } APP_CONFIG_STRUCT;
 
 APP_CONFIG_STRUCT app_config;
@@ -203,9 +215,11 @@ volatile bool mqttConnected = false; // Set from the MQTT event handler (own tas
 volatile uint8_t mqttEventFlags = 0;
 volatile int mqttErrorType = 0;
 volatile int mqttErrorCode = 0; // Connection refused code or last ESP / TLS error
+volatile bool mqttErrorSeen = false;   // An MQTT error happened since start-up (for /api/status)
+volatile uint32_t mqttLastPublishMs = 0; // millis() of the last queued publish, 0 = none yet
 
 // TCP/IP server to implement the P1 datagram provider variables
-WiFiServer tcpServer(TCP_DATA_SERVER_PORT); // TCP/IP server
+WiFiServer tcpServer; // TCP/IP server, started in setup() on app_config.tcp_port
 WiFiClient tcpServerClient[TCP_DATA_SERVER_MAX_CLIENTS]; // TCP/IP connected clients
 
 // HTTP Web server variables
@@ -221,6 +235,7 @@ void handleDataApi(); // Handle data page/api callback
 void handleNotFound(); // Handle not found page callback
 void handleLoggingApi(); // Handle logging api callback
 void handleUpdateCheck(); // Handle POST /update/check (manual update check)
+void webApiBegin(); // Register the /api/ routes (web section below)
 
 // Varibles to store the P1 data that is provided to the webpage
 char DSMRVersion[5] = "-";
@@ -241,6 +256,7 @@ bool wifiWasConnected = true;
 bool p1Silent = false;
 bool p1Overflow = false;
 uint32_t p1LastTelegramMs = 0;
+bool p1TelegramSeen = false;
 
 /* Prototype FSM functions. */
 void start_pre(void);
@@ -361,6 +377,7 @@ Version :      DMK, Initial code
 
   logResetReason();
   otaInit(otaLogBridge);
+  webAuthInit();
 
   // Define I/O
   pinMode(RST_PIN, INPUT_PULLUP); // Button on the board (also pulled up on the board)
@@ -387,6 +404,7 @@ Version :      DMK, Initial code
     strcpy(app_config.mqtt_remote_host, MQTT_REMOTE_HOST);
     strcpy(app_config.mqtt_remote_port, MQTT_REMOTE_PORT);
     strcpy(app_config.p1_baudrate, "115200");
+    app_config.tcp_port = TCP_PORT_DEFAULT;
     writeAppConfig(&app_config);
   }
 
@@ -432,6 +450,9 @@ Version :      DMK, Initial code
   esp_wifi_config_11b_rate(WIFI_IF_STA, true);
   wifiManager.setAPCallback(configPortalStarted);
 
+  // A WiFi change that was interrupted by a reset: new network, then old; autoConnect() does the portal
+  wifiChangeBegin(otaLogBridge);
+
   // Blue led on. Will go GREEN if WiFi network is available or
   // stays BLUE when WiFi credentials are needed.
   smartLedColor(BLUE, ON);
@@ -473,13 +494,14 @@ Version :      DMK, Initial code
   mqtt_init();
 
   // Setup TCP/IP server
-  tcpServer.begin();
+  tcpServer.begin(app_config.tcp_port);
 
   // Web server initialization
   server.on("/", handleRoot);               // Call the 'handleRoot' function when a client requests URI "/"
   server.on("/data", handleDataApi);        // Call the 'handleDataApi' function when a client requests URI "/data"
   server.on("/logging", handleLoggingApi);  // Event log as JSON, optional ?level=debug|info|warning|error (minimum)
   server.on("/update/check", HTTP_POST, handleUpdateCheck); // Check for a new firmware now (not the 5 min minimum)
+  webApiBegin();
   server.onNotFound(handleNotFound);        // When a client requests an unknown URI (i.e. something other than "/"), call function "handleNotFound"
   server.begin();                           // Actually start the server
 
@@ -503,7 +525,6 @@ Version :      DMK, Initial code
 
   Serial.printf("MQTT settings\n");
   Serial.printf("\tmqtt_username   : %s\n", app_config.mqtt_username);
-  Serial.printf("\tmqtt_password   : %s\n", app_config.mqtt_password);
   Serial.printf("\tmqtt_id         : %s\n", app_config.mqtt_id);
   Serial.printf("\tmqtt_topic      : %s\n", mqtt_topic);
   Serial.printf("\tmqtt_remote_host: %s\n", app_config.mqtt_remote_host);
@@ -516,11 +537,11 @@ Version :      DMK, Initial code
   // Setup mDNS Service
   if ( MDNS.begin("diy_smartmeter") ) {
     MDNS.addService("http", "tcp", 80);     // Webserver
-    MDNS.addService("p1data", "tcp", 3141); // TCP/IP P1 data provider server
+    MDNS.addService("p1data", "tcp", app_config.tcp_port); // TCP/IP P1 data provider server
     Serial.printf("mDNS\n");
     Serial.printf("\tmDNS URL        : %s\n", "diy_smartmeter.local");
     Serial.printf("\tWeb server      : %s\n", "diy_smartmeter.local:80");
-    Serial.printf("\tData server     : %s\n", "diy_smartmeter.local:3141");
+    Serial.printf("\tData server     : diy_smartmeter.local:%u\n", (unsigned) app_config.tcp_port);
   } else {
     smLog(SM_LOG_ERROR, "Could not start the mDNS service");
   }
@@ -528,19 +549,8 @@ Version :      DMK, Initial code
   Serial.printf("***************************************************\n\n");
   Serial.flush();
 
-  // P1 port on UART1, receive only. The data line is inverted (DSMR); the UART inverts it back.
-  // DSMR V2 uses 9600 baud 7E1. Otherwise 115200 baud 8N1
-  Serial1.setRxBufferSize(P1_MAX_DATAGRAM_SIZE);
-  long baudrate = atol(app_config.p1_baudrate);
-  switch(baudrate){
-    case 9600:
-      Serial1.begin(9600, SERIAL_7E1, P1_RX_PIN, -1, true);
-      break;
-
-    default:
-      Serial1.begin(115200, SERIAL_8N1, P1_RX_PIN, -1, true);
-      break;
-  }
+  // P1 port on UART1, receive only
+  p1_uart_begin();
 
   p1LastTelegramMs = millis();
 
@@ -565,6 +575,9 @@ Version :      DMK, Initial code
   // Factory reset: button held for FACTORY_RESET_HOLD_MS
   checkFactoryReset();
 
+  // WiFi change from the web interface (non-blocking)
+  wifiChangeLoop();
+
   // NTP sync, paused while an OTA download runs (state checked once per second)
   static uint32_t otaCheckedMs = 0;
   static bool otaDownloading = false;
@@ -576,7 +589,9 @@ Version :      DMK, Initial code
 
   // Log WiFi loss and recovery (the ESP32 reconnects by itself)
   bool wifiConnected = ( WiFi.status() == WL_CONNECTED );
-  if( wifiConnected != wifiWasConnected ) {
+  if( wifiChangeActive() ) {
+    wifiWasConnected = wifiConnected; // The change logs its own result
+  } else if( wifiConnected != wifiWasConnected ) {
     if( wifiConnected ) {
       smLog(SM_LOG_INFO, "WiFi reconnected, IP %s, RSSI %d dBm", WiFi.localIP().toString().c_str(), WiFi.RSSI());
     } else {
@@ -622,6 +637,7 @@ Version :      DMK, Initial code
   // Capture P1 messages. If P1 msg is available raise MQTT event
   if( true == capture_p1() ) {
     p1LastTelegramMs = millis();
+    p1TelegramSeen = true;
     otaNotifyTelegram();
     p1_time = timeSyncUnix();
     if( p1Silent ) {
@@ -694,6 +710,15 @@ Version :   V2.0: ESP32-C3 port
   smLog(SM_LOG_WARNING, "Factory reset");
   wifiManager.resetSettings();
   deleteAppConfig();
+  webAuthWipe();
+  const char *wipeNamespaces[] = { "ota", "time" };
+  for( uint8_t n = 0; n < 2; n++ ) {
+    Preferences wipe;
+    if( wipe.begin(wipeNamespaces[n], false) ) {
+      wipe.clear();
+      wipe.end();
+    }
+  }
   while(0 == digitalRead(RST_PIN)) {
      smartLedFlash(BLUE);
      delay(250);
@@ -737,6 +762,7 @@ Version :   V2.1
         mqttErrorCode = ( event->error_handle->error_type == MQTT_ERROR_TYPE_CONNECTION_REFUSED )
                         ? event->error_handle->connect_return_code
                         : event->error_handle->esp_tls_last_esp_err;
+        mqttErrorSeen = true;
         mqttEventFlags |= MQTT_EV_ERROR;
       }
       break;
@@ -891,6 +917,8 @@ Version :      DMK, Initial code
              strlcpy(app_config->mqtt_remote_host, doc["MQTT_HOST"] | MQTT_REMOTE_HOST, MQTT_REMOTE_HOST_LENGTH);
              strlcpy(app_config->mqtt_remote_port, doc["MQTT_PORT"] | MQTT_REMOTE_PORT, MQTT_REMOTE_PORT_LENGTH);
              strlcpy(app_config->p1_baudrate, doc["P1_BAUDRATE"] | "115200", P1_BAUDRATE_LENGTH);
+             long port = doc["TCP_PORT"] | (long) TCP_PORT_DEFAULT; // Missing in configs of older firmware
+             app_config->tcp_port = webValidTcpPort(port) ? (uint16_t) port : TCP_PORT_DEFAULT;
              retval = true;
           } else {
              smLog(SM_LOG_ERROR, "Config file is invalid (%s), defaults used", error.c_str());
@@ -923,6 +951,7 @@ Version :      DMK, Initial code
   doc["MQTT_HOST"] = app_config->mqtt_remote_host;
   doc["MQTT_PORT"] = app_config->mqtt_remote_port;
   doc["P1_BAUDRATE"]= app_config->p1_baudrate;
+  doc["TCP_PORT"] = app_config->tcp_port;
 
   File configFile = LittleFS.open("/config.json","w");
   if( configFile ) {
@@ -959,6 +988,25 @@ Version :      DMK, Initial code
  * P1 (Smart meter) section
  */
 /******************************************************************/
+
+/*******************************************************************/
+void p1_uart_begin()
+/*
+short:      (Re)start UART1 for the P1 port with the baud rate of app_config
+inputs:
+outputs:
+notes:      DSMR V2 uses 9600 baud 7E1, otherwise 115200 baud 8N1. The data line is
+            inverted (DSMR); the UART inverts it back.
+Version :   V2.4: moved out of setup() so the baud rate can change without a reboot
+*******************************************************************/
+{
+  Serial1.setRxBufferSize(P1_MAX_DATAGRAM_SIZE);
+  if( atol(app_config.p1_baudrate) == 9600 ) {
+    Serial1.begin(9600, SERIAL_7E1, P1_RX_PIN, -1, true);
+  } else {
+    Serial1.begin(115200, SERIAL_8N1, P1_RX_PIN, -1, true);
+  }
+}
 
 /*******************************************************************/
 void p1_store(char ch)
@@ -1271,6 +1319,10 @@ void mqtt_heartbeat(void) {
       smLog(SM_LOG_ERROR, "MQTT enqueue failed (%u bytes, qos %d, connected %d)", (unsigned) payload.length(), qos, (int) mqttConnected);
     }
 
+    if( mqttConnected ) {
+      mqttLastPublishMs = millis() | 1; // never 0 once published
+    }
+
     // Flash LED
     smartLedFlash(GREEN);
   }
@@ -1292,76 +1344,9 @@ void mqtt_post(void){
 
 /******************************************************************/
 void handleRoot() {
-  String rootHtml = R"(
-<!doctype html>
-<html lang="en" data-bs-theme="dark">
-<html>
- <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-  <title>SmartMeter DIY</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
-  <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.11.8/dist/umd/popper.min.js" integrity="sha384-I7E8VVD/ismYTF4hNIPjVp/Zjvgyol6VFvRkX/vR+Vc4jQkC+hVqc2pM8ODewa9r" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js" integrity="sha384-Sse/HDqcypGpyTDpvZOJNnG0TT3feGQUkF9H+mnRvic+LjR+K1NhTt8f51KIQ3v3" crossorigin="anonymous"></script>
- </head>
- <body>
-  <script>
-$(document).ready(function(){
- $.ajax({
-    url: "https://raw.githubusercontent.com/AvansETI/SmartMeter_DIY/refs/heads/master/Firmware/sm-esp8266/web/body.html",
-    success: function (data) { $('body').append(data); },
-    dataType: 'html'
- });
-});
-  </script>
-  <div class="container py-2 small text-secondary">
-   Firmware <span id="fw">-</span> &middot; updates: <span id="ota">-</span>
-   <button class="btn btn-sm btn-outline-secondary ms-2" id="ota-check">Check for update now</button>
-   <div id="time-block" class="mt-1">
-    Time: <span id="clock">-</span> <span id="zone"></span> &middot; <span id="time-sync">-</span>
-    &middot; last sync: <span id="last-sync">-</span> (offset <span id="last-offset">-</span>)
-   </div>
-  </div>
-  <script>
-var clockBase = null, clockAt = 0;
-function pad(n){ return (n < 10 ? '0' : '') + n; }
-function showClock(){
- if(clockBase === null){ return; }
- var t = new Date((clockBase + Math.floor((Date.now() - clockAt) / 1000)) * 1000 + tzShift * 60000);
- $('#clock').text(t.getUTCFullYear() + '-' + pad(t.getUTCMonth() + 1) + '-' + pad(t.getUTCDate()) + ' ' +
-  pad(t.getUTCHours()) + ':' + pad(t.getUTCMinutes()) + ':' + pad(t.getUTCSeconds()));
-}
-var tzShift = 0;
-function otaStatus(){
- $.getJSON("/data", function(d){
-  $('#fw').text(d.firmware_version); $('#ota').text(d.ota.state);
-  var tm = d.time;
-  $('#zone').text(tm.zone);
-  $('#last-sync').text(tm.last_sync ? tm.last_sync.replace('T', ' ') : 'never');
-  $('#last-offset').text(tm.last_offset_ms === null ? '-' : tm.last_offset_ms + ' ms');
-  if(d.time_synced && d.unix){
-   var m = /([+-])(\d\d):(\d\d)$/.exec(d.timestamp);
-   tzShift = m ? (m[1] == '-' ? -1 : 1) * (parseInt(m[2]) * 60 + parseInt(m[3])) : 0;
-   clockBase = d.unix; clockAt = Date.now();
-   $('#time-sync').text('synchronised'); showClock();
-  } else {
-   clockBase = null;
-   $('#clock').text('Time not synchronised'); $('#time-sync').text('not synchronised');
-  }
- });
-}
-setInterval(showClock, 1000);
-setInterval(otaStatus, 30000);
-$('#ota-check').on('click', function(){
- $.post("/update/check").always(function(r){ $('#ota').text((r.responseJSON || r).message || 'check queued'); setTimeout(otaStatus, 3000); });
-});
-otaStatus();
-  </script>
- </body>
-</html>)";
-  server.send(200, "text/html", rootHtml);
+  // V2.4: self-contained page from flash, no external resources
+  server.sendHeader("Cache-Control", "no-cache");
+  server.send_P(200, "text/html", WEB_UI_HTML);
 }
 
 /******************************************************************/
@@ -1399,9 +1384,508 @@ void handleDataApi() {
 
 /******************************************************************/
 void handleUpdateCheck() {
+  if( !webCheckPost() || !webRequireAuth() ) {
+    return;
+  }
   const char *message = "";
   bool queued = otaRequestManualCheck(&message);
-  server.send(queued ? 202 : 409, "text/json", String("{\"message\":\"") + message + "\"}");
+  server.send(queued ? 202 : 409, "text/json", String("{\"ok\":") + ( queued ? "true" : "false" ) +
+              ",\"message\":\"" + message + "\"}");
+}
+
+/******************************************************************
+*
+* JSON API under /api/ (V2.4, issue #9)
+*
+* The password is optional (WebAuth.cpp). Every POST needs the X-CSRF header and an Origin
+* that matches Host. Handlers answer {"ok":true,...} or {"ok":false,"error":"..."}.
+* Passwords are never logged or returned.
+*
+******************************************************************/
+
+#define WEB_BODY_MAX 1024
+
+void webSendJson(int code, const String &body) {
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(code, "application/json", body);
+}
+
+void webSendErrorRetry(int code, const char *error, uint32_t retryAfter) {
+  char buf[160];
+  webJsonError(buf, sizeof(buf), error, retryAfter);
+  if( retryAfter > 0 ) {
+    server.sendHeader("Retry-After", String(retryAfter));
+  }
+  webSendJson(code, buf);
+}
+
+void webSendError(int code, const char *error) {
+  webSendErrorRetry(code, error, 0);
+}
+
+void webSendOk() {
+  char buf[16];
+  webJsonOk(buf, sizeof(buf));
+  webSendJson(200, buf);
+}
+
+// Session id from the Cookie header, empty when absent
+String webSid() {
+  String cookie = server.header("Cookie");
+  int at = cookie.indexOf(WEB_COOKIE_NAME "=");
+  while( at > 0 && cookie.charAt(at - 1) != ' ' && cookie.charAt(at - 1) != ';' ) {
+    at = cookie.indexOf(WEB_COOKIE_NAME "=", at + 1);
+  }
+  if( at < 0 ) {
+    return "";
+  }
+  at += strlen(WEB_COOKIE_NAME "=");
+  int end = cookie.indexOf(';', at);
+  return ( end < 0 ) ? cookie.substring(at) : cookie.substring(at, end);
+}
+
+// Origin and CSRF token of a POST; sends the error itself
+bool webCheckPost() {
+  if( !webOriginOk(server.header("Origin").c_str(), server.hostHeader().c_str()) ) {
+    webSendError(403, "origin not allowed");
+    return false;
+  }
+  if( !webAuthCsrfOk(webSid().c_str(), server.header("X-CSRF").c_str()) ) {
+    webSendError(403, "csrf token missing or invalid");
+    return false;
+  }
+  return true;
+}
+
+// Login required when a password is set; sends the error itself
+bool webRequireAuth() {
+  if( !webAuthAuthorized(webSid().c_str()) ) {
+    webSendError(401, "login required");
+    return false;
+  }
+  return true;
+}
+
+bool webReadBody(JsonDocument &doc) {
+  const String &body = server.arg("plain");
+  if( body.length() > WEB_BODY_MAX ) {
+    webSendError(413, "request too large");
+    return false;
+  }
+  if( deserializeJson(doc, body) != DeserializationError::Ok || !doc.is<JsonObject>() ) {
+    webSendError(400, "invalid json");
+    return false;
+  }
+  return true;
+}
+
+// Number or digits in a string
+bool webJsonUint(JsonVariantConst v, long *value) {
+  if( v.is<long>() ) {
+    *value = v.as<long>();
+    return true;
+  }
+  if( v.is<const char *>() ) {
+    return webParseUint(v.as<const char *>(), value);
+  }
+  return false;
+}
+
+String webClientIp() {
+  return server.client().remoteIP().toString();
+}
+
+void webLockoutLog(WebLoginResult result, uint32_t retryAfter, const char *what) {
+  if( result == WEB_LOGIN_BAD_PASSWORD ) {
+    smLog(SM_LOG_WARNING, "%s failed from %s", what, webClientIp().c_str());
+    if( retryAfter > 0 ) {
+      smLog(SM_LOG_WARNING, "Web login locked for %u s", (unsigned) retryAfter);
+    }
+  } else if( result == WEB_LOGIN_LOCKED ) {
+    smLog(SM_LOG_WARNING, "%s refused from %s, locked for %u s", what, webClientIp().c_str(), (unsigned) retryAfter);
+  }
+}
+
+// Answer for a failed password check
+void webSendLoginFailure(WebLoginResult result, uint32_t retryAfter, int badCode, const char *badMessage) {
+  if( result == WEB_LOGIN_LOCKED ) {
+    webSendErrorRetry(429, "too many attempts, try again later", retryAfter);
+  } else {
+    webSendErrorRetry(badCode, badMessage, retryAfter);
+  }
+}
+
+void handleApiStatus() {
+  JsonDocument doc;
+  doc["signature"] = app_config.mqtt_id;
+
+  JsonObject wifi = doc["wifi"].to<JsonObject>();
+  wifi["connected"] = ( WiFi.status() == WL_CONNECTED );
+  wifi["ssid"] = WiFi.SSID();
+  wifi["rssi"] = WiFi.RSSI();
+  wifi["ip"] = WiFi.localIP().toString();
+
+  JsonObject mqtt = doc["mqtt"].to<JsonObject>();
+  mqtt["connected"] = (bool) mqttConnected;
+  uint32_t published = mqttLastPublishMs;
+  if( published != 0 ) {
+    mqtt["last_publish_s"] = ( millis() - published ) / 1000;
+  } else {
+    mqtt["last_publish_s"] = nullptr;
+  }
+  if( mqttErrorSeen ) {
+    mqtt["last_error"] = String("type ") + mqttErrorType + ", code " + mqttErrorCode;
+  } else {
+    mqtt["last_error"] = nullptr;
+  }
+
+  JsonObject p1Status = doc["p1"].to<JsonObject>();
+  if( p1TelegramSeen ) {
+    p1Status["last_telegram_s"] = ( millis() - p1LastTelegramMs ) / 1000;
+  } else {
+    p1Status["last_telegram_s"] = nullptr;
+  }
+  p1Status["baud"] = atol(app_config.p1_baudrate);
+
+  uint8_t clients = 0;
+  for( uint8_t i = 0; i < TCP_DATA_SERVER_MAX_CLIENTS; i++ ) {
+    if( tcpServerClient[i].connected() ) clients++;
+  }
+  JsonObject tcp = doc["tcp"].to<JsonObject>();
+  tcp["port"] = app_config.tcp_port;
+  tcp["clients"] = clients;
+
+  doc["firmware"] = FW_VERSION;
+  doc["uptime_s"] = millis() / 1000;
+  doc["time"] = serialized(timeSyncJson());
+  doc["ota"] = serialized(otaStatusJson());
+  doc["password_set"] = webAuthPasswordSet();
+  doc["wifi_change"] = serialized(wifiChangeResultJson());
+
+  String json;
+  serializeJson(doc, json);
+  webSendJson(200, json);
+}
+
+void handleApiSession() {
+  String sid = webSid();
+  JsonDocument doc;
+  doc["password_set"] = webAuthPasswordSet();
+  doc["logged_in"] = webAuthLoggedIn(sid.c_str());
+  doc["csrf"] = webAuthCsrf(sid.c_str());
+  String json;
+  serializeJson(doc, json);
+  webSendJson(200, json);
+}
+
+void handleApiLogin() {
+  if( !webCheckPost() ) {
+    return;
+  }
+  JsonDocument body;
+  if( !webReadBody(body) ) {
+    return;
+  }
+  if( !webAuthPasswordSet() ) {
+    webSendError(400, "no password is set");
+    return;
+  }
+  char sid[WEB_TOKEN_HEX_SIZE], csrf[WEB_TOKEN_HEX_SIZE];
+  uint32_t retryAfter = 0;
+  WebLoginResult result = webAuthLogin(body["password"] | "", sid, csrf, &retryAfter);
+  if( result == WEB_LOGIN_OK ) {
+    char cookie[96];
+    webAuthCookie(cookie, sizeof(cookie), sid);
+    server.sendHeader("Set-Cookie", cookie);
+    JsonDocument doc;
+    doc["ok"] = true;
+    doc["csrf"] = csrf;
+    String json;
+    serializeJson(doc, json);
+    webSendJson(200, json);
+    return;
+  }
+  webLockoutLog(result, retryAfter, "Web login");
+  webSendLoginFailure(result, retryAfter, 401, "wrong password");
+}
+
+void handleApiLogout() {
+  if( !webCheckPost() ) {
+    return;
+  }
+  webAuthLogout(webSid().c_str());
+  char cookie[96];
+  webAuthClearCookie(cookie, sizeof(cookie));
+  server.sendHeader("Set-Cookie", cookie);
+  webSendOk();
+}
+
+void handleApiSettings() {
+  if( !webRequireAuth() ) {
+    return;
+  }
+  JsonDocument doc;
+  doc["password_set"] = webAuthPasswordSet();
+  JsonObject mqtt = doc["mqtt"].to<JsonObject>();
+  mqtt["host"] = app_config.mqtt_remote_host;
+  mqtt["port"] = atoi(app_config.mqtt_remote_port);
+  mqtt["user"] = app_config.mqtt_username;
+  mqtt["password"]["set"] = ( app_config.mqtt_password[0] != '\0' );
+  doc["p1"]["baud"] = atol(app_config.p1_baudrate);
+  doc["tcp"]["port"] = app_config.tcp_port;
+  doc["updates"]["enabled"] = otaEnabled();
+  doc["updates"]["channel"] = otaChannel();
+  doc["wifi"]["ssid"] = WiFi.SSID();
+  doc["wifi"]["password"]["set"] = ( WiFi.psk().length() > 0 );
+  String json;
+  serializeJson(doc, json);
+  webSendJson(200, json);
+}
+
+void handleApiSettingsMqtt() {
+  if( !webCheckPost() || !webRequireAuth() ) {
+    return;
+  }
+  JsonDocument body;
+  if( !webReadBody(body) ) {
+    return;
+  }
+  const char *host = body["host"] | "";
+  long port = 0;
+  if( !webValidMqttHost(host) ) {
+    webSendError(400, "invalid host");
+    return;
+  }
+  if( !webJsonUint(body["port"], &port) || !webValidMqttPort(port) ) {
+    webSendError(400, "invalid port");
+    return;
+  }
+  bool newUser = body["user"].is<const char *>();
+  const char *user = body["user"] | "";
+  const char *password = body["password"] | "";
+  if( !webValidMqttUser(user) ) {
+    webSendError(400, "invalid user");
+    return;
+  }
+  if( !webValidMqttPassword(password) ) {
+    webSendError(400, "invalid password");
+    return;
+  }
+
+  APP_CONFIG_STRUCT previous = app_config;
+  strlcpy(app_config.mqtt_remote_host, host, MQTT_REMOTE_HOST_LENGTH);
+  snprintf(app_config.mqtt_remote_port, MQTT_REMOTE_PORT_LENGTH, "%ld", port);
+  if( newUser ) {
+    strlcpy(app_config.mqtt_username, user, MQTT_USERNAME_LENGTH);
+  }
+  if( password[0] != '\0' ) { // Empty keeps the stored password
+    strlcpy(app_config.mqtt_password, password, MQTT_PASSWORD_LENGTH);
+  }
+  if( !writeAppConfig(&app_config) ) {
+    app_config = previous;
+    smLog(SM_LOG_ERROR, "Could not save the configuration");
+    webSendError(500, "could not save the settings");
+    return;
+  }
+  smLog(SM_LOG_INFO, "MQTT settings changed, now %s:%s", app_config.mqtt_remote_host, app_config.mqtt_remote_port);
+  mqttErrorSeen = false;
+  mqttLastPublishMs = 0;
+  mqtt_init();
+  webSendOk();
+}
+
+void handleApiSettingsWifi() {
+  if( !webCheckPost() || !webRequireAuth() ) {
+    return;
+  }
+  JsonDocument body;
+  if( !webReadBody(body) ) {
+    return;
+  }
+  const char *ssid = body["ssid"] | "";
+  const char *password = body["password"] | "";
+  if( !webValidSsid(ssid) ) {
+    webSendError(400, "the SSID needs 1 to 32 characters");
+    return;
+  }
+  if( !webValidWifiPassword(password) ) {
+    webSendError(400, "the WiFi password needs 8 to 63 characters, or none for an open network");
+    return;
+  }
+  if( wifiChangeActive() ) {
+    webSendError(409, "a WiFi change is already running");
+    return;
+  }
+  if( !wifiChangeStart(ssid, password) ) {
+    smLog(SM_LOG_ERROR, "Could not store the WiFi change");
+    webSendError(500, "could not store the settings");
+    return;
+  }
+  smLog(SM_LOG_INFO, "WiFi change to %s requested", ssid);
+  // The IP address may change, so answer before the connection drops
+  webSendJson(202, "{\"ok\":true,\"applying\":true}");
+}
+
+void handleApiSettingsP1() {
+  if( !webCheckPost() || !webRequireAuth() ) {
+    return;
+  }
+  JsonDocument body;
+  if( !webReadBody(body) ) {
+    return;
+  }
+  long baud = 0;
+  if( !webJsonUint(body["baud"], &baud) || !webValidBaud(baud) ) {
+    webSendError(400, "baud must be 115200 or 9600");
+    return;
+  }
+
+  APP_CONFIG_STRUCT previous = app_config;
+  snprintf(app_config.p1_baudrate, P1_BAUDRATE_LENGTH, "%ld", baud);
+  if( !writeAppConfig(&app_config) ) {
+    app_config = previous;
+    smLog(SM_LOG_ERROR, "Could not save the configuration");
+    webSendError(500, "could not save the settings");
+    return;
+  }
+  Serial1.end();
+  p1_uart_begin();
+  p1_msg_state = P1_MSG_S0;
+  p1_reset();
+  p1LastTelegramMs = millis();
+  p1Silent = false;
+  smLog(SM_LOG_INFO, "P1 baud rate changed to %ld (%s)", baud, baud == 9600 ? "7E1" : "8N1");
+  webSendOk();
+}
+
+void handleApiSettingsTcp() {
+  if( !webCheckPost() || !webRequireAuth() ) {
+    return;
+  }
+  JsonDocument body;
+  if( !webReadBody(body) ) {
+    return;
+  }
+  long port = 0;
+  if( !webJsonUint(body["port"], &port) || !webValidTcpPort(port) ) {
+    webSendError(400, "port must be 1024-65535 and not 80");
+    return;
+  }
+
+  APP_CONFIG_STRUCT previous = app_config;
+  app_config.tcp_port = (uint16_t) port;
+  if( !writeAppConfig(&app_config) ) {
+    app_config = previous;
+    smLog(SM_LOG_ERROR, "Could not save the configuration");
+    webSendError(500, "could not save the settings");
+    return;
+  }
+  // Answer first: the clients of the old port are dropped below, this one stays on HTTP
+  webSendOk();
+  tcpServer.end();
+  for( uint8_t i = 0; i < TCP_DATA_SERVER_MAX_CLIENTS; i++ ) {
+    tcpServerClient[i].stop();
+  }
+  tcpServer.begin(app_config.tcp_port);
+  mdns_service_port_set("_p1data", "_tcp", app_config.tcp_port);
+  smLog(SM_LOG_INFO, "TCP data port changed from %u to %u", (unsigned) previous.tcp_port, (unsigned) app_config.tcp_port);
+}
+
+void handleApiSettingsUpdates() {
+  if( !webCheckPost() || !webRequireAuth() ) {
+    return;
+  }
+  JsonDocument body;
+  if( !webReadBody(body) ) {
+    return;
+  }
+  if( !body["enabled"].is<bool>() ) {
+    webSendError(400, "enabled must be true or false");
+    return;
+  }
+  const char *channel = body["channel"] | "";
+  if( !webValidChannel(channel) ) {
+    webSendError(400, "channel must be stable or prerelease");
+    return;
+  }
+  bool enabled = body["enabled"].as<bool>();
+  otaSaveSettings(enabled, channel);
+  smLog(SM_LOG_INFO, "Update settings changed: automatic updates %s, channel %s", enabled ? "on" : "off", channel);
+  webSendOk();
+}
+
+void handleApiPassword() {
+  if( !webCheckPost() || !webRequireAuth() ) {
+    return;
+  }
+  JsonDocument body;
+  if( !webReadBody(body) ) {
+    return;
+  }
+  bool remove = body["remove"] | false;
+  const char *newPassword = body["new"] | "";
+  if( !remove && !webValidPassword(newPassword) ) {
+    webSendError(400, "the new password needs 8 to 64 characters");
+    return;
+  }
+  bool had = webAuthPasswordSet();
+  if( remove && !had ) {
+    webSendError(400, "no password is set");
+    return;
+  }
+  if( had ) {
+    uint32_t retryAfter = 0;
+    WebLoginResult result = webAuthCheckCurrent(body["current"] | "", &retryAfter);
+    if( result != WEB_LOGIN_OK ) {
+      webLockoutLog(result, retryAfter, "Web password change");
+      webSendLoginFailure(result, retryAfter, 403, "current password is wrong");
+      return;
+    }
+  }
+
+  JsonDocument doc;
+  doc["ok"] = true;
+  char sid[WEB_TOKEN_HEX_SIZE], csrf[WEB_TOKEN_HEX_SIZE];
+  if( remove ) {
+    webAuthRemovePassword();
+    char cookie[96];
+    webAuthClearCookie(cookie, sizeof(cookie));
+    server.sendHeader("Set-Cookie", cookie);
+    strlcpy(csrf, webAuthCsrf(""), sizeof(csrf)); // Per-boot token again
+    smLog(SM_LOG_INFO, "Web password removed");
+  } else {
+    if( !webAuthSetPassword(newPassword) ) {
+      smLog(SM_LOG_ERROR, "Could not store the web password");
+      webSendError(500, "could not store the password");
+      return;
+    }
+    webAuthStartSession(sid, csrf); // Changing the password ended all sessions, keep this one
+    char cookie[96];
+    webAuthCookie(cookie, sizeof(cookie), sid);
+    server.sendHeader("Set-Cookie", cookie);
+    smLog(SM_LOG_INFO, had ? "Web password changed" : "Web password set");
+  }
+  doc["password_set"] = webAuthPasswordSet();
+  doc["csrf"] = csrf;
+  String json;
+  serializeJson(doc, json);
+  webSendJson(200, json);
+}
+
+void webApiBegin() {
+  static const char *headers[] = { "Cookie", "Origin", "X-CSRF" };
+  server.collectHeaders(headers, 3);
+  server.on("/api/status", HTTP_GET, handleApiStatus);
+  server.on("/api/session", HTTP_GET, handleApiSession);
+  server.on("/api/login", HTTP_POST, handleApiLogin);
+  server.on("/api/logout", HTTP_POST, handleApiLogout);
+  server.on("/api/settings", HTTP_GET, handleApiSettings);
+  server.on("/api/settings/mqtt", HTTP_POST, handleApiSettingsMqtt);
+  server.on("/api/settings/wifi", HTTP_POST, handleApiSettingsWifi);
+  server.on("/api/settings/p1", HTTP_POST, handleApiSettingsP1);
+  server.on("/api/settings/tcp", HTTP_POST, handleApiSettingsTcp);
+  server.on("/api/settings/updates", HTTP_POST, handleApiSettingsUpdates);
+  server.on("/api/password", HTTP_POST, handleApiPassword);
 }
 
 /******************************************************************/

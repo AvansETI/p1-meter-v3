@@ -21,8 +21,24 @@ the git tag has the same name without a `v`.
 - Build flag `TIMESYNC_SIMULATED_DRIFT_PPM` to test the adaptive interval, and a host test
   (`tests/time_sync_host_test.cpp`).
 
+- JSON API for status and settings (issue #9): `GET /api/status`, `/api/session`, `/api/settings`,
+  `POST /api/login`, `/api/logout`, `/api/settings/mqtt|p1|tcp|updates` and `/api/password`. Optional
+  web password (none by default; PBKDF2-HMAC-SHA256 in NVS namespace `web`), sessions, `X-CSRF`
+  header and Origin check on every POST, and a login rate limit. MQTT, baud rate and TCP port
+  change without a reboot. Host test `tests/web_logic_host_test.cpp`. The settings page follows.
+- WiFi change from the web interface with rollback (issue #9): `POST /api/settings/wifi` answers
+  `202` at once, tries the new network for 20 s without blocking `loop()`, goes back to the old
+  one on failure and starts the WiFiManager portal when that fails too. The pending change
+  survives a reset (NVS namespace `web`). `wifi_change` result in `GET /api/status`.
+- New config key `tcp_port` (default 3141; older configs keep working), used for the TCP data
+  server and the mDNS `p1data` service.
+
 ### Changed
 
+- `POST /update/check` needs the web password (when set) and the `X-CSRF` header; the old dashboard
+  button lacks the header until the new page lands. The answer has `ok`.
+- Factory reset also erases the NVS namespaces `web`, `ota` and `time`.
+- The boot banner on the serial output no longer prints the MQTT password.
 - `configTime()` and the fixed one-hour SNTP interval are replaced by `TimeSync`; sync is paused
   while an OTA download runs.
 
