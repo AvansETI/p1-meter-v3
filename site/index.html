@@ -49,6 +49,10 @@
           <label for="build">Version</label>
           <select id="build"></select>
         </p>
+        <p id="beta-warn" class="warning" role="alert" hidden>
+          <strong>Beta version.</strong> A beta has not been approved as a release yet. With a bad build the kit may
+          stop working, and then it can only be recovered by flashing it again over USB with this page.
+        </p>
         <esp-web-install-button id="flash" manifest="manifest-stable.json">
           <button slot="activate" type="button" class="install" id="flash-btn">Install version @STABLE@</button>
           <span slot="unsupported" class="warning">This browser does not support Web Serial. Use Chrome or Edge.</span>
@@ -75,6 +79,7 @@
           });
           pick.hidden = false;
           sel.addEventListener('change', function () {
+            document.getElementById('beta-warn').hidden = sel.selectedIndex !== 1;
             document.getElementById('flash').setAttribute('manifest', sel.value);
             document.getElementById('flash-btn').textContent =
               'Install version ' + sel.options[sel.selectedIndex].dataset.v;

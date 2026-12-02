@@ -140,7 +140,7 @@ jobs:
             echo
             echo "Repository: ${SERVER_URL}/${REPOSITORY}"
             echo "Tag: ${TAG}"
-            echo "Source: ${SERVER_URL}/${REPOSITORY}/tree/${stable}"
+            echo "Source: ${SERVER_URL}/${REPOSITORY}/tree/${TAG}"
             echo "Sketch: firmware/sm-esp32c3 (with partitions.csv)"
             echo
             echo "Pinned build environment:"
