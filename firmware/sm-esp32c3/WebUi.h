@@ -123,7 +123,7 @@ canvas{width:100%;height:150px;display:block}
 <form id="fUpd">
 <label><input id="uen" type="checkbox">Automatic updates</label>
 <label for="uch">Release channel</label>
-<select id="uch" onchange="$('betaw').hidden=this.value!='prerelease'"><option value="stable">stable</option><option value="prerelease">beta</option></select>
+<select id="uch"><option value="stable">stable</option><option value="prerelease">beta</option></select>
 <div id="betaw" class="msg" hidden>Beta versions are not approved yet. With a bad build the kit may stop working and must then be flashed again over USB.</div>
 <button type="submit">Save updates</button>
 <div class="msg"></div>
@@ -146,6 +146,7 @@ canvas{width:100%;height:150px;display:block}
 'use strict';
 var $=function(i){return document.getElementById(i)};
 var csrf='',sess={password_set:false,logged_in:false},clockBase=null,clockAt=0,tzShift=0;
+$('uch').addEventListener('change',function(){$('betaw').hidden=this.value!='prerelease'});
 function txt(id,t){$(id).textContent=t}
 function num(v,u){return v===null||v===undefined?'-':v+(u||'')}
 function dur(s){
