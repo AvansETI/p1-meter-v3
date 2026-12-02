@@ -7,6 +7,10 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+## [2026.12.3] - 2026-12-02
+
+Firmware V2.5 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1).
+
 ### Changed
 
 - Install page: a drop-down chooses between the newest stable and the newest beta (shown only when a beta is newer than the release). Choosing a beta shows a warning that a bad build may need a USB re-flash. The page publishes `manifest-stable.json` and `manifest-beta.json`; `manifest.json` stays the stable one.
