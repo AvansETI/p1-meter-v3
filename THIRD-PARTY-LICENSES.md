@@ -9,10 +9,9 @@ Versions are those used for the firmware build (`firmware/sm-esp32c3/build.sh`).
 | Component | Version | License | Remarks |
 |---|---|---|---|
 | Arduino core for ESP32 (`arduino-esp32`): WiFi, WebServer, ESPmDNS and other libraries | 3.3.12 | LGPL-2.1-or-later | See "LGPL obligations" below. The LittleFS wrapper is Apache-2.0. |
-| ESP-IDF (inside the core, precompiled libraries): FreeRTOS, drivers, lwIP, mbedTLS, newlib and others | as shipped with core 3.3.12 | Mostly Apache-2.0; also BSD and MIT parts | Per-component licenses are in the ESP-IDF source tree of that version. |
+| ESP-IDF (inside the core, precompiled libraries): FreeRTOS, drivers, lwIP, mbedTLS, newlib, the MQTT client (`mqtt_client.h`) and others | as shipped with core 3.3.12 | Mostly Apache-2.0; also BSD and MIT parts | Per-component licenses are in the ESP-IDF source tree of that version. |
 | [WiFiManager](https://github.com/tzapu/WiFiManager) (tzapu) | 2.0.17 | MIT | |
 | [ArduinoJson](https://arduinojson.org) (Benoit Blanchon) | 7.4.3 | MIT | |
-| [PubSubClient](https://github.com/knolleary/pubsubclient) (Nicholas O'Leary) | 2.8 | MIT | Planned to be replaced for QoS 1 support. |
 | SmartMeter_DIY firmware (Avans Hogeschool Lectoraat Smart Energy, original by D. Kroeske, 2019) | n/a | MIT | `firmware/sm-esp32c3/sm-esp32c3.ino` and `MqttSendlab.h` keep their MIT header. |
 
 ## Loaded at runtime by the web flasher

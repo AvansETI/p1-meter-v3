@@ -53,13 +53,17 @@
         - Debug and configuration output on the USB-C port (Serial = USB CDC)
         - Event log (debug/info/warning/error, last SM_LOG_SIZE entries in RAM) on the USB
           serial output and as JSON on http://<ip>/logging
+  V2.1: - Time via NTP (pool.ntp.org, time.google.com); the Unix time (UTC) at which a P1 telegram
+          was received is sent as "timestamp" in the MQTT payload (omitted when the time is not synchronised)
+        - Messages with a timestamp are published with QoS 1, messages without with QoS 0
+        - MQTT client switched from PubSubClient to the ESP-IDF MQTT client (part of the ESP32 core)
 
   Installation Arduino IDE:
   - Install the ESP32 boards (Espressif, version 3.x) and select "LOLIN C3 Mini",
     set "USB CDC On Boot" to "Enabled"
   - Install library WiFiManager by tablatronics: https://github.com/tzapu/WiFiManager
   - Install library JsonArduino by Banoit Blanchon: https://arduinojson.org/?utm_source=meta&utm_medium=library.properties
-  - Install library knolleary/PubSubClient by Nick O'Leary: https://github.com/knolleary/pubsubclient
+  - The MQTT client (mqtt_client.h) is part of the ESP32 core, no extra library needed
 
   Happy Coding
   -------------------------------------------------------------------------*/
@@ -75,7 +79,8 @@
 #include "esp_mac.h"
 #include "esp_system.h"
 
-#include "PubSubClient.h"
+#include "mqtt_client.h"
+#include <time.h>
 
 // Homeserver credentials
 #include "MqttSendlab.h"
@@ -177,19 +182,28 @@ typedef struct {
 
 APP_CONFIG_STRUCT app_config;
 
-// Wifi client used for the MQTT library
-WiFiClient mqttWifiClient;
-
-// Only with some dummy values seems to work ... instead of mqttClient();
-PubSubClient mqttClient("", 0, mqttWifiClient);
-uint32_t mqttTimer = 0; // Time used to reconnect to the mqtt server, when disconnected (#26)
-
-#define P1_TELEGRAM_SIZE   2048
-
 // Datagram P1 buffer
 #define P1_MAX_DATAGRAM_SIZE 2048
 char p1_buf[P1_MAX_DATAGRAM_SIZE]; // Complete P1 telegram
 char *p1;
+uint32_t p1_time = 0; // Unix time (UTC, s) at which p1_buf was received, 0 = time not synchronised
+
+// Time is synchronised when it is at or after 2026-01-01 00:00:00 UTC
+#define NTP_VALID_AFTER_S 1767225600UL
+
+// ESP-IDF MQTT client. Its in and out buffers must hold the JSON payload: the telegram plus the
+// escaping of the line endings (\r\n) can take up to twice P1_MAX_DATAGRAM_SIZE.
+#define MQTT_CLIENT_BUFFER_SIZE (2 * P1_MAX_DATAGRAM_SIZE + 256)
+esp_mqtt_client_handle_t mqttClient = NULL;
+volatile bool mqttConnected = false; // Set from the MQTT event handler (own task)
+
+// Events of the MQTT task, logged from loop() (smLog is not thread safe)
+#define MQTT_EV_CONNECTED    0x01
+#define MQTT_EV_DISCONNECTED 0x02
+#define MQTT_EV_ERROR        0x04
+volatile uint8_t mqttEventFlags = 0;
+volatile int mqttErrorType = 0;
+volatile int mqttErrorCode = 0; // Connection refused code or last ESP / TLS error
 
 // TCP/IP server to implement the P1 datagram provider variables
 WiFiServer tcpServer(TCP_DATA_SERVER_PORT); // TCP/IP server
@@ -293,7 +307,7 @@ ENUM_P1_MSG_STATE p1_msg_state = P1_MSG_S0;
 
 //
 typedef struct {
-   char p1_telegram[P1_TELEGRAM_SIZE];
+   char p1_telegram[P1_MAX_DATAGRAM_SIZE];
 } MEASUREMENT_STRUCT;
 MEASUREMENT_STRUCT payload = {""};
 
@@ -424,6 +438,9 @@ Version :      DMK, Initial code
   smLog(SM_LOG_INFO, "WiFi connected to %s, IP %s, RSSI %d dBm", WiFi.SSID().c_str(),
         WiFi.localIP().toString().c_str(), WiFi.RSSI());
 
+  // Time for the telegram timestamps (SNTP keeps running and resyncs by itself)
+  configTime(0, 0, "pool.ntp.org", "time.google.com");
+
   //
   // Update config if needed
   //
@@ -437,6 +454,8 @@ Version :      DMK, Initial code
       smLog(SM_LOG_ERROR, "Could not save the configuration");
     }
   }
+
+  mqtt_init();
 
   // Setup TCP/IP server
   tcpServer.begin();
@@ -544,17 +563,8 @@ Version :      DMK, Initial code
   // Check for IP connection
   if( wifiConnected ) {
 
-    // Handle mqtt, if not connected it uses a timer to reconnect every MQTT_RETRY_TIMEOUT ms. (#26)
-    if( !mqttClient.connected() && ( mqttTimer == 0 || millis() > mqttTimer + MQTT_RETRY_TIMEOUT ) ) {
-      smartLedFlash(RED); // Added to see when MQTT is not connected (#26: causing a delay of 150ms)
-      mqtt_connect();
-      //delay(250); #26: removed, while it causes problems for the MDNS, HTTP and TCP server updates
-      mqttTimer = millis(); // Set timer to reconnect over MQTT_RETRY_TIMEOUT ms (#26)
-
-    } else {
-      // Handle MQTT loop
-      mqttClient.loop();
-    }
+    // The MQTT client runs in its own task and reconnects by itself; only log its events here
+    mqtt_log_events();
 
     // Handle HTTP web server (mDNS runs in its own task on the ESP32)
     server.handleClient(); // Listen for HTTP requests from clients
@@ -587,6 +597,7 @@ Version :      DMK, Initial code
   // Capture P1 messages. If P1 msg is available raise MQTT event
   if( true == capture_p1() ) {
     p1LastTelegramMs = millis();
+    p1_time = ntp_time();
     if( p1Silent ) {
       smLog(SM_LOG_INFO, "P1 telegrams received again");
       p1Silent = false;
@@ -667,48 +678,124 @@ Version :   V2.0: ESP32-C3 port
 ******************************************************************/
 
 /******************************************************************/
-void mqtt_callback(char* topic, byte* payload, unsigned int length)
+uint32_t ntp_time()
 /*
-short   : mqtt callback
-inputs  :
-outputs :
-notes   :
-Version : DMK, Initial code
+short:      Current Unix time (UTC, s)
+inputs:
+outputs:    Unix time, 0 when the time is not synchronised (yet)
+notes:
+Version :   V2.1
 *******************************************************************/
 {
+  time_t now = time(nullptr);
+  return ( now >= (time_t) NTP_VALID_AFTER_S ) ? (uint32_t) now : 0;
 }
 
 /******************************************************************/
-void mqtt_connect()
+void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_t event_id, void *event_data)
 /*
-short:      Connect to MQTT server UNSECURE
+short:      Event handler of the ESP-IDF MQTT client (runs in the MQTT task)
+inputs:
+outputs:
+notes:      Only sets flags, loop() logs them. The client reconnects by itself.
+Version :   V2.1
+*******************************************************************/
+{
+  esp_mqtt_event_handle_t event = (esp_mqtt_event_handle_t) event_data;
+
+  switch( (esp_mqtt_event_id_t) event_id ) {
+    case MQTT_EVENT_CONNECTED:
+      mqttConnected = true;
+      mqttEventFlags |= MQTT_EV_CONNECTED;
+      break;
+
+    case MQTT_EVENT_DISCONNECTED:
+      mqttConnected = false;
+      mqttEventFlags |= MQTT_EV_DISCONNECTED;
+      break;
+
+    case MQTT_EVENT_ERROR:
+      if( event->error_handle != NULL ) {
+        mqttErrorType = event->error_handle->error_type;
+        mqttErrorCode = ( event->error_handle->error_type == MQTT_ERROR_TYPE_CONNECTION_REFUSED )
+                        ? event->error_handle->connect_return_code
+                        : event->error_handle->esp_tls_last_esp_err;
+        mqttEventFlags |= MQTT_EV_ERROR;
+      }
+      break;
+
+    default:
+      break;
+  }
+}
+
+/******************************************************************/
+void mqtt_log_events()
+/*
+short:      Write the events of the MQTT task to the event log
 inputs:
 outputs:
 notes:
-Version :   DMK, Initial code
+Version :   V2.1
 *******************************************************************/
 {
-  char *host = app_config.mqtt_remote_host;
-  int port = atoi(app_config.mqtt_remote_port);
+  uint8_t flags = mqttEventFlags;
+  if( flags == 0 ) {
+    return;
+  }
+  mqttEventFlags &= ~flags;
 
-  mqttClient.setClient(mqttWifiClient);
-  mqttClient.setServer(host, port );
-  mqttClient.setBufferSize(MQTT_MSGBUF_SIZE);
-  if(mqttClient.connect(app_config.mqtt_id, app_config.mqtt_username, app_config.mqtt_password)){
+  if( flags & MQTT_EV_ERROR ) {
+    smLog(SM_LOG_ERROR, "MQTT error type %d, code %d, retry in %d s", mqttErrorType, mqttErrorCode, MQTT_RETRY_TIMEOUT / 1000);
+  }
+  if( flags & MQTT_EV_DISCONNECTED ) {
+    smLog(SM_LOG_WARNING, "MQTT disconnected from %s:%s", app_config.mqtt_remote_host, app_config.mqtt_remote_port);
+    smartLedFlash(RED); // Added to see when MQTT is not connected (#26)
+  }
+  if( flags & MQTT_EV_CONNECTED ) {
+    smLog(SM_LOG_INFO, "MQTT connected to %s:%s", app_config.mqtt_remote_host, app_config.mqtt_remote_port);
+  }
+}
 
-    // Subscribe to mqtt topic
-    mqttClient.subscribe(mqtt_topic);
+/******************************************************************/
+void mqtt_init()
+/*
+short:      (Re)start the MQTT client with the settings of app_config
+inputs:
+outputs:
+notes:      An existing client is stopped and destroyed first. The client copies the
+            strings of the configuration.
+Version :   V2.1: ESP-IDF MQTT client, reconnects every MQTT_RETRY_TIMEOUT ms (#26)
+*******************************************************************/
+{
+  if( mqttClient != NULL ) {
+    esp_mqtt_client_stop(mqttClient);
+    esp_mqtt_client_destroy(mqttClient);
+    mqttClient = NULL;
+  }
+  mqttConnected = false;
+  mqttEventFlags = 0;
 
-    // Set callback
-    mqttClient.setCallback(mqtt_callback);
+  esp_mqtt_client_config_t cfg = {};
+  cfg.broker.address.hostname = app_config.mqtt_remote_host;
+  cfg.broker.address.port = atoi(app_config.mqtt_remote_port);
+  cfg.broker.address.transport = MQTT_TRANSPORT_OVER_TCP;
+  cfg.credentials.username = app_config.mqtt_username;
+  cfg.credentials.client_id = app_config.mqtt_id;
+  cfg.credentials.authentication.password = app_config.mqtt_password;
+  cfg.session.disable_clean_session = 0;
+  cfg.network.reconnect_timeout_ms = MQTT_RETRY_TIMEOUT;
+  cfg.buffer.size = MQTT_CLIENT_BUFFER_SIZE;
+  cfg.buffer.out_size = MQTT_CLIENT_BUFFER_SIZE;
 
-    // Set timer to zero (#26)
-    mqttTimer = 0;
-
-    smLog(SM_LOG_INFO, "MQTT connected to %s:%d", host, port);
-  } else {
-    smLog(SM_LOG_ERROR, "MQTT connection to %s:%d failed (state %d), retry in %d s", host, port,
-          mqttClient.state(), MQTT_RETRY_TIMEOUT / 1000);
+  mqttClient = esp_mqtt_client_init(&cfg);
+  if( mqttClient == NULL ) {
+    smLog(SM_LOG_ERROR, "MQTT client could not be initialised");
+    return;
+  }
+  esp_mqtt_client_register_event(mqttClient, MQTT_EVENT_ANY, mqtt_event_handler, NULL);
+  if( esp_mqtt_client_start(mqttClient) != ESP_OK ) {
+    smLog(SM_LOG_ERROR, "MQTT client could not be started");
   }
 }
 
@@ -1152,19 +1239,28 @@ void mqtt_heartbeat(void) {
     //
     mqtt_throttle_prev = mqtt_throttle_cur;
 
-    // Construct json object and publish: {"datagram":{"signature":"...","p1":"..."}}
+    // Construct json object and publish: {"datagram":{"signature":"...","timestamp":1767225600,"p1":"..."}}
     // V2.0: the unused s0/s1 stubs of V1.x are gone; add attributes when they are needed.
+    // V2.1: timestamp (Unix time of the telegram) only when the time was synchronised.
     JsonDocument doc;
     JsonObject root = doc.to<JsonObject>();
 
     JsonObject datagram = root["datagram"].to<JsonObject>();
     datagram["signature"] = app_config.mqtt_id;
+    if( p1_time != 0 ) {
+      datagram["timestamp"] = p1_time;
+    }
     datagram["p1"] = p1_buf;
 
     String payload = "";
     serializeJson(doc, payload);
-    if( !mqttClient.publish(mqtt_topic, payload.c_str()) ) {
-      smLog(SM_LOG_ERROR, "MQTT publish failed (%u bytes, connected %d)", (unsigned) payload.length(), (int) mqttClient.connected());
+    // QoS 1 for timed messages, QoS 0 otherwise. Enqueue does not block; nothing is queued
+    // while disconnected, so no stale QoS 1 messages pile up in memory.
+    int qos = ( p1_time != 0 ) ? 1 : 0;
+    if( !mqttConnected ) {
+      smLog(SM_LOG_ERROR, "MQTT publish failed (%u bytes, not connected)", (unsigned) payload.length());
+    } else if( esp_mqtt_client_enqueue(mqttClient, mqtt_topic, payload.c_str(), payload.length(), qos, 0, true) < 0 ) {
+      smLog(SM_LOG_ERROR, "MQTT enqueue failed (%u bytes, qos %d, connected %d)", (unsigned) payload.length(), qos, (int) mqttConnected);
     }
 
     // Flash LED
@@ -1441,7 +1537,7 @@ Version :   V2.0
       smLog(SM_LOG_ERROR, "Start-up after a crash or watchdog reset (reason %d)", (int) reason);
       break;
     default:
-      smLog(SM_LOG_INFO, "Start-up, firmware V2.0, reset reason %d", (int) reason);
+      smLog(SM_LOG_INFO, "Start-up, firmware V2.1, reset reason %d", (int) reason);
       break;
   }
 }
