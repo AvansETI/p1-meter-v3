@@ -27,17 +27,18 @@
 == 3. USB-only start (C1 empty), ESP powered by the ME6211 on the LOLIN; D2 only feeds the Data Request pins (REQ), so C1 charges only through U3's body diode ==
    ME6211 foldback current is not verified (search results: ~50-120 mA short-circuit, 500 mA max).
     6800 uF typ   foldback  70 mA: USB peak  505 mA, 3V3 rail at 3.3 V after    77 ms (ESP released 150 ms later), C1 charged to 2.75 V after 0.09 s
-    6800 uF typ   foldback 120 mA: USB peak  505 mA, 3V3 rail at 3.3 V after    64 ms (ESP released 150 ms later), C1 charged to 2.75 V after 0.07 s
     6800 uF typ   foldback 500 mA: USB peak  505 mA, 3V3 rail at 3.3 V after    35 ms (ESP released 150 ms later), C1 charged to 2.75 V after 0.04 s
     6800 uF worst foldback  70 mA: USB peak  505 mA, 3V3 rail at 3.3 V after    61 ms (ESP released 150 ms later), C1 charged to 2.75 V after 0.07 s
-    6800 uF worst foldback 120 mA: USB peak  505 mA, 3V3 rail at 3.3 V after    51 ms (ESP released 150 ms later), C1 charged to 2.75 V after 0.06 s
     6800 uF worst foldback 500 mA: USB peak  505 mA, 3V3 rail at 3.3 V after    28 ms (ESP released 150 ms later), C1 charged to 2.75 V after 0.04 s
    10000 uF typ   foldback  70 mA: USB peak  505 mA, 3V3 rail at 3.3 V after   113 ms (ESP released 150 ms later), C1 charged to 2.75 V after 0.13 s
-   10000 uF typ   foldback 120 mA: USB peak  505 mA, 3V3 rail at 3.3 V after    94 ms (ESP released 150 ms later), C1 charged to 2.75 V after 0.11 s
    10000 uF typ   foldback 500 mA: USB peak  505 mA, 3V3 rail at 3.3 V after    52 ms (ESP released 150 ms later), C1 charged to 2.75 V after 0.07 s
    10000 uF worst foldback  70 mA: USB peak  505 mA, 3V3 rail at 3.3 V after    90 ms (ESP released 150 ms later), C1 charged to 2.75 V after 0.10 s
-   10000 uF worst foldback 120 mA: USB peak  505 mA, 3V3 rail at 3.3 V after    75 ms (ESP released 150 ms later), C1 charged to 2.75 V after 0.09 s
    10000 uF worst foldback 500 mA: USB peak  505 mA, 3V3 rail at 3.3 V after    41 ms (ESP released 150 ms later), C1 charged to 2.75 V after 0.05 s
+
+== 5. Data Request level (limit 4.0 V min, 4-10 mA) ==
+   typ             : A = 4.70 V at 80 mA, REQ = 4.54 V (margin +0.54 V); USB: 4.54 V min
+   worst           : A = 4.40 V at 170 mA, REQ = 4.19 V (margin +0.19 V); USB: 4.54 V min
+   worst + cold D4 : A = 4.40 V at 170 mA, REQ = 4.09 V (margin +0.09 V); USB: 4.54 V min
 
 == 4. Static numbers ==
    limiter typ      : I_lim  188 mA, R1 dissipation 0.12 W (0.6 W part), Q1 at output short (VA~4.8 V): 0.89 W -> dT 89 K at 100 K/W (BD140 free air)

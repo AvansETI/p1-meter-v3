@@ -285,7 +285,7 @@ def run_usb():
     )
     for c in (6800e-6, 10000e-6):
         for worst in (False, True):
-            for fold in (0.07, 0.12, 0.5):
+            for fold in (0.07, 0.5):
                 r = usb_start(c, fold, worst, path_a=False)
                 print(
                     f"   {c * 1e6:5.0f} uF {'worst' if worst else 'typ  '} foldback {fold * 1000:3.0f} mA: USB peak {r['peak'] * 1000:4.0f} mA, 3V3 rail at 3.3 V after {r['t_rail'] * 1000:5.0f} ms (ESP released 150 ms later), C1 charged to {r['vb']:.2f} V after {r['t_end']:.2f} s"
@@ -300,6 +300,15 @@ def run_usb_variant():
             for fold in (0.12, 0.5):
                 r = usb_start(c, fold, worst, path_a=False)
                 print(f"   {c*1e6:5.0f} uF {'worst' if worst else 'typ  '} foldback {fold*1000:3.0f} mA: USB peak {r['peak']*1000:4.0f} mA, C1 ends at {r['vb']:.2f} V")
+
+
+def run_request_level():
+    """Data Request level: DSMR 5.0.2 par. 5.7.1 / 5.8: HIGH 4.0-5.5 V at 4-10 mA; meter +5V 4.9-5.5 V (250 mA)."""
+    print("\n== 5. Data Request level (limit 4.0 V min, 4-10 mA) ==")
+    for name, vm, rc, extra, i_a, dcold in (("typ", 5.0, 0.45, 0.0, 0.08, 0.0), ("worst", 4.9, 0.85, 0.05, 0.17, 0.0), ("worst + cold D4", 4.9, 0.85, 0.05, 0.17, 0.10)):
+        a = vm - rc * i_a - base.vf_1n5817(i_a, extra)
+        req = a - (base.vf_1n5817(0.010, extra) + dcold)
+        print(f"   {name:16s}: A = {a:.2f} V at {i_a*1000:.0f} mA, REQ = {req:.2f} V (margin {req-4.0:+.2f} V); USB: {4.75-base.vf_1n5817(0.010, 0.05):.2f} V min")
 
 
 def run_static():
@@ -338,5 +347,6 @@ if __name__ == "__main__":
         print(f"  pinout {k}: {v}")
     run_meter()
     run_usb()
+    run_request_level()
     run_static()
     sys.exit(0 if ok else 1)

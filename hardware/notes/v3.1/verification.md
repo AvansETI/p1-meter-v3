@@ -18,11 +18,11 @@ Script: `sim/verify_v31.py`, output: `sim/verify_v31_results.txt`. Board: `pcb/v
 ## USB-only start: finding and fix
 The LDO has no reverse-current protection (datasheet MCP1825S). With USB only, C1 is empty and the 3V3 rail comes from the
 ME6211 on the LOLIN; while B < 3V3 - 0.55 V the body diode of U3 charges C1 from that rail, limited only by the ME6211 current limit
-(500 mA, foldback value not verified: search results 50-120 mA). In the first v3.1 board D2 also fed A, so VBUS -> D2 -> A -> R1/Q1 added
+(datasheet: 500 mA max, short-circuit 70 mA typ, foldback curve not given). In the first v3.1 board D2 also fed A, so VBUS -> D2 -> A -> R1/Q1 added
 160-230 mA: model peak 0.66-0.69 A for 30-90 ms, too much for a 500 mA port.
 Fix in the board: the Data Request pins are a separate net REQ fed from VBUS through D2 and from A through the new diode D4
 (all 1N5817). USB then only loads the ME6211: peak 0.5 A at most for 40-110 ms (model), C1 ends at 2.75 V until the meter is connected.
-The model parameters (body diode 0.55 V + 0.3 ohm, foldback shape) are assumed: measure the USB current on the prototype.
+The model parameters (body diode 0.55 V + 0.3 ohm, foldback shape between 70 mA and 500 mA) are assumed: measure the USB current on the prototype.
 
 ## Other numbers
 - R1 0.08-0.17 W of 0.6 W. Limiter 158-227 mA (hot/cold), under the DSMR 250 mA.
@@ -32,3 +32,19 @@ The model parameters (body diode 0.55 V + 0.3 ohm, foldback shape) are assumed: 
 - C1: BOM 6800 uF (16 x 25 mm); the footprint reserves room for 10 000 uF up to 18 x 35,5 mm.
 - Tracks: all power tracks 0.5-0.8 mm (1.5-2 A at 10 K); signals 0.3 mm (1 A).
 - C1 hold-up after the meter drops out: about 100 ms (6800 uF -20 %, 40 mA).
+
+## Checked against the sources (2026-12-02)
+- **Data Request level** (DSMR P1 companion standard 5.0.2, par. 5.7.1 and table 5.8; 4.2.2 table 4-1): HIGH 4.0-5.5 V, 4-10 mA, never pulled
+  low. Ours: REQ = A - Vf(D4) = 4.54 V typ, 4.19 V worst (meter 4.9 V, 0.85 ohm cable, 170 mA), 4.09 V worst with a cold D4: **meets 4.0 V, but
+  the worst-case margin is only 0.1-0.2 V**. On USB: >= 4.5 V.
+- **P1 power** (5.0.2 par. 5.3): 4.9-5.5 V, continuous 250 mA, overload trip 260-300 mA with fold-back, short-circuit <= 50 mA.
+  Our draw: limiter 158-227 mA + Data Request <= 10 mA = up to ~240 mA (cold, high Vbe): inside 250 mA but with little margin.
+  **DSMR 4.2.2 meters supply only 100 mA** (par. 4.2, "current limiting"): charging an empty C1 draws 160-230 mA for ~0.2-0.3 s there, and
+  the average WiFi load must stay below 100 mA (true with power save on, ~40-60 mA; not without it). Same behaviour as v3; not tested on such a meter.
+- **Data line** (5.0.2 par. 5.7.2): open collector, inverted, LOW <= 1.0 V (typ 0.2 V), the OSM sources <= 5 mA (our 2.2 kohm to 3.3 V: 1.5 mA).
+  The standard has the pull-up on the OSM side, so a compliant meter does not pull the line up to 5 V by itself. D3 therefore only protects against
+  non-compliant meters, and it adds its forward voltage (~0.3 V) to the low level: RX low = Vol + Vf(D3) = 0.5 V typ, 1.3 V at the standard's
+  maximum Vol of 1.0 V, against an ESP32-C3 VIL of 0.25 x VDD = 0.83 V. Fine with typical meters, not guaranteed at the standard's worst case.
+- **ME6211C33 on the LOLIN** (Micro One datasheet V30, ME6211C33 SOT-23-5): max output current 500 mA, absolute maximum 600 mA, short-circuit
+  current 70 mA typ (VOUT = 0), dropout 120 mV at 100 mA / 260 mV at 200 mA; foldback is mentioned but the current-versus-output-voltage curve beyond
+  500 mA is not given. So the USB-peak model has a verified lower anchor (70 mA) and upper anchor (500 mA typ) with an assumed shape in between.
