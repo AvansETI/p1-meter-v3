@@ -9,11 +9,9 @@ Q2;1;BC557B;TO-92;CDIL TBC557B;onsemi BC557BTA;
 D1;1;1N5817;DO-41, steek 10,16 mm;Vishay 1N5817-E3/54;-;Streep = K
 D2;1;BAT85;DO-35 staand, steek 2,54 mm;Vishay BAT85S-TR;Vishay BAT85S-TAP;"K aan vierkante pad; anode aan de 5V-pin (VBUS) van de LOLIN, niet aan C1"
 D3;1;BAT85;DO-35, steek 7,62 mm;Vishay BAT85S-TR;Vishay BAT85S-TAP;Streep = K
-D4;1;RGB-led 5 mm, gem. anode;LED_D5.0mm-4 wide pins;Kingbright WP154A4SEJ3VBDZGC/CA;Luckylight LL-509RGBC2E-004;Hergebruik uit rev 2.1-kit
 R1;1;3,3 Ohm 1% 0,6 W;DIN0207, steek 10,16 mm;Yageo MF0207FTE52-3R30;Vishay MBB0207 3,3 Ohm 1%;Bepaalt de stroomgrens; geen 5% of 1 W-formaat
 R2;1;560 Ohm (470-1000 Ohm mag);DIN0207 staand, steek 2,54 mm;Yageo MF0207FTE52-560R;1 kOhm uit rev 2.1-kit;
-R3;1;2,2 kOhm 1%;DIN0207, steek 7,62 mm;Yageo MF0207FTE52-2K2;-;
-R4, R5, R6;3;100 Ohm;DIN0207 staand, steek 2,54 mm;Hergebruik uit rev 2.1-kit;Yageo MF0207FTE52-100R;Staand gemonteerd (zoals R2)
+R3;1;2,2 kOhm 1%;DIN0207, steek 7,62 mm;Yageo MF0207FTE52-2K2;-;Onder de LOLIN-module (ruimte ca. 8 mm)
 C1;1;6800 uF 10 V 105 C low-ESR;Radiaal 16 x 25 mm, steek 7,5 mm, liggend (pootjes 90 graden omgebogen);Panasonic EEU-FK1A682;Rubycon 10YXJ6800M16X25;"Liggend boven de print, kop 2,5 mm achter de pads; + = vierkante pad, - aan de kant van de streep; 6800 uF volstaat volgens simulatie (LDO-variant)"
 J1, J2;2;RJ12 6P6C printbus;Amphenol 54601-serie;Hergebruik uit rev 2.1-kit;Amphenol 54601-906WPLF;
 -;1;RJ12-kabel 6P6C recht;-;Hergebruik uit rev 2.1-kit;Amphenol MP-5FRJ12STWS-002;

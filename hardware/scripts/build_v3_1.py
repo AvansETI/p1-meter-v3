@@ -39,7 +39,7 @@ def V(x, y):
     return pcbnew.VECTOR2I(MM(x), MM(y))
 
 
-DROP_REFS = ("C1", "R4", "R5", "R6")  # replaced by new footprints below
+DROP_REFS = ("C1", "D4", "R4", "R5", "R6")  # C1 is replaced by a new footprint, the external RGB led is dropped
 
 
 def strip_tracks(src, dst):
@@ -151,6 +151,7 @@ for ref in ("U3", "C2"):
 
 # ---------------------------------------------------------------- C1 lying (6800 uF 10 V, 16 x 25 mm, pitch 7.5 mm)
 # Footprint origin = pad 1 (+). The can lies along +y with its end face 2.5 mm behind the pads; leads are bent down.
+UNDER = {"R3": (113.0, 67.0), "D3": (113.0, 61.5), "U2": (124.0, 60.0)}
 C1_POS = (151.25, 31.4)
 CAN_D, CAN_L, PITCH, GAP = 16.0, 25.0, 7.5, 2.5
 
@@ -206,12 +207,17 @@ c1.FindPadByNumber("1").SetNet(NETS["B"])
 c1.FindPadByNumber("2").SetNet(NETS["GND"])
 fps["C1"] = c1
 
-# LED cluster below the can (the can must stay clear of D4's dome); R4-R6 now stand upright (2,54 mm pitch).
-fps["D4"].SetPosition(V(150.5, 62.5))
-for ref, rx, net in (("R4", 146.2, "LRk"), ("R5", 151.9, "LGk"), ("R6", 157.6, "LBk")):
-    led = {"R4": "LED_R", "R5": "LED_G", "R6": "LED_B"}[ref]
-    place("Resistor_THT", "R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical", ref, "100R", rx, 67.5, 0,
-          {"1": led, "2": net})
+# The external RGB led (D4, R4-R6) is dropped: the WS2812B on the LOLIN (IO7) takes over. IO3/IO1/IO0 stay free.
+for pn in ("10", "12", "13"):
+    for p_ in fps["U1"].Pads():
+        if p_.GetNumber() == pn:
+            p_.SetNetCode(0)
+
+# The supervisor and RX network sit under the LOLIN module (about 8 mm between board and module, flat underside):
+# only low parts (<= 6 mm), at least 3 mm from the header rows (y 51,6 and 74,5).
+fps["R3"].SetPosition(V(UNDER["R3"][0], UNDER["R3"][1]))
+fps["D3"].SetPosition(V(UNDER["D3"][0], UNDER["D3"][1]))
+fps["U2"].SetPosition(V(UNDER["U2"][0], UNDER["U2"][1]))
 
 # ---------------------------------------------------------------- silkscreen
 # Re-use the v3 title texts (removing items breaks the python wrapper); the MNEXT logo (F.Silkscreen polygons in
@@ -505,18 +511,12 @@ ORDER = [
     ("VBUS", [("U1", "1"), ("D2", "2")], BOT),
     (
         "3V3",
-        [("U3", "3"), ("C2", "1"), ("U1", "16"), ("U2", "2"), ("R3", "1"), ("D4", "2")],
+        [("U3", "3"), ("C2", "1"), ("U1", "16"), ("U2", "2"), ("R3", "1")],
         BOT,
     ),
     ("EN", [("U1", "9"), ("U2", "1")], BOT),
     ("RX", [("U1", "6"), ("R3", "2"), ("D3", "2")], BOT),
     ("DATA", [("D3", "1"), ("J2", "5"), ("J1", "5")], BOT),
-    ("LED_R", [("U1", "10"), ("R4", "1")], TOP),
-    ("LED_G", [("U1", "12"), ("R5", "1")], TOP),
-    ("LED_B", [("U1", "13"), ("R6", "1")], TOP),
-    ("LRk", [("R4", "2"), ("D4", "1")], TOP),
-    ("LGk", [("R5", "2"), ("D4", "4")], TOP),
-    ("LBk", [("R6", "2"), ("D4", "3")], TOP),
 ]
 ok = True
 for net, pins, pref in ORDER:
