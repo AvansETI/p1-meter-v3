@@ -7,6 +7,10 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+### Changed
+
+- The WiFi configuration portal access point is now called `MNEXT EMON Config` (was `ETI EMON config`).
+
 ## [2026.12.2] - 2026-12-02
 
 Firmware V2.4 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1).
