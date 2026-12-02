@@ -7,6 +7,23 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+### Added
+
+- Automatic over-the-air updates (issue #7). The firmware checks `stable.json` or `prerelease.json`
+  on GitHub Pages after WiFi is up and before MQTT starts (5 s budget) and every 24 h plus 0-6 h,
+  downloads in small steps while P1 reading and MQTT continue, verifies SHA-256 and the Ed25519
+  signature over the new slot before switching to it, and rolls back to the previous image when
+  the new one has no WiFi and no P1 or MQTT data within 5 min. Protected by a 5 min minimum
+  between checks, a backoff after failures, no update within 24 h after a brown-out, a limited
+  TX power and a verified TLS connection (ISRG Root X1, GTS Root R1).
+- Portal settings "Automatic updates" and update channel, `POST /update/check` and a dashboard
+  button, the `ota` object in `GET /data`, and `OTA ...` entries in the event log.
+- Build flag `HW_REVISION` (default `v3.0`) for the hardware revision check.
+
+### Notes
+
+- Kits flashed with V2.0 have no OTA client and must be reflashed once over USB or the web flasher.
+
 ## [2026.12.0] - 2026-12-02
 
 Firmware V2.1 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1).
