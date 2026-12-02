@@ -127,14 +127,72 @@ extern "C" void sntp_sync_time(struct timeval *tv)
   hookSeq = hookSeq + 1;
 }
 
-static void startSntp()
+// The NTP server name is resolved first and the SNTP client gets the IP address (a DNS problem then
+// shows up as such and does not hide inside the SNTP client). The lookup in the background runs in a
+// small task, so loop() (P1 telegrams) is never blocked by a slow DNS server.
+static IPAddress cachedIp;
+static uint8_t cachedIdx = 255;             // Server index the cached address belongs to, 255 = none
+static volatile uint8_t resolveState = 0;   // 0 idle, 1 running, 2 resolved, 3 failed
+static volatile uint8_t resolveIdx = 0;
+static volatile uint32_t resolvedIp = 0;
+
+static void startSntpIp(const IPAddress &ip)
 {
   if( sntpRunning ) esp_sntp_stop();
+  ip_addr_t addr;
+  IP_ADDR4(&addr, ip[0], ip[1], ip[2], ip[3]);
   esp_sntp_setoperatingmode(ESP_SNTP_OPMODE_POLL);
-  esp_sntp_setservername(0, servers[serverIndex]);
+  esp_sntp_setserver(0, &addr);
   esp_sntp_set_sync_interval((uint32_t) intervalS * 1000UL);
   esp_sntp_init();
   sntpRunning = true;
+}
+
+static void resolveTask(void *arg)
+{
+  uint8_t idx = (uint8_t) (uintptr_t) arg;
+  IPAddress ip;
+  bool ok = ( WiFi.hostByName(servers[idx], ip) == 1 );
+  resolvedIp = ok ? (uint32_t) ip : 0;
+  resolveIdx = idx;
+  resolveState = ok ? 2 : 3;
+  vTaskDelete(NULL);
+}
+
+// Start the client for servers[serverIndex] without blocking: with a known address at once, otherwise
+// after the lookup in the background (handled in timeSyncLoop()).
+static void startSntp()
+{
+  if( cachedIdx == serverIndex ) {
+    startSntpIp(cachedIp);
+    return;
+  }
+  if( sntpRunning ) {
+    esp_sntp_stop();
+    sntpRunning = false;
+  }
+  if( resolveState != 1 ) {
+    resolveState = 1;
+    if( xTaskCreate(resolveTask, "ntpdns", 4096, (void *) (uintptr_t) serverIndex, 1, NULL) != pdPASS ) {
+      resolveState = 3;
+      resolveIdx = serverIndex;
+    }
+  }
+}
+
+// Start-up: resolve in the calling task (setup() waits anyway). False when the name does not resolve.
+static bool startSntpBlocking()
+{
+  IPAddress ip;
+  if( WiFi.hostByName(servers[serverIndex], ip) != 1 ) {
+    cachedIdx = 255;
+    return false;
+  }
+  cachedIp = ip;
+  cachedIdx = serverIndex;
+  tsLog(1, "NTP server %s is %s", servers[serverIndex], ip.toString().c_str());
+  startSntpIp(ip);
+  return true;
 }
 
 static void stopSntp()
@@ -259,7 +317,11 @@ bool timeSyncStartup(uint32_t dnsMs, uint32_t attemptMs)
   // 2. NTP: one short attempt per server, so a silent server does not hold up the start
   uint32_t seq = hookSeq;
   for( int attempt = 0; attempt < 3 && !timeSynced(); attempt++ ) {
-    startSntp();
+    if( !startSntpBlocking() ) {
+      tsLog(2, "Could not resolve %s, trying %s", servers[serverIndex], servers[( serverIndex + 1 ) % 3]);
+      serverIndex = ( serverIndex + 1 ) % 3;
+      continue;
+    }
     deadlineMs = millis() + TS_TIMEOUT_MS;
     deadlineActive = true;
     uint32_t t1 = millis();
@@ -316,6 +378,30 @@ void timeSyncLoop(bool paused)
   }
   if( paused ) return;
 
+  // Lookup in the background: the NTP attempt (and its time-out) starts when the address is known
+  if( resolveState == 1 ) {
+    deadlineMs = nowMs + TS_TIMEOUT_MS;
+  } else if( resolveState == 2 ) {
+    resolveState = 0;
+    IPAddress ip(resolvedIp);
+    cachedIp = ip;
+    cachedIdx = resolveIdx;
+    if( resolveIdx == serverIndex ) {
+      tsLog(1, "NTP server %s is %s", servers[serverIndex], ip.toString().c_str());
+      startSntpIp(ip);
+      deadlineMs = nowMs + TS_TIMEOUT_MS;
+      deadlineActive = true;
+    }
+  } else if( resolveState == 3 ) {
+    resolveState = 0;
+    cachedIdx = 255;
+    if( resolveIdx == serverIndex ) {
+      tsLog(2, "Could not resolve %s (DNS server %s)", servers[serverIndex], WiFi.dnsIP().toString().c_str());
+      deadlineMs = nowMs; // Counts as a failed attempt: next server after the back-off
+      deadlineActive = true;
+    }
+  }
+
   if( seenSeq != hookSeq ) {
     seenSeq = hookSeq;
     int32_t offsetMs = (int32_t) ( hookOffsetUs / 1000 );
@@ -361,6 +447,7 @@ void timeSyncLoop(bool paused)
          servers[( serverIndex + 1 ) % 3], (unsigned long) delay);
     if( failures < 255 ) failures++;
     serverIndex = ( serverIndex + 1 ) % 3;
+    cachedIdx = 255;
     retryPending = true;
     retryAtMs = nowMs + delay * 1000UL;
     deadlineActive = false;
