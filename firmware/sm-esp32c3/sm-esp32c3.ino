@@ -42,8 +42,8 @@
   V1.7: Improved TCP data server and added the configuration for more than one client to connect.
   V2.0: Ported to the ESP32-C3 (SmartMeter hardware v3.0, LOLIN C3 Mini):
         - P1 data on UART1 RX = GPIO10, inverted by the UART (no inverter transistor any more)
-        - RGB led (common anode) on GPIO3/1/0 with PWM, mirrored on the WS2812 of the board (GPIO7);
-          brightness limited so the led draws at most ~6 mA on average (power budget of the P1 port)
+        - Status led: the WS2812 of the board (GPIO7), one colour at a time at low brightness
+          (power budget of the P1 port); no external led
         - Factory reset: hold the button on GPIO9 for 5 s while running (GPIO9 low at power-up
           starts the ROM download mode, so the old 'press during power-up' cannot be used)
         - WiFi power save on and 802.11b rates off: keeps transmit bursts short, see the
@@ -118,33 +118,21 @@ void logResetReason();
 
 //
 // LOLIN C3 Mini   Use on SmartMeter v3.0                Warning
-// GPIO0           RGB led blue  (via 100 ohm, low = on)
-// GPIO1           RGB led green (via 100 ohm, low = on)
-// GPIO3           RGB led red   (via 100 ohm, low = on)
-// GPIO7           WS2812 on the board
+// GPIO7           WS2812 on the board (status led)
 // GPIO9           Button on the board                   Strapping: low at reset = download mode
 // GPIO10          P1 data (RXD, inverted)
 // GPIO2, GPIO8                                          Strapping pins, not used
 // EN              MCP130/MCP120 supervisor (open drain)
 
 #define RST_PIN          9  // Button on the board (factory reset, hold 5 s)
-#define RGB_R_PIN        3
-#define RGB_G_PIN        1
-#define RGB_B_PIN        0
 #define ONBOARD_RGB_PIN  7  // WS2812 on the LOLIN C3 Mini
 #define P1_RX_PIN       10
 
 #define FACTORY_RESET_HOLD_MS 5000
 
-// Led brightness (0-255). The led is powered from the 3.3 V of the board; with 100 ohm red draws
-// ~12 mA and green/blue ~5 mA at full brightness. Red is limited to 50 % so one colour never
-// draws more than ~6 mA. Only one colour is on at a time.
-#define LED_LEVEL_RED    128
-#define LED_LEVEL_GREEN  255
-#define LED_LEVEL_BLUE   255
-#define LED_PWM_FREQ    5000
-#define LED_PWM_BITS       8
-#define ONBOARD_LED_LEVEL 16  // WS2812 mirror, low brightness
+// Status led brightness (0-255 per channel). Only one colour is on at a time; a WS2812 channel
+// draws ~20 mA at 255, so 32 is ~2.5 mA. Verify on hardware (see README) and keep it low.
+#define ONBOARD_LED_LEVEL 32
 
 // Static part of the signature; the dynamic part is the station MAC address (XXXXXX-XXXXXX)
 #define SIGNATURE_PREFIX "2026-MNEXT-EMON-V02"
@@ -1047,16 +1035,14 @@ Version :      DMK, Initial code
 /******************************************************************/
 void smartLedSetup()
 /*
-short:      PWM for the RGB led (common anode: low = on)
+short:      Status led on the onboard WS2812
 inputs:
 outputs:
 notes:
 Version :   V2.0: ESP32-C3 port
 *******************************************************************/
 {
-  ledcAttach(RGB_R_PIN, LED_PWM_FREQ, LED_PWM_BITS);
-  ledcAttach(RGB_G_PIN, LED_PWM_FREQ, LED_PWM_BITS);
-  ledcAttach(RGB_B_PIN, LED_PWM_FREQ, LED_PWM_BITS);
+  rgbLedWrite(ONBOARD_RGB_PIN, 0, 0, 0);
 }
 
 /******************************************************************/
@@ -1069,15 +1055,8 @@ notes:
 Version :   V2.0: ESP32-C3 port
 *******************************************************************/
 {
-  uint8_t r = (state == ON && color == RED)   ? LED_LEVEL_RED   : 0;
-  uint8_t g = (state == ON && color == GREEN) ? LED_LEVEL_GREEN : 0;
-  uint8_t b = (state == ON && color == BLUE)  ? LED_LEVEL_BLUE  : 0;
-  ledcWrite(RGB_R_PIN, 255 - r);
-  ledcWrite(RGB_G_PIN, 255 - g);
-  ledcWrite(RGB_B_PIN, 255 - b);
-
-  uint8_t m = ONBOARD_LED_LEVEL;
-  rgbLedWrite(ONBOARD_RGB_PIN, r ? m : 0, g ? m : 0, b ? m : 0);
+  uint8_t on = (state == ON) ? ONBOARD_LED_LEVEL : 0;
+  rgbLedWrite(ONBOARD_RGB_PIN, color == RED ? on : 0, color == GREEN ? on : 0, color == BLUE ? on : 0);
 }
 
 /******************************************************************/
@@ -1088,7 +1067,7 @@ inputs:
 outputs:
 notes:
 Version :      DMK, Initial code
-               V2.0: PWM, one colour at a time
+               V2.0: one colour at a time
 *******************************************************************/
 {
   smartLedWrite(color, state);
