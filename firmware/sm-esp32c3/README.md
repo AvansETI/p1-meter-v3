@@ -66,9 +66,9 @@ Still to verify on hardware (not done yet):
 | Endpoint | Content |
 |---|---|
 | `GET /` | Dashboard |
-| `GET /data` | Measurement series, DSMR version/timestamp, `firmware_version` and `ota` (`enabled`, `channel`, `last_check`, `state`) (JSON) |
+| `GET /data` | Measurement series, DSMR version/timestamp, `firmware_version`, `ota` (`enabled`, `channel`, `last_check`, `state`), `time_synced`, `timestamp` and `unix` (only when synchronised) and `time` (see Time sync) (JSON) |
 | `POST /update/check` | Check for a new firmware now (202 queued, 409 with the reason when not possible) |
-| `GET /logging` | Event log (JSON), oldest first; optional `?level=debug\|info\|warning\|error` as minimum level (400 on an unknown level) |
+| `GET /logging` | Event log (JSON), oldest first; optional `?level=debug\|info\|warning\|error` as minimum level (400 on an unknown level); also `timestamp` (only when synchronised) and `time_synced` |
 | TCP port 3141 | Raw P1 telegrams |
 
 Example `GET /logging?level=warning`:
@@ -87,6 +87,28 @@ configuration file/LittleFS errors, mDNS failure and factory reset. The log live
 (40 × 96 characters) and is lost on a restart; `total`/`dropped` show how many events did
 not fit. The log contains no passwords. The FSM trace (`DEBUG_PRINTF`) stays on the serial
 output only.
+
+## Time sync
+
+Design: `docs/design/2026-12-02-ntp-time-sync.md`. `TimeSync.cpp` runs the ESP-IDF SNTP client
+(poll mode) after WiFi is up. Settings are in NVS namespace `time`: `srv1`..`srv3` (defaults
+`pool.ntp.org`, `time.google.com`, `time.cloudflare.com`) and `tz` (default `Europe/Amsterdam`;
+also Brussels, Berlin, Paris, Madrid, Rome, Vienna, Zurich, Copenhagen, Stockholm, Oslo,
+Warsaw, London, Lisbon, Helsinki, Athens, UTC). There is no settings UI yet (#9).
+
+- The system clock is UTC; the zone is only used for the local strings.
+- At every sync the offset is measured before the clock is corrected (step from 1 s, slew below)
+  and the drift is estimated. The interval is `2 s / drift` between 300 s and 3600 s (+-10 %).
+  An offset above 2 s triggers one confirming sync after 10 s.
+- A sync that does not complete in time is a warning in the log; the next server is tried after a
+  backoff of 15 s doubling up to 300 s. Sync is paused while an OTA download runs.
+- Synchronised means: the last sync succeeded and is not older than `min(6 h, 4 s / max(drift, 50 ppm))`.
+  When not synchronised `timestamp`/`unix` are omitted, MQTT has no `timestamp` and uses QoS 0.
+- `GET /data` has `time`: `zone`, `synced`, `last_sync`, `last_offset_ms`, `drift_ppm`, `interval_s`
+  and `server` (`null` while unknown). The dashboard shows the local time, ticking every second and
+  re-aligned every 30 s.
+- Test build: `-DTIMESYNC_SIMULATED_DRIFT_PPM=400` adds a software drift to the clock reading, so the
+  interval shortens. Host test: `g++ -std=c++17 -Ifirmware/sm-esp32c3 tests/time_sync_host_test.cpp -o /tmp/time_sync_test && /tmp/time_sync_test`.
 
 ## Building
 
