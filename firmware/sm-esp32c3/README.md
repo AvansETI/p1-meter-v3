@@ -43,8 +43,8 @@ The receiving side only needs `datagram.signature` and `datagram.p1` (`datagram.
 ## Status led
 
 All states (start, idle, MQTT, flash per telegram, errors, config portal, factory reset) are shown on the
-WS2812 of the board only; GPIO3/1/0 are unused. One colour is on at a time at `ONBOARD_LED_LEVEL` (32 of
-255, about 2.5 mA estimated from ~20 mA per channel at full level), so the average current stays far
+WS2812 of the board only; GPIO3/1/0 are unused. One colour is on at a time at `ONBOARD_LED_LEVEL` (128 of
+255, about 10 mA estimated from ~20 mA per channel at full level), so the average current stays far
 below the 250 mA of the P1 port.
 
 Still to verify on hardware (not done yet):
