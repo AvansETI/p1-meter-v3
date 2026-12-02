@@ -66,3 +66,15 @@ Eigen low-dropout-regelaar (C1 -> LDO -> 3V3-pin); de LDO op de LOLIN (ME6211, r
   6800 en 10 000 uF: VDD blijft 3,30 V. 3300 uF: 2 resets zonder stroombesparing. Stress met 802.11b faalt (ook in het huidige ontwerp; firmware zet 802.11b uit).
 - Te verifieren: schema LOLIN C3 Mini (3V3-pin gevoed van buiten: terugstroom door ME6211 naar VBUS, twee regelaars parallel bij USB),
   keuze LDO (dropout <= 0,15 V bij 0,4 A, piekstroom >= 0,5 A, SMD), C1-grootte.
+
+## LOLIN C3 Mini v2.1.0 schema gelezen (https://wemos-docs.readthedocs.io/en/latest/_static/files/sch_c3_mini_v2.1.0.pdf, KiCad 6.0.7)
+- USB-C VBUS gaat **rechtstreeks** (geen diode) naar het net VBUS: ME6211C33 VIN (+ C17 10 uF) en header J3 pin 8 (de "5V"-pin).
+  -> bevestigt de USB-inrush: C1 aan de 5V-pin hangt direct aan de USB-host.
+- ME6211C33: VIN = VBUS, CE = VIN (altijd aan), VOUT = +3V3 met C18 10 uF + C2 100 nF; +3V3 op header J2 pin 8. Geen terugstroombeveiliging getekend.
+- ESP32-C3 + WS2812B (U3, op de LOLIN zelf) hangen aan +3V3. EN: R3 10k naar 3V3, C14 1 uF naar GND, SW1.
+- Gevolgen voor eigen LDO op de 3V3-pin:
+  - Zonder USB: VOUT (3,3 V) > VIN (0 V): de PMOS-body-diode van de ME6211 laadt VBUS tot ca. 2,7 V (alleen C17 en de eigen Iq als belasting);
+    geen groot verlies verwacht, maar de stroom uit onze LDO in rust is niet gemeten -> meten op prototype.
+    D2 (anode aan 5V-pin) wordt hierdoor niet geleidend (A staat op ca. 4,5 V uit de meter).
+  - Met USB: twee regelaars op 3V3; de hoogste uitgang wint, de andere staat uit. Onschadelijk.
+  - USB-modus: ESP start uit de ME6211 (max ca. 0,5 A), C1 laadt via D2 -> A -> Q1 (<= 0,2 A); USB-piek kort ca. 0,4-0,6 A.
