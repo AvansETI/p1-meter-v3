@@ -7,6 +7,10 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+## [2026.12.2] - 2026-12-02
+
+Firmware V2.4 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1).
+
 ### Added
 
 - NTP time sync with drift monitoring (issue #13). ESP-IDF SNTP with three servers
