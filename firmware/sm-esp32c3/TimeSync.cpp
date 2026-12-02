@@ -54,6 +54,8 @@ static bool confirmPending = false;
 static uint32_t confirmAtMs = 0;
 static bool reportedSynced = false;
 
+#define TS_DRIFT_MIN_DT_S 300 // Shortest time between two syncs that gives a usable drift estimate
+
 static void tsLog(int level, const char *format, ...)
 {
   char message[96];
@@ -99,9 +101,11 @@ extern "C" void sntp_sync_time(struct timeval *tv)
 
   // Drift: only against a previous good sync
   double offsetS = (double) offsetUs / 1e6;
-  if( lastOk && hookMonoUs != 0 ) {
+  // Not after a step (the offset then says nothing about the drift) and not over a short interval
+  // (a few ms of network jitter over seconds would look like hundreds of ppm).
+  if( lastOk && hookMonoUs != 0 && !hookStepped ) {
     double dt = (double) ( monoUs - hookMonoUs ) / 1e6;
-    if( dt > 0 ) {
+    if( dt >= (double) TS_DRIFT_MIN_DT_S ) {
       double inst = offsetS / dt * 1e6;
       bool big = ( offsetUs > TS_CONFIRM_US || offsetUs < -TS_CONFIRM_US );
       driftPpm = ( driftKnown && !big ) ? (float) ( 0.5 * driftPpm + 0.5 * inst ) : (float) inst;

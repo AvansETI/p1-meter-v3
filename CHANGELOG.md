@@ -13,6 +13,7 @@ the git tag has the same name without a `v`.
 
 ### Fixed
 
+- Time sync: the drift estimate ignores the sync right after a step and any interval shorter than 5 min. Before, a 9 ms offset 12 s after the first (stepped) sync gave a drift of about 800 ppm, which shortened the sync interval and the time the clock counts as synchronised.
 - Status page: the Emon ID is on the same line as its label (the Copy button no longer pushes it down).
 
 ## [2026.12.2] - 2026-12-02
