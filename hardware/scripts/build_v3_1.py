@@ -224,6 +224,15 @@ for ref, (px, py, rot) in {
     fps[ref].SetPosition(V(px, py))
     fps[ref].SetOrientationDegrees(rot)
 
+# Reference labels of the tight column: small text centred on the body of each axial part, U2 to the right of its pads.
+for ref, (lx, ly) in {"D2": (139.31, 53.0), "R2": (139.31, 56.2), "R3": (139.31, 59.4), "D3": (139.31, 62.6),
+                      "U2": (143.2, 66.7), "U3": (147.0, 70.9), "C2": (153.0, 74.5), "Q1": (140.2, 44.2)}.items():
+    t = fps[ref].Reference()
+    t.SetTextAngleDegrees(0)
+    t.SetTextSize(V(0.8, 0.8))
+    t.SetTextThickness(MM(0.12))
+    t.SetPosition(V(lx, ly))
+
 # ---------------------------------------------------------------- silkscreen
 # Re-use the v3 title texts (removing items breaks the python wrapper); the MNEXT logo (F.Silkscreen polygons in
 # the bottom-right corner of v3) moves to the top-left corner.
