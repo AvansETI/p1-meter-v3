@@ -115,10 +115,13 @@ jobs:
           SERVER_URL: ${{ github.server_url }}
         run: |
           set -euo pipefail
-          core_dir="$(arduino-cli config get directories.data)/packages/esp32/hardware/esp32/${ESP32_CORE_VERSION}"
-          grep -q "GNU LESSER GENERAL PUBLIC LICENSE" "$core_dir/LICENSE.md" || { echo "LGPL text not found in the core"; exit 1; }
+          # The core package has no license file: take the LGPL-2.1 text from the upstream tag of the
+          # pinned core and check it against a fixed checksum.
+          curl -sSfL "https://raw.githubusercontent.com/espressif/arduino-esp32/${ESP32_CORE_VERSION}/LICENSE.md" -o lgpl.md
+          echo "62e54861b30e953735dc187f036917c588665dbe3c5dd88449e34317608bbf5e  lgpl.md" | sha256sum -c -
+          grep -q "GNU LESSER GENERAL PUBLIC LICENSE" lgpl.md
           cp LICENSE NOTICE THIRD-PARTY-LICENSES.md out/LICENSES/
-          cp "$core_dir/LICENSE.md" out/LICENSES/LGPL-2.1.txt
+          cp lgpl.md out/LICENSES/LGPL-2.1.txt
 
           python3 - <<'PY'
           import json, os
