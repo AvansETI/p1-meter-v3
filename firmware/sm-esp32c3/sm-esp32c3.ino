@@ -99,6 +99,7 @@
 
 // Web interface: optional password, sessions, validation (V2.4)
 #include "WebAuth.h"
+#include "WebUi.h"
 
 // Release version (YEAR.MONTH.N), set by the release build with -DFW_VERSION
 #ifndef FW_VERSION
@@ -1333,76 +1334,9 @@ void mqtt_post(void){
 
 /******************************************************************/
 void handleRoot() {
-  String rootHtml = R"(
-<!doctype html>
-<html lang="en" data-bs-theme="dark">
-<html>
- <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-  <title>SmartMeter DIY</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
-  <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.11.8/dist/umd/popper.min.js" integrity="sha384-I7E8VVD/ismYTF4hNIPjVp/Zjvgyol6VFvRkX/vR+Vc4jQkC+hVqc2pM8ODewa9r" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js" integrity="sha384-Sse/HDqcypGpyTDpvZOJNnG0TT3feGQUkF9H+mnRvic+LjR+K1NhTt8f51KIQ3v3" crossorigin="anonymous"></script>
- </head>
- <body>
-  <script>
-$(document).ready(function(){
- $.ajax({
-    url: "https://raw.githubusercontent.com/AvansETI/SmartMeter_DIY/refs/heads/master/Firmware/sm-esp8266/web/body.html",
-    success: function (data) { $('body').append(data); },
-    dataType: 'html'
- });
-});
-  </script>
-  <div class="container py-2 small text-secondary">
-   Firmware <span id="fw">-</span> &middot; updates: <span id="ota">-</span>
-   <button class="btn btn-sm btn-outline-secondary ms-2" id="ota-check">Check for update now</button>
-   <div id="time-block" class="mt-1">
-    Time: <span id="clock">-</span> <span id="zone"></span> &middot; <span id="time-sync">-</span>
-    &middot; last sync: <span id="last-sync">-</span> (offset <span id="last-offset">-</span>)
-   </div>
-  </div>
-  <script>
-var clockBase = null, clockAt = 0;
-function pad(n){ return (n < 10 ? '0' : '') + n; }
-function showClock(){
- if(clockBase === null){ return; }
- var t = new Date((clockBase + Math.floor((Date.now() - clockAt) / 1000)) * 1000 + tzShift * 60000);
- $('#clock').text(t.getUTCFullYear() + '-' + pad(t.getUTCMonth() + 1) + '-' + pad(t.getUTCDate()) + ' ' +
-  pad(t.getUTCHours()) + ':' + pad(t.getUTCMinutes()) + ':' + pad(t.getUTCSeconds()));
-}
-var tzShift = 0;
-function otaStatus(){
- $.getJSON("/data", function(d){
-  $('#fw').text(d.firmware_version); $('#ota').text(d.ota.state);
-  var tm = d.time;
-  $('#zone').text(tm.zone);
-  $('#last-sync').text(tm.last_sync ? tm.last_sync.replace('T', ' ') : 'never');
-  $('#last-offset').text(tm.last_offset_ms === null ? '-' : tm.last_offset_ms + ' ms');
-  if(d.time_synced && d.unix){
-   var m = /([+-])(\d\d):(\d\d)$/.exec(d.timestamp);
-   tzShift = m ? (m[1] == '-' ? -1 : 1) * (parseInt(m[2]) * 60 + parseInt(m[3])) : 0;
-   clockBase = d.unix; clockAt = Date.now();
-   $('#time-sync').text('synchronised'); showClock();
-  } else {
-   clockBase = null;
-   $('#clock').text('Time not synchronised'); $('#time-sync').text('not synchronised');
-  }
- });
-}
-setInterval(showClock, 1000);
-setInterval(otaStatus, 30000);
-$('#ota-check').on('click', function(){
- $.post("/update/check").always(function(r){ $('#ota').text((r.responseJSON || r).message || 'check queued'); setTimeout(otaStatus, 3000); });
-});
-otaStatus();
-  </script>
- </body>
-</html>)";
-  server.send(200, "text/html", rootHtml);
+  // V2.4: self-contained page from flash, no external resources
+  server.sendHeader("Cache-Control", "no-cache");
+  server.send_P(200, "text/html", WEB_UI_HTML);
 }
 
 /******************************************************************/

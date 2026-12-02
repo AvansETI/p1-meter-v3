@@ -96,8 +96,9 @@ output only.
 
 ### Settings and security
 
-Design: `docs/design/2026-12-02-web-interface.md`. There is no UI for the settings yet; use the
-`/api/` calls above. All answers are `{"ok":true,...}` or `{"ok":false,"error":"..."}` with a
+Design: `docs/design/2026-12-02-web-interface.md`. The dashboard at `/` is a self-contained page
+(`WebUi.h`, no internet needed) with status, charts and the settings forms; the `/api/` calls
+below are what it uses. All answers are `{"ok":true,...}` or `{"ok":false,"error":"..."}` with a
 matching HTTP code (400 invalid input, 401 login needed, 403 CSRF/Origin, 429 login lockout with
 `retry_after`).
 

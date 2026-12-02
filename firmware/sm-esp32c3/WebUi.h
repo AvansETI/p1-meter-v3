@@ -1,0 +1,402 @@
+// Self-contained web page of the smart meter (issue #9): no external resources, inline CSS and
+// vanilla JS. All dynamic text goes in with textContent, never innerHTML.
+#ifndef WEBUI_H
+#define WEBUI_H
+
+#include <pgmspace.h>
+
+static const char WEB_UI_HTML[] PROGMEM = R"WEBUI(<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmartMeter DIY</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--fg:#1d2330;--mut:#667085;--line:#d5d9e0;--acc:#0b6bcb;--bad:#b42318;--ok:#067647;--warn:#fff4d6;--warnfg:#6b4b00;--c1:#0b6bcb;--c2:#c4620a;--c3:#067647;--c4:#8a3ffc}
+@media(prefers-color-scheme:dark){:root{--bg:#10141c;--card:#1a202c;--fg:#e6e9ef;--mut:#9aa3b2;--line:#323a4b;--acc:#5aa4ff;--bad:#ff8a80;--ok:#5fd39a;--warn:#3a3000;--warnfg:#ffe08a;--c1:#5aa4ff;--c2:#ffa24d;--c3:#5fd39a;--c4:#c79bff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:8px}
+h1{font-size:1.3em;margin:8px 0}
+h2{font-size:1.05em;margin:0 0 8px}
+h3{font-size:.95em;margin:14px 0 6px}
+section,.banner{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0}
+.banner{background:var(--warn);color:var(--warnfg);border-color:var(--warnfg)}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:0}
+dt{color:var(--mut)}dd{margin:0;word-break:break-all}
+label{display:block;margin:8px 0 2px;color:var(--mut);font-size:.9em}
+input,select,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px}
+input[type=text],input[type=password],input[type=number],select{width:100%}
+input[type=checkbox]{width:auto;margin-right:6px}
+button{background:var(--acc);color:#fff;border-color:var(--acc);cursor:pointer;margin:8px 6px 0 0}
+button.sec{background:transparent;color:var(--acc)}
+button.bad{background:var(--bad);border-color:var(--bad);color:#fff}
+button:disabled{opacity:.5}
+canvas{width:100%;height:150px;display:block}
+.cap{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.85em;color:var(--mut);margin-top:2px}
+.cap i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+.msg{min-height:1.2em;margin-top:6px;font-size:.9em}
+.msg.err{color:var(--bad)}.msg.ok{color:var(--ok)}
+.hide{display:none}
+.row{display:flex;gap:6px;align-items:center}
+</style>
+</head>
+<body>
+<main>
+<h1>SmartMeter DIY</h1>
+<div id="warn" class="banner hide"><b>No password set.</b> Anyone on the local network can change the settings and start an update. Set a password under Settings. The traffic is plain HTTP (not encrypted): do not reuse a password you use elsewhere.</div>
+<div id="offline" class="banner hide">No connection to the meter.</div>
+
+<section>
+<h2>Status</h2>
+<dl>
+<dt>Emon ID</dt><dd><span id="sig">-</span> <button class="sec" id="copy" type="button">Copy</button></dd>
+<dt>WiFi</dt><dd id="wifi">-</dd>
+<dt>MQTT</dt><dd id="mqtt">-</dd>
+<dt>P1</dt><dd id="p1">-</dd>
+<dt>TCP data</dt><dd id="tcp">-</dd>
+<dt>Firmware</dt><dd id="fw">-</dd>
+<dt>Uptime</dt><dd id="up">-</dd>
+<dt>Time</dt><dd id="clock">-</dd>
+<dt>Time sync</dt><dd id="tsync">-</dd>
+<dt>Updates</dt><dd id="ota">-</dd>
+</dl>
+<button id="chk" type="button">Check for update now</button>
+<div class="msg" id="chkmsg"></div>
+</section>
+
+<section>
+<h2>Dashboard</h2>
+<div id="charts"></div>
+</section>
+
+<section>
+<h2>Settings</h2>
+<div id="loginbox" class="hide">
+<p>Log in to view and change the settings.</p>
+<form id="fLogin">
+<label for="lpw">Password</label><input id="lpw" type="password" autocomplete="current-password">
+<button type="submit" id="lbtn">Log in</button>
+<div class="msg" id="lmsg"></div>
+</form>
+</div>
+<div id="settings" class="hide">
+<button class="sec" id="logout" type="button">Log out</button>
+
+<h3>WiFi</h3>
+<form id="fWifi">
+<label for="wssid">SSID</label><input id="wssid" type="text" maxlength="32" autocomplete="off">
+<label for="wpw">Password</label><input id="wpw" type="password" maxlength="63" autocomplete="off" placeholder="WiFi password">
+<button type="submit">Save WiFi</button>
+<div class="msg"></div>
+</form>
+
+<h3>MQTT</h3>
+<form id="fMqtt">
+<label for="mhost">Host</label><input id="mhost" type="text" maxlength="63" autocomplete="off">
+<label for="mport">Port</label><input id="mport" type="number" min="1" max="65535">
+<label for="muser">User</label><input id="muser" type="text" maxlength="63" autocomplete="off">
+<label for="mpw">Password</label><input id="mpw" type="password" maxlength="63" autocomplete="new-password">
+<div class="cap" id="mpwnote"></div>
+<button type="submit">Save MQTT</button>
+<div class="msg"></div>
+</form>
+
+<h3>P1 port</h3>
+<form id="fP1">
+<label for="pbaud">Baud rate</label>
+<select id="pbaud"><option value="115200">115200 (DSMR 4/5)</option><option value="9600">9600 (DSMR 2/3, 7E1)</option></select>
+<button type="submit">Save P1</button>
+<div class="msg"></div>
+</form>
+
+<h3>TCP data port</h3>
+<form id="fTcp">
+<label for="tport">Port (1024-65535, not 80)</label><input id="tport" type="number" min="1024" max="65535">
+<button type="submit">Save port</button>
+<div class="msg"></div>
+</form>
+
+<h3>Automatic updates</h3>
+<form id="fUpd">
+<label><input id="uen" type="checkbox">Automatic updates</label>
+<label for="uch">Channel</label>
+<select id="uch"><option value="stable">stable</option><option value="prerelease">prerelease</option></select>
+<button type="submit">Save updates</button>
+<div class="msg"></div>
+</form>
+
+<h3>Password</h3>
+<form id="fPw">
+<div id="curbox"><label for="pcur">Current password</label><input id="pcur" type="password" autocomplete="current-password"></div>
+<label for="pnew">New password (8-64 characters)</label><input id="pnew" type="password" maxlength="64" autocomplete="new-password">
+<label for="pnew2">Repeat new password</label><input id="pnew2" type="password" maxlength="64" autocomplete="new-password">
+<button type="submit" id="pset">Set password</button>
+<button type="button" class="bad hide" id="prem">Remove password</button>
+<div class="msg"></div>
+</form>
+</div>
+</section>
+</main>
+<script>
+(function(){
+'use strict';
+var $=function(i){return document.getElementById(i)};
+var csrf='',sess={password_set:false,logged_in:false},clockBase=null,clockAt=0,tzShift=0;
+function txt(id,t){$(id).textContent=t}
+function num(v,u){return v===null||v===undefined?'-':v+(u||'')}
+function dur(s){
+ if(s===null||s===undefined)return '-';
+ var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
+ return (d?d+'d ':'')+(d||h?h+'h ':'')+m+'m '+(s%60)+'s';
+}
+function pad(n){return (n<10?'0':'')+n}
+
+function api(method,url,body,retried){
+ var o={method:method,headers:{},cache:'no-store'};
+ if(method==='POST'){
+  o.headers['X-CSRF']=csrf;
+  o.headers['Content-Type']='application/json';
+  o.body=JSON.stringify(body||{});
+ }
+ return fetch(url,o).then(function(r){
+  return r.text().then(function(t){
+   var j=null;
+   try{j=JSON.parse(t)}catch(e){}
+   if(r.status===403&&method==='POST'&&!retried){
+    return getSession().then(function(){return api(method,url,body,true)});
+   }
+   if(!j)j={ok:false,error:'HTTP '+r.status+(r.status===404?' (not available in this firmware)':'')};
+   j.status=r.status;
+   if(r.status===401&&sess.password_set){sess.logged_in=false;showSettings()}
+   return j;
+  });
+ });
+}
+function getSession(){
+ return fetch('/api/session',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+  sess=j;csrf=j.csrf||'';showSettings();
+ });
+}
+
+function status(){
+ fetch('/api/status',{cache:'no-store'}).then(function(r){return r.json()}).then(function(s){
+  $('offline').classList.add('hide');
+  txt('sig',s.signature);
+  var w=s.wifi;
+  txt('wifi',(w.connected?w.ssid:'not connected')+' ('+w.rssi+' dBm), '+w.ip);
+  var m=s.mqtt;
+  txt('mqtt',(m.connected?'connected':'not connected')+', last publish '+(m.last_publish_s===null?'never':dur(m.last_publish_s)+' ago')+(m.last_error?', last error: '+m.last_error:''));
+  txt('p1',(s.p1.last_telegram_s===null?'no telegram yet':'last telegram '+dur(s.p1.last_telegram_s)+' ago')+', '+s.p1.baud+' baud');
+  txt('tcp','port '+s.tcp.port+', '+s.tcp.clients+' client(s)');
+  txt('fw',s.firmware);
+  txt('up',dur(s.uptime_s));
+  var t=s.time;
+  txt('tsync',(t.synced?'synchronised':'not synchronised')+(t.zone?', zone '+t.zone:'')+', last sync '+(t.last_sync?t.last_sync.replace('T',' '):'never')+(t.last_offset_ms===null?'':' (offset '+t.last_offset_ms+' ms)'));
+  txt('ota',(s.ota.enabled?'automatic ('+s.ota.channel+')':'off')+', '+s.ota.state);
+  var was=sess.password_set;
+  $('warn').classList.toggle('hide',s.password_set);
+  if(was!==s.password_set)getSession();
+ }).catch(function(){$('offline').classList.remove('hide')});
+}
+
+function showClock(){
+ if(clockBase===null){txt('clock','not synchronised');return}
+ var t=new Date((clockBase+Math.floor((Date.now()-clockAt)/1000))*1000+tzShift*60000);
+ txt('clock',t.getUTCFullYear()+'-'+pad(t.getUTCMonth()+1)+'-'+pad(t.getUTCDate())+' '+pad(t.getUTCHours())+':'+pad(t.getUTCMinutes())+':'+pad(t.getUTCSeconds()));
+}
+
+var CH=[
+ {title:'Power (kW)',s:[['power_consumption','Consumption','--c1'],['power_production','Production','--c2']]},
+ {title:'Energy consumption (kWh)',s:[['energy_consumption1','Tariff 1','--c1'],['energy_consumption2','Tariff 2','--c4']]},
+ {title:'Energy production (kWh)',s:[['energy_production1','Tariff 1','--c2'],['energy_production2','Tariff 2','--c3']]}
+];
+function buildCharts(){
+ var box=$('charts');
+ CH.forEach(function(c,i){
+  var h=document.createElement('h3');h.textContent=c.title;box.appendChild(h);
+  c.cv=document.createElement('canvas');box.appendChild(c.cv);
+  var cap=document.createElement('div');cap.className='cap';
+  c.s.forEach(function(s){
+   var sp=document.createElement('span'),k=document.createElement('i');
+   k.style.background='var('+s[2]+')';sp.appendChild(k);
+   sp.appendChild(document.createTextNode(s[1]));cap.appendChild(sp);
+   s.push(document.createElement('b'));sp.appendChild(document.createTextNode(' '));sp.appendChild(s[3]);
+  });
+  box.appendChild(cap);
+ });
+}
+function draw(c,d){
+ var cv=c.cv,dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;
+ cv.width=w*dpr;cv.height=h*dpr;
+ var g=cv.getContext('2d'),cs=getComputedStyle(document.body);
+ g.scale(dpr,dpr);g.clearRect(0,0,w,h);
+ var lo=Infinity,hi=-Infinity,n=0;
+ c.s.forEach(function(s){
+  var a=d[s[0]]||[];n=Math.max(n,a.length);
+  a.forEach(function(v){if(v<lo)lo=v;if(v>hi)hi=v});
+  s[3].textContent=a.length?a[a.length-1]:'';
+ });
+ var m=getComputedStyle(document.documentElement);
+ g.font='11px system-ui,sans-serif';g.textBaseline='middle';
+ if(n<2){g.fillStyle=m.getPropertyValue('--mut');g.fillText('No data yet',8,h/2);return}
+ if(hi===lo){hi+=1;lo-=lo>0?1:0}
+ var padL=46,padR=6,padT=8,padB=8,pw=w-padL-padR,ph=h-padT-padB;
+ g.strokeStyle=m.getPropertyValue('--line');g.fillStyle=m.getPropertyValue('--mut');g.lineWidth=1;
+ for(var i=0;i<=2;i++){
+  var y=padT+ph*i/2,v=hi-(hi-lo)*i/2;
+  g.beginPath();g.moveTo(padL,y);g.lineTo(w-padR,y);g.stroke();
+  g.fillText(v.toFixed(Math.abs(hi-lo)<10?2:0),2,y);
+ }
+ c.s.forEach(function(s){
+  var a=d[s[0]]||[];if(a.length<2)return;
+  g.strokeStyle=m.getPropertyValue(s[2]);g.lineWidth=1.5;g.beginPath();
+  a.forEach(function(v,j){
+   var x=padL+pw*j/(n-1),y=padT+ph*(1-(v-lo)/(hi-lo));
+   if(j)g.lineTo(x,y);else g.moveTo(x,y);
+  });
+  g.stroke();
+ });
+}
+var lastData=null;
+function data(){
+ fetch('/data',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
+  lastData=d;
+  CH.forEach(function(c){draw(c,d)});
+  if(d.time_synced&&d.unix){
+   var m=/([+-])(\d\d):(\d\d)$/.exec(d.timestamp||'');
+   tzShift=m?(m[1]==='-'?-1:1)*(parseInt(m[2],10)*60+parseInt(m[3],10)):0;
+   clockBase=d.unix;clockAt=Date.now();
+  }else clockBase=null;
+  showClock();
+ }).catch(function(){});
+}
+
+function msgOf(form){return form.querySelector('.msg')}
+function setMsg(el,t,ok){el.textContent=t;el.className='msg '+(ok?'ok':'err')}
+function result(el,r,okText){
+ if(r.ok){setMsg(el,okText||'Saved.',true);return true}
+ var t=r.error||'Failed';
+ if(r.retry_after)t+=' (retry in '+r.retry_after+' s)';
+ setMsg(el,t,false);return false;
+}
+function post(form,url,body,okText,after){
+ var el=msgOf(form);setMsg(el,'Saving...',true);
+ return api('POST',url,body).then(function(r){
+  if(result(el,r,okText)&&after)after(r);
+ }).catch(function(){setMsg(el,'No connection to the meter.',false)});
+}
+
+function showSettings(){
+ var locked=sess.password_set&&!sess.logged_in;
+ $('loginbox').classList.toggle('hide',!locked);
+ $('settings').classList.toggle('hide',locked);
+ $('logout').classList.toggle('hide',!sess.password_set);
+ $('curbox').classList.toggle('hide',!sess.password_set);
+ $('prem').classList.toggle('hide',!sess.password_set);
+ txt('pset',sess.password_set?'Change password':'Set password');
+ $('warn').classList.toggle('hide',sess.password_set);
+ if(!locked)loadSettings();
+}
+function loadSettings(){
+ api('GET','/api/settings').then(function(s){
+  if(!s.mqtt)return;
+  $('wssid').value=s.wifi.ssid;
+  $('mhost').value=s.mqtt.host;$('mport').value=s.mqtt.port;$('muser').value=s.mqtt.user;
+  txt('mpwnote',s.mqtt.password.set?'A password is stored; leave empty to keep it.':'No password stored.');
+  $('pbaud').value=String(s.p1.baud);
+  $('tport').value=s.tcp.port;
+  $('uen').checked=s.updates.enabled;$('uch').value=s.updates.channel;
+ }).catch(function(){});
+}
+
+var lockTimer=0;
+function lockCountdown(n){
+ clearInterval(lockTimer);
+ var b=$('lbtn');
+ if(n<=0){b.disabled=false;b.textContent='Log in';return}
+ b.disabled=true;b.textContent='Retry in '+n+' s';
+ lockTimer=setInterval(function(){
+  n--;
+  if(n<=0){clearInterval(lockTimer);b.disabled=false;b.textContent='Log in'}
+  else b.textContent='Retry in '+n+' s';
+ },1000);
+}
+
+function init(){
+ buildCharts();
+ $('copy').onclick=function(){
+  var t=$('sig').textContent,b=$('copy');
+  var done=function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1500)};
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(done)}
+  else{var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');done()}catch(e){}document.body.removeChild(a)}
+ };
+ $('chk').onclick=function(){
+  var el=$('chkmsg');setMsg(el,'Checking...',true);
+  api('POST','/update/check').then(function(r){
+   setMsg(el,r.ok?(r.message||'Check queued'):(r.error||r.message||'Not possible'),r.ok);
+   setTimeout(status,3000);
+  }).catch(function(){setMsg(el,'No connection to the meter.',false)});
+ };
+ $('fLogin').onsubmit=function(e){
+  e.preventDefault();var el=$('lmsg');setMsg(el,'',true);
+  api('POST','/api/login',{password:$('lpw').value}).then(function(r){
+   if(r.ok){$('lpw').value='';return getSession()}
+   result(el,r);
+   if(r.retry_after)lockCountdown(r.retry_after);
+  }).catch(function(){setMsg(el,'No connection to the meter.',false)});
+ };
+ $('logout').onclick=function(){
+  api('POST','/api/logout').then(function(){return getSession()});
+ };
+ $('fWifi').onsubmit=function(e){
+  e.preventDefault();
+  post(this,'/api/settings/wifi',{ssid:$('wssid').value,password:$('wpw').value},'Accepted. If the address changes, reconnect to the kit on the new network.',function(){$('wpw').value=''});
+ };
+ $('fMqtt').onsubmit=function(e){
+  e.preventDefault();
+  post(this,'/api/settings/mqtt',{host:$('mhost').value,port:parseInt($('mport').value,10),user:$('muser').value,password:$('mpw').value},'Saved.',function(){$('mpw').value='';loadSettings()});
+ };
+ $('fP1').onsubmit=function(e){
+  e.preventDefault();
+  post(this,'/api/settings/p1',{baud:parseInt($('pbaud').value,10)},'Saved.',status);
+ };
+ $('fTcp').onsubmit=function(e){
+  e.preventDefault();
+  post(this,'/api/settings/tcp',{port:parseInt($('tport').value,10)},'Saved. Clients of the old port were disconnected.',status);
+ };
+ $('fUpd').onsubmit=function(e){
+  e.preventDefault();
+  post(this,'/api/settings/updates',{enabled:$('uen').checked,channel:$('uch').value},'Saved.',status);
+ };
+ function pwDone(r){
+  ['pcur','pnew','pnew2'].forEach(function(i){$(i).value=''});
+  if(r.csrf)csrf=r.csrf;
+  getSession().then(status);
+ }
+ $('fPw').onsubmit=function(e){
+  e.preventDefault();
+  if($('pnew').value!==$('pnew2').value){setMsg(msgOf(this),'The new passwords differ.',false);return}
+  var b={'new':$('pnew').value};
+  if(sess.password_set)b.current=$('pcur').value;
+  post(this,'/api/password',b,'Password saved.',pwDone);
+ };
+ $('prem').onclick=function(){
+  if(!confirm('Remove the password? Anyone on the network can then change the settings.'))return;
+  post($('fPw'),'/api/password',{current:$('pcur').value,remove:true},'Password removed.',pwDone);
+ };
+ getSession().then(status);
+ data();
+ setInterval(status,5000);
+ setInterval(data,10000);
+ setInterval(showClock,1000);
+ window.addEventListener('resize',function(){if(lastData)CH.forEach(function(c){draw(c,lastData)})});
+}
+init();
+})();
+</script>
+</body>
+</html>
+)WEBUI";
+
+#endif
