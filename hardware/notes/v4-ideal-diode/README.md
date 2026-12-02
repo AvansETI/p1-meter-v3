@@ -56,3 +56,13 @@ Liggende C1 (40 x 18 mm) onder de print past niet (6 mm ruimte); boven de print:
   handsolderen THT ca. $3,50 per bestelling; SMT ca. $0,0016 per joint.
 - Advies: niet WLP. Alternatieven op Economic: 2x MAX40200AUK (SOT-23-5, C2649430) parallel (~0,1 ohm; parallel gebruik niet in datasheet
   bevestigd, op hardware toetsen), of ideale-diodecontroller (bijv. LTC4412, SOT-23-6) + P-FET met lage Rds(on).
+
+## Alternatief (voorstel Arno 2026-12-02): ESP voeden via de 3V3-pin, VBUS/5V-pin niet voor C1 gebruiken
+Eigen low-dropout-regelaar (C1 -> LDO -> 3V3-pin); de LDO op de LOLIN (ME6211, ron-equivalent 1,3-1,6 ohm) wordt omzeild.
+- USB-inrush verdwijnt topologisch: C1 hangt niet meer aan VBUS. De 5V-pin (VBUS) voedt alleen D2 -> A (Data Request, en laadt C1 via Q1, <= 0,2 A).
+- Geen ideale-diode-IC nodig.
+- Simulatie (sim/run_ldo.py, slechtste hoek, eigen LDO met dropout 0,10 / 0,17 V bij 0,35 A):
+  4700 uF: normaal 0 resets; zonder stroombesparing 0 resets (VDD min 3,22 / 3,14 V); stress zonder 802.11b 0 resets (3,16 / 3,09 V).
+  6800 en 10 000 uF: VDD blijft 3,30 V. 3300 uF: 2 resets zonder stroombesparing. Stress met 802.11b faalt (ook in het huidige ontwerp; firmware zet 802.11b uit).
+- Te verifieren: schema LOLIN C3 Mini (3V3-pin gevoed van buiten: terugstroom door ME6211 naar VBUS, twee regelaars parallel bij USB),
+  keuze LDO (dropout <= 0,15 V bij 0,4 A, piekstroom >= 0,5 A, SMD), C1-grootte.
