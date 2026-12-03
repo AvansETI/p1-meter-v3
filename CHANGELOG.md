@@ -7,6 +7,10 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+## [2026.12.6] - 2026-12-03
+
+Firmware V2.8 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1).
+
 ### Fixed
 
 - Update rollback: a version that was rolled back is no longer blocked for ever. The kit tries it again automatically after 24 h (at most three rollbacks of the same version), and the "Check for update" button installs it again at any moment. A version that works clears the record.
