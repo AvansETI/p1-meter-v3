@@ -7,6 +7,19 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+### Added
+- Web interface: the status moves to its own **Status** tab (between Dashboard and Data), grouped
+  under Device, Network, MQTT, Meter data, Time and Updates. It now shows the MQTT server
+  (`host:port`) and the DSMR version of the meter.
+- Web interface: button **Sync time now** (`POST /api/time/sync`).
+- The start-up log line names the reset reason (for example `reset reason 3 (software restart)`);
+  the reasons are listed in the firmware README.
+- A 2 s start-up delay as the very first action of `setup()`, while the led runs through 256 colours.
+
+### Fixed
+- The manual update check ("Check for update now") no longer waits for the 5 minute minimum
+  interval or the failure backoff; the verify and brown-out rules still apply.
+
 ## [2026.12.6] - 2026-12-03
 
 Firmware V2.8 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1).

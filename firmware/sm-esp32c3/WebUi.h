@@ -60,6 +60,7 @@ td.lv{white-space:nowrap}
 
 <nav class="tabs" id="tabs" role="tablist">
 <button type="button" data-tab="dashboard" class="on">Dashboard</button>
+<button type="button" data-tab="status">Status</button>
 <button type="button" data-tab="data">Data</button>
 <button type="button" data-tab="logging">Logging</button>
 <button type="button" data-tab="settings">Settings</button>
@@ -67,27 +68,49 @@ td.lv{white-space:nowrap}
 
 <div class="tab" id="tab-dashboard">
 <section>
+<h2>Dashboard</h2>
+<div id="charts"></div>
+</section>
+</div>
+
+<div class="tab" id="tab-status" hidden>
+<section>
 <h2>Status</h2>
+<h3>Device</h3>
 <dl>
 <dt>Emon ID</dt><dd><span id="sig">-</span> <button class="sec" id="copy" type="button">Copy</button></dd>
-<dt>WiFi</dt><dd id="wifi">-</dd>
-<dt id="wchgt" class="hide">WiFi change</dt><dd id="wchg" class="hide">-</dd>
-<dt>MQTT</dt><dd id="mqtt">-</dd>
-<dt>P1</dt><dd id="p1">-</dd>
-<dt>TCP data</dt><dd id="tcp">-</dd>
 <dt>Firmware</dt><dd id="fw">-</dd>
 <dt>Uptime</dt><dd id="up">-</dd>
+</dl>
+<h3>Network</h3>
+<dl>
+<dt>WiFi</dt><dd id="wifi">-</dd>
+<dt id="wchgt" class="hide">WiFi change</dt><dd id="wchg" class="hide">-</dd>
+</dl>
+<h3>MQTT</h3>
+<dl>
+<dt>Server</dt><dd id="mserver">-</dd>
+<dt>Connection</dt><dd id="mqtt">-</dd>
+</dl>
+<h3>Meter data</h3>
+<dl>
+<dt>P1</dt><dd id="p1">-</dd>
+<dt>DSMR version</dt><dd id="dsmr">-</dd>
+<dt>TCP data</dt><dd id="tcp">-</dd>
+</dl>
+<h3>Time</h3>
+<dl>
 <dt>Time</dt><dd id="clock">-</dd>
 <dt>Time sync</dt><dd id="tsync">-</dd>
+</dl>
+<button id="tsyncnow" type="button">Sync time now</button>
+<div class="msg" id="tsyncmsg"></div>
+<h3>Updates</h3>
+<dl>
 <dt>Updates</dt><dd id="ota">-</dd>
 </dl>
 <button id="chk" type="button">Check for update now</button>
 <div class="msg" id="chkmsg"></div>
-</section>
-
-<section>
-<h2>Dashboard</h2>
-<div id="charts"></div>
 </section>
 </div>
 
@@ -244,8 +267,10 @@ function status(){
   $('wchg').classList.toggle('hide',!c);$('wchgt').classList.toggle('hide',!c);
   if(c)txt('wchg',(c.result==='ok'?'succeeded':'failed, back on the old network ('+c.reason+')')+', '+dur(s.uptime_s-c.at_s)+' ago');
   var m=s.mqtt;
+  txt('mserver',m.host?m.host+':'+m.port:'-');
   txt('mqtt',(m.connected?'connected':'not connected')+', last publish '+(m.last_publish_s===null?'never':dur(m.last_publish_s)+' ago')+(m.last_error?', last error: '+m.last_error:''));
   txt('p1',(s.p1.last_telegram_s===null?'no telegram yet':'last telegram '+dur(s.p1.last_telegram_s)+' ago')+', '+s.p1.baud+' baud');
+  txt('dsmr',s.p1.dsmr?'DSMR '+(s.p1.dsmr.length===2?s.p1.dsmr.charAt(0)+'.'+s.p1.dsmr.charAt(1):s.p1.dsmr):'unknown (no telegram yet)');
   txt('tcp','port '+s.tcp.port+', '+s.tcp.clients+' client(s)');
   txt('fw',s.firmware);
   txt('up',dur(s.uptime_s));
@@ -348,9 +373,9 @@ function logs(){
 }
 var curTab='dashboard';
 function showTab(name){
- if(!/^(dashboard|data|logging|settings)$/.test(name))name='dashboard';
+ if(!/^(dashboard|status|data|logging|settings)$/.test(name))name='dashboard';
  curTab=name;
- ['dashboard','data','logging','settings'].forEach(function(t){$('tab-'+t).hidden=(t!==name)});
+ ['dashboard','status','data','logging','settings'].forEach(function(t){$('tab-'+t).hidden=(t!==name)});
  Array.prototype.forEach.call(document.querySelectorAll('#tabs button'),function(b){b.classList.toggle('on',b.dataset.tab===name)});
  if(name==='dashboard'&&lastData)CH.forEach(function(c){draw(c,lastData)});
  if(name==='data'&&lastData)showData(lastData);
@@ -435,6 +460,13 @@ function init(){
   api('POST','/update/check').then(function(r){
    setMsg(el,r.ok?(r.message||'Check queued'):(r.error||r.message||'Not possible'),r.ok);
    setTimeout(status,3000);
+  }).catch(function(){setMsg(el,'No connection to the meter.',false)});
+ };
+ $('tsyncnow').onclick=function(){
+  var el=$('tsyncmsg');setMsg(el,'Requesting...',true);
+  api('POST','/api/time/sync').then(function(r){
+   setMsg(el,r.ok?(r.message||'Time sync requested'):(r.error||r.message||'Not possible'),r.ok);
+   setTimeout(status,6000);
   }).catch(function(){setMsg(el,'No connection to the meter.',false)});
  };
  $('fLogin').onsubmit=function(e){

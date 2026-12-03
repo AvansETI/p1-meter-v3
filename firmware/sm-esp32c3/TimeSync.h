@@ -161,6 +161,10 @@ bool timeSyncStartup(uint32_t dnsMs, uint32_t attemptMs);
 // Call every loop(). paused: no sync now (an OTA download is running).
 void timeSyncLoop(bool paused);
 
+// Sync now (web button): asks the current server straight away and ignores a pending retry delay.
+// False when that is not possible now (no WiFi, or an OTA download is running).
+bool timeSyncRequestNow();
+
 // Settings: servers srv1..3 and zone name tz (NVS namespace "time"), used from the next start
 void timeSyncSaveSettings(const char *srv1, const char *srv2, const char *srv3, const char *zone);
 

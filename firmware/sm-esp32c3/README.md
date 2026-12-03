@@ -87,13 +87,28 @@ Example `GET /logging?level=warning`:
     { "uptime_ms": 3600011, "level": "error", "message": "MQTT error type 1, code 5, retry in 60 s" } ] }
 ```
 
-Logged events: start-up with reset reason (brown-out = warning, crash/watchdog = error),
+Logged events: start-up with reset reason (brown-out = warning, crash/watchdog = error; see the table below),
 WiFi connected/lost/reconnected with RSSI, MQTT connected/disconnected/error (with error details)
 and failed publishes, P1 silence (>60 s) and recovery, truncated or incomplete telegrams,
 configuration file/LittleFS errors, mDNS failure and factory reset. The log lives in RAM
 (40 × 96 characters) and is lost on a restart; `total`/`dropped` show how many events did
 not fit. The log contains no passwords. The FSM trace (`DEBUG_PRINTF`) stays on the serial
 output only.
+
+Reset reasons in the start-up line (`Start-up, firmware …, reset reason N (name)`), from ESP-IDF
+`esp_reset_reason_t`:
+
+| N | Name | Meaning | Level |
+|---|---|---|---|
+| 1 | power-on | Supply switched on | info |
+| 3 | software restart | `ESP.restart()`, for example after an update or a WiFi change | info |
+| 4 | crash (panic) | Exception in the firmware | error |
+| 5 | interrupt watchdog | Interrupt handler blocked too long | error |
+| 6 | task watchdog | A task did not respond in time | error |
+| 7 | other watchdog | Another watchdog fired | error |
+| 8 | deep sleep | Wake-up from deep sleep (not used) | info |
+| 9 | brown-out | Supply voltage too low: check the P1 current limit, buffer capacitor or USB adapter | warning |
+| 0, 2, 10–15 | unknown, external pin, USB, JTAG, eFuse error, power glitch, CPU lock-up | Rare; the name is shown in the log | info |
 
 ### Settings and security
 

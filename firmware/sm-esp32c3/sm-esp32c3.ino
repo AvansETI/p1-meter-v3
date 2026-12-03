@@ -256,6 +256,7 @@ void handleDataApi(); // Handle data page/api callback
 void handleNotFound(); // Handle not found page callback
 void handleLoggingApi(); // Handle logging api callback
 void handleUpdateCheck(); // Handle POST /update/check (manual update check)
+void handleApiTimeSync(); // Handle POST /api/time/sync (manual time sync)
 void webApiBegin(); // Register the /api/ routes (web section below)
 
 // Varibles to store the P1 data that is provided to the webpage
@@ -427,6 +428,34 @@ Version :      V2.0: ESP32-C3 port
    }
 }
 
+#define STARTUP_DELAY_MS    2000UL
+#define STARTUP_LED_COLORS  256
+
+static void startupDelayWithLed()
+/*
+short:         first action of setup(): wait STARTUP_DELAY_MS while the onboard led runs through
+               STARTUP_LED_COLORS colours (colour wheel), then switch the led off
+*******************************************************************/
+{
+  for( uint16_t i = 0; i < STARTUP_LED_COLORS; i++ ) {
+    uint8_t pos = (uint8_t) i;
+    uint8_t r, g, b;
+    if( pos < 85 ) {
+      r = 255 - pos * 3; g = pos * 3; b = 0;
+    } else if( pos < 170 ) {
+      pos -= 85; r = 0; g = 255 - pos * 3; b = pos * 3;
+    } else {
+      pos -= 170; r = pos * 3; g = 0; b = 255 - pos * 3;
+    }
+    rgbLedWrite(ONBOARD_RGB_PIN, (uint8_t) ((uint16_t) r * ONBOARD_LED_LEVEL / 255),
+                (uint8_t) ((uint16_t) g * ONBOARD_LED_LEVEL / 255),
+                (uint8_t) ((uint16_t) b * ONBOARD_LED_LEVEL / 255));
+    // The steps add up to exactly STARTUP_DELAY_MS
+    delay(( STARTUP_DELAY_MS * ( i + 1UL ) ) / STARTUP_LED_COLORS - ( STARTUP_DELAY_MS * i ) / STARTUP_LED_COLORS);
+  }
+  rgbLedWrite(ONBOARD_RGB_PIN, 0, 0, 0);
+}
+
 /******************************************************************/
 void setup()
 /*
@@ -434,11 +463,14 @@ short:         initial setup(), runes only one time
 inputs:
 outputs:
 notes:         The MCP130/MCP120 supervisor keeps the chip in reset until the buffer capacitor
-               is charged, so no extra start-up delay is needed here.
+               is charged. The start-up delay below is not needed for that: it is a visible
+               sign of life (the led runs through 256 colours in 2000 ms) before anything else.
 Version :      DMK, Initial code
                V2.0: ESP32-C3 port
 *******************************************************************/
 {
+  startupDelayWithLed();
+
   // Debug and configuration output on the USB-C port; never block when no computer is attached
   Serial.begin(115200);
 #if ARDUINO_USB_CDC_ON_BOOT
@@ -1603,6 +1635,15 @@ void handleUpdateCheck() {
               ",\"message\":\"" + message + "\"}");
 }
 
+void handleApiTimeSync() {
+  if( !webCheckPost() || !webRequireAuth() ) {
+    return;
+  }
+  bool queued = timeSyncRequestNow();
+  server.send(queued ? 202 : 409, "application/json", String("{\"ok\":") + ( queued ? "true" : "false" ) +
+              ",\"message\":\"" + ( queued ? "time sync requested" : "not possible now (no WiFi or update running)" ) + "\"}");
+}
+
 /******************************************************************
 *
 * JSON API under /api/ (V2.4, issue #9)
@@ -1737,6 +1778,8 @@ void handleApiStatus() {
 
   JsonObject mqtt = doc["mqtt"].to<JsonObject>();
   mqtt["connected"] = (bool) mqttConnected;
+  mqtt["host"] = app_config.mqtt_remote_host;
+  mqtt["port"] = atoi(app_config.mqtt_remote_port);
   uint32_t published = mqttLastPublishMs;
   if( published != 0 ) {
     mqtt["last_publish_s"] = ( millis() - published ) / 1000;
@@ -1756,6 +1799,12 @@ void handleApiStatus() {
     p1Status["last_telegram_s"] = nullptr;
   }
   p1Status["baud"] = atol(app_config.p1_baudrate);
+  // DSMR version from the telegram (field 1-3:0.2.8, for example "50" = DSMR 5.0), null until seen
+  if( p1TelegramSeen && DSMRVersion[0] >= '0' && DSMRVersion[0] <= '9' ) {
+    p1Status["dsmr"] = DSMRVersion;
+  } else {
+    p1Status["dsmr"] = nullptr;
+  }
 
   uint8_t clients = 0;
   for( uint8_t i = 0; i < TCP_DATA_SERVER_MAX_CLIENTS; i++ ) {
@@ -2132,6 +2181,7 @@ void webApiBegin() {
   static const char *headers[] = { "Cookie", "Origin", "X-CSRF" };
   server.collectHeaders(headers, 3);
   server.on("/api/status", HTTP_GET, handleApiStatus);
+  server.on("/api/time/sync", HTTP_POST, handleApiTimeSync);
   server.on("/api/session", HTTP_GET, handleApiSession);
   server.on("/api/login", HTTP_POST, handleApiLogin);
   server.on("/api/logout", HTTP_POST, handleApiLogout);
@@ -2341,6 +2391,27 @@ void otaLogBridge(int level, const char *message)
   smLog((ENUM_SM_LOG_LEVEL) level, "%s", message);
 }
 
+static const char *resetReasonName(esp_reset_reason_t reason)
+{
+  switch( reason ) {
+    case ESP_RST_POWERON:    return "power-on";
+    case ESP_RST_EXT:        return "external pin";
+    case ESP_RST_SW:         return "software restart";
+    case ESP_RST_PANIC:      return "crash (panic)";
+    case ESP_RST_INT_WDT:    return "interrupt watchdog";
+    case ESP_RST_TASK_WDT:   return "task watchdog";
+    case ESP_RST_WDT:        return "other watchdog";
+    case ESP_RST_DEEPSLEEP:  return "deep sleep";
+    case ESP_RST_BROWNOUT:   return "brown-out";
+    case ESP_RST_USB:        return "USB";
+    case ESP_RST_JTAG:       return "JTAG";
+    case ESP_RST_EFUSE:      return "eFuse error";
+    case ESP_RST_PWR_GLITCH: return "power glitch";
+    case ESP_RST_CPU_LOCKUP: return "CPU lock-up";
+    default:                 return "unknown";
+  }
+}
+
 /******************************************************************/
 void logResetReason()
 /*
@@ -2361,10 +2432,12 @@ Version :   V2.0
     case ESP_RST_INT_WDT:
     case ESP_RST_TASK_WDT:
     case ESP_RST_WDT:
-      smLog(SM_LOG_ERROR, "Start-up after a crash or watchdog reset (reason %d)", (int) reason);
+      smLog(SM_LOG_ERROR, "Start-up after a crash or watchdog reset (reason %d, %s)", (int) reason,
+            resetReasonName(reason));
       break;
     default:
-      smLog(SM_LOG_INFO, "Start-up, firmware %s, reset reason %d", FW_VERSION, (int) reason);
+      smLog(SM_LOG_INFO, "Start-up, firmware %s, reset reason %d (%s)", FW_VERSION, (int) reason,
+            resetReasonName(reason));
       break;
   }
 }
