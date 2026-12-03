@@ -131,6 +131,23 @@ static void testHexAndGap()
   CHECK(!otaGapExceeded(60000, 0)); // interval not known yet
 }
 
+static void testRollbackBlock()
+{
+  const uint32_t t0 = 1000000;
+  CHECK(!otaRollbackBlocked(false, 0, 0, t0));
+  CHECK(otaRollbackBlocked(true, 1, 0, t0));                       // time not known at the rollback
+  CHECK(otaRollbackBlocked(true, 1, t0, 0));                       // time not synchronised now
+  CHECK(otaRollbackBlocked(true, 1, t0, t0 + 3600));               // within 24 h
+  CHECK(otaRollbackBlocked(true, 1, t0, t0 + 86399));
+  CHECK(!otaRollbackBlocked(true, 1, t0, t0 + 86400));             // retry after 24 h
+  CHECK(!otaRollbackBlocked(true, 2, t0, t0 + 90000));
+  CHECK(otaRollbackBlocked(true, 3, t0, t0 + 90000));              // three rollbacks: only the button
+  CHECK(otaRollbackBlocked(true, 1, t0 + 100, t0));                // clock went backwards
+  // A rolled back version stays blocked in the manifest decision only while the block is active
+  CHECK(otaManifestDecide("2026.12.4", "2026.12.5", true, "", "2026.12.5") == OTA_MANIFEST_ROLLED_BACK);
+  CHECK(otaManifestDecide("2026.12.4", "2026.12.5", true, "", NULL) == OTA_MANIFEST_NEWER);
+}
+
 int main()
 {
   testVersions();
@@ -138,6 +155,7 @@ int main()
   testGate();
   testManifest();
   testUrls();
+  testRollbackBlock();
   testHexAndGap();
   if( failed == 0 ) printf("all OTA host tests passed\n");
   return failed == 0 ? 0 : 1;

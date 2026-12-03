@@ -551,6 +551,26 @@ Version :      DMK, Initial code
   // stays BLUE when WiFi credentials are needed.
   smartLedColor(BLUE, ON);
 
+  // First start after an update (image still unverified) with a stored network: no portal and no restart,
+  // that would roll the update back at once. Keep trying to connect for the whole verification period;
+  // only after that the update is rolled back.
+  if( otaPendingVerify() && storedWifi ) {
+    uint8_t attempt = 0;
+    while( WiFi.status() != WL_CONNECTED ) {
+      if( millis() > otaPendingLimitMs() ) otaRollbackNow(); // Does not return
+      attempt++;
+      WiFi.begin();
+      uint32_t t = millis();
+      while( WiFi.status() != WL_CONNECTED && millis() - t < 20000UL ) delay(100);
+      if( WiFi.status() == WL_CONNECTED ) break;
+      smLog(SM_LOG_WARNING, "New firmware, WiFi attempt %u failed (reason %u, %s), trying again", (unsigned) attempt,
+            (unsigned) wifiLastReason, wifiReasonName(wifiLastReason));
+      WiFi.disconnect(false, false);
+      delay(2000);
+    }
+    if( attempt > 1 ) smLog(SM_LOG_INFO, "New firmware: WiFi connected after %u failed attempt(s)", (unsigned) ( attempt - 1 ));
+  }
+
   if( !wifiManager.autoConnect("MNEXT EMON Config")) {
     delay(1000);
     ESP.restart();
