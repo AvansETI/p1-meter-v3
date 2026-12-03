@@ -76,6 +76,8 @@ static uint64_t nextTryMs = 0;
 static uint32_t lastCheckS = 0;
 
 static bool pendingVerify = false;
+// The start-up check was skipped because the new image was not verified yet: check soon after the verification
+static bool checkAfterVerify = false;
 static bool boFlag = false;           // brown-out block active
 static uint32_t boTs = 0;             // Unix time of the brown-out, set at the first time sync; 0 = unknown
 static bool boPowerOnCheck = false;   // power-on reset after a brown-out, judged at the first time sync
@@ -541,6 +543,7 @@ void otaBootCheck()
   if( pendingVerify ) {
     otaLog(OTA_LOG_INFO, "OTA check skip(%s)", otaGateName(OTA_GATE_PENDING_VERIFY));
     setState("skipped: %s", otaGateName(OTA_GATE_PENDING_VERIFY));
+    checkAfterVerify = true;
     return;
   }
 
@@ -833,6 +836,11 @@ static void pendingVerifyStep(bool mqttConnected)
       prefs.remove("rb_ts");
     }
     otaLog(OTA_LOG_INFO, "OTA valid, firmware %s kept", FW_VERSION);
+    if( checkAfterVerify ) { // Otherwise a kit that just updated would look for the next version only after 24 h
+      checkAfterVerify = false;
+      nextCheckMs = uptimeMs() + OTA_AFTER_VERIFY_DELAY_MS;
+      otaLog(OTA_LOG_INFO, "OTA check planned in %lu s", (unsigned long) ( OTA_AFTER_VERIFY_DELAY_MS / 1000UL ));
+    }
     return;
   }
   if( uptimeMs() > OTA_PENDING_LIMIT_MS ) {

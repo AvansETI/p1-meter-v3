@@ -7,6 +7,11 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+### Fixed
+- After an update the kit looked for the next version only after 24 h or more: the start-up check
+  was skipped because the new image was not verified yet, and nothing replaced it. The check now
+  follows 30 s after the verification.
+
 ## [2026.12.7] - 2026-12-03
 
 Firmware V2.9 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1).
