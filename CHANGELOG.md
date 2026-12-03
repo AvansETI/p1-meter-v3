@@ -7,6 +7,10 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+## [2026.12.7] - 2026-12-03
+
+Firmware V2.9 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1).
+
 ### Added
 - Web interface: the status moves to its own **Status** tab (between Dashboard and Data), grouped
   under Device, Network, MQTT, Meter data, Time and Updates. It now shows the MQTT server
