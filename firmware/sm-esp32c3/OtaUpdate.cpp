@@ -32,7 +32,7 @@
 #define OTA_STALL_MS          15000
 #define OTA_RETRY_MS          30000   // Postponed while a publish or a partial telegram is pending
 #define OTA_VERIFY_STEP       16384
-#define OTA_PENDING_LIMIT_MS  (5UL * 60UL * 1000UL)
+#define OTA_PENDING_LIMIT_MS  (15UL * 60UL * 1000UL) // WiFi and P1/MQTT must be there within this
 #define OTA_GAP_WATCH_MS      15000
 #define NTP_VALID_AFTER_S     1767225600UL // 2026-01-01 00:00:00 UTC, same as the sketch
 
@@ -66,6 +66,9 @@ static bool settingEnabled = true;
 static char settingChannel[12] = "stable";
 static uint8_t failures = 0;
 static char rolledBackVersion[16] = "";
+static uint8_t rolledBackCount = 0;   // Times this version was rolled back
+static uint32_t rolledBackTs = 0;     // Unix time of the rollback, 0 = not known yet
+static bool checkManual = false;      // The running check was started with the button
 
 static bool manualPending = false;
 static uint64_t nextCheckMs = 0;
@@ -171,6 +174,8 @@ notes:      The version of a rolled back image is the NVS value pending_ver, wri
   failures = prefs.getUChar("fail_n", 0);
   lastCheckS = prefs.getUInt("last_check", 0);
   prefs.getString("rolled_back_ver", rolledBackVersion, sizeof(rolledBackVersion));
+  rolledBackCount = prefs.getUChar("rb_n", rolledBackVersion[0] ? 1 : 0);
+  rolledBackTs = prefs.getUInt("rb_ts", 0);
 
   boFlag = prefs.getBool("bo_flag", false);
   boTs = prefs.getUInt("brownout_ts", 0);
@@ -195,9 +200,21 @@ notes:      The version of a rolled back image is the NVS value pending_ver, wri
       if( !otaParseVersion(rolledBackVersion, &rv) || otaVersionCompare(pv, rv) > 0 ) {
         strlcpy(rolledBackVersion, pending.c_str(), sizeof(rolledBackVersion));
         prefs.putString("rolled_back_ver", rolledBackVersion);
+        rolledBackCount = 1;
+      } else if( otaVersionCompare(pv, rv) == 0 && rolledBackCount < 255 ) {
+        rolledBackCount++;
       }
+      rolledBackTs = 0; // set at the first time sync
+      prefs.putUChar("rb_n", rolledBackCount);
+      prefs.putUInt("rb_ts", 0);
       prefs.remove("pending_ver");
-      otaLog(OTA_LOG_WARNING, "OTA rollback(%s was rolled back, not retried)", rolledBackVersion);
+      if( rolledBackCount >= OTA_ROLLBACK_MAX_AUTO ) {
+        otaLog(OTA_LOG_WARNING, "OTA rollback(%s was rolled back %u times, no automatic retry; the update button installs it again)",
+               rolledBackVersion, (unsigned) rolledBackCount);
+      } else {
+        otaLog(OTA_LOG_WARNING, "OTA rollback(%s was rolled back, automatic retry after 24 h; the update button installs it again)",
+               rolledBackVersion);
+      }
       setState("rolled back %s", rolledBackVersion);
     }
   }
@@ -407,8 +424,10 @@ static bool parseManifest(const String &body, OtaManifest *m, char *err, size_t 
     if( hwCount < 8 && item.is<const char *>() ) hw[hwCount++] = item.as<const char *>();
   }
 
+  // The button always installs the newest version, also one that was rolled back before
+  bool blocked = !checkManual && otaRollbackBlocked(rolledBackVersion[0] != '\0', rolledBackCount, rolledBackTs, unixNow());
   *result = otaManifestDecide(FW_VERSION, version, otaHardwareListed(hw, hwCount, HW_REVISION),
-                              minUpgrade, rolledBackVersion);
+                              minUpgrade, blocked ? rolledBackVersion : NULL);
   strlcpy(m->version, version, sizeof(m->version));
   if( *result != OTA_MANIFEST_NEWER ) return true;
 
@@ -536,6 +555,7 @@ void otaBootCheck()
     return;
   }
   uint32_t spent = (uint32_t)(uptimeMs() - startMs);
+  checkManual = false;
   runCheck(OTA_CHECK_BUDGET_MS > spent ? OTA_CHECK_BUDGET_MS - spent : 0);
 }
 
@@ -804,6 +824,14 @@ static void pendingVerifyStep(bool mqttConnected)
     esp_ota_mark_app_valid_cancel_rollback();
     pendingVerify = false;
     prefs.remove("pending_ver");
+    if( rolledBackVersion[0] != '\0' ) { // This version works, so the earlier rollback no longer blocks anything
+      rolledBackVersion[0] = '\0';
+      rolledBackCount = 0;
+      rolledBackTs = 0;
+      prefs.remove("rolled_back_ver");
+      prefs.remove("rb_n");
+      prefs.remove("rb_ts");
+    }
     otaLog(OTA_LOG_INFO, "OTA valid, firmware %s kept", FW_VERSION);
     return;
   }
@@ -818,6 +846,13 @@ void otaStep(bool mqttConnected, bool publishBusy, bool p1Partial)
 {
   if( pendingVerify ) pendingVerifyStep(mqttConnected);
   brownoutUpdate(unixNow());
+  if( rolledBackVersion[0] != '\0' && rolledBackTs == 0 ) {
+    uint32_t t = unixNow();
+    if( t != 0 ) {
+      rolledBackTs = t;
+      prefs.putUInt("rb_ts", rolledBackTs);
+    }
+  }
 
   uint64_t now = uptimeMs();
   bool idle = !publishBusy && !p1Partial;
@@ -832,6 +867,7 @@ void otaStep(bool mqttConnected, bool publishBusy, bool p1Partial)
       }
       bool manual = manualPending;
       manualPending = false;
+      checkManual = manual;
       const char *reason = NULL;
       if( !gateOk(manual, &reason) ) {
         otaLog(OTA_LOG_INFO, "OTA check skip(%s)", reason);
@@ -872,6 +908,8 @@ void otaStep(bool mqttConnected, bool publishBusy, bool p1Partial)
       if( !idle ) return;
       otaLog(OTA_LOG_INFO, "OTA reboot into %s", manifest.version);
       delay(200);
+      WiFi.disconnect(true, false); // Tell the router the association ends (keeps the stored WiFi)
+      delay(300);
       ESP.restart();
       break;
   }
@@ -916,4 +954,21 @@ String otaStatusJson()
   }
   json += "\"}";
   return json;
+}
+
+bool otaPendingVerify()
+{
+  return pendingVerify;
+}
+
+uint32_t otaPendingLimitMs()
+{
+  return OTA_PENDING_LIMIT_MS;
+}
+
+void otaRollbackNow()
+{
+  otaLog(OTA_LOG_ERROR, "OTA rollback(no WiFi within %lu min)", (unsigned long) ( OTA_PENDING_LIMIT_MS / 60000UL ));
+  delay(100);
+  esp_ota_mark_app_invalid_rollback_and_reboot();
 }

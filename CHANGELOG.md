@@ -7,6 +7,17 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Update rollback: a version that was rolled back is no longer blocked for ever. The kit tries it again automatically after 24 h (at most three rollbacks of the same version), and the "Check for update" button installs it again at any moment. A version that works clears the record.
+- First start after an update with a stored WiFi network: no configuration portal and no restart (that rolled the update back at once). The kit keeps trying to connect for the whole verification period, which is now 15 min (was 5 min), and only then rolls back. Each failed attempt is logged with the WiFi reason code.
+- WiFi after a restart, for instance right after an update: the kit now tells the router that it disconnects before it restarts (update, failed WiFi change), and a failed connection is tried three times (20 s each) before the configuration portal opens. Before, one failed attempt opened the portal and the update was rolled back because the kit never reported in.
+- LittleFS is no longer formatted at the first failed mount (that erased the configuration); it is tried three times first.
+
+### Added
+
+- Start-up diagnostics in the log: whether the NVS, the stored WiFi network and the configuration file are there. When the kit ended up in the portal, the reason (stored WiFi yes/no, last WiFi disconnect reason code) is saved and logged at the next start. If the kit was configured before but no WiFi is stored, it waits and reads again before opening the portal.
+
 ## [2026.12.5] - 2026-12-02
 
 Firmware V2.7 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1).

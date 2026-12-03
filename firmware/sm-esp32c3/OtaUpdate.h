@@ -40,5 +40,11 @@ void otaNotifyTelegram();
 // POST /update/check: bypasses the 24 h interval only. Returns false with the reason in message.
 bool otaRequestManualCheck(const char **message);
 
+// The running image is still unverified (first start after an update)
+bool otaPendingVerify();
+uint32_t otaPendingLimitMs();
+// Give up on the running image: back to the previous version
+void otaRollbackNow();
+
 // {"enabled":true,"channel":"stable","last_check":0,"state":"idle"}
 String otaStatusJson();

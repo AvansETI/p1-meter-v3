@@ -85,6 +85,7 @@
 #include "esp_system.h"
 #include "mdns.h"
 #include <Preferences.h>
+#include "nvs_flash.h"
 
 #include "mqtt_client.h"
 #include <time.h>
@@ -174,6 +175,7 @@ typedef enum {
 
 // Application configs struct.
 bool shouldSaveConfig;
+static bool configFileRead = false; // config.json was read (the kit was configured before)
 
 #define MQTT_USERNAME_LENGTH       32
 #define MQTT_PASSWORD_LENGTH       32
@@ -363,6 +365,45 @@ Version :      DMK, Initial code
 }
 
 /******************************************************************/
+// WiFi start-up diagnostics (2026.12.6): why did the kit end up in the configuration portal?
+static volatile uint8_t wifiLastReason = 0; // Reason code of the last STA disconnect
+
+static const char *wifiReasonName(uint8_t r)
+{
+  switch( r ) {
+    case 0:   return "none";
+    case 2:   return "AUTH_EXPIRE";
+    case 4:   return "ASSOC_EXPIRE";
+    case 8:   return "ASSOC_LEAVE";
+    case 15:  return "4WAY_HANDSHAKE_TIMEOUT";
+    case 200: return "BEACON_TIMEOUT";
+    case 201: return "NO_AP_FOUND";
+    case 202: return "AUTH_FAIL";
+    case 203: return "ASSOC_FAIL";
+    case 204: return "HANDSHAKE_TIMEOUT";
+    case 205: return "CONNECTION_FAIL";
+    default:  return "other";
+  }
+}
+
+static bool wifiHasStoredCredentials()
+{
+  wifi_config_t cfg;
+  memset(&cfg, 0, sizeof(cfg));
+  return esp_wifi_get_config(WIFI_IF_STA, &cfg) == ESP_OK && cfg.sta.ssid[0] != 0;
+}
+
+// LittleFS: never format at the first failed mount (that would erase the configuration)
+static bool mountLittleFs()
+{
+  for( uint8_t i = 0; i < 3; i++ ) {
+    if( LittleFS.begin(false) ) return true;
+    delay(200);
+  }
+  smLog(SM_LOG_ERROR, "LittleFS did not mount three times, formatting it");
+  return LittleFS.begin(true);
+}
+
 void configPortalStarted(WiFiManager *wm)
 /*
 short:         The configuration portal (access point) starts
@@ -374,6 +415,16 @@ Version :      V2.0: ESP32-C3 port
 *******************************************************************/
 {
    esp_wifi_config_11b_rate(WIFI_IF_AP, true);
+
+   // Remember why, for the log of the next start (the log of this one is lost at the restart)
+   char why[80];
+   snprintf(why, sizeof(why), "stored WiFi %s, last disconnect reason %u (%s)", wifiHasStoredCredentials() ? "yes" : "no",
+            (unsigned) wifiLastReason, wifiReasonName(wifiLastReason));
+   Preferences prefs;
+   if( prefs.begin("net", false) ) {
+     prefs.putString("wififail", why);
+     prefs.end();
+   }
 }
 
 /******************************************************************/
@@ -417,7 +468,8 @@ Version :      DMK, Initial code
   sprintf(mqtt_topic, MQTT_TOPIC);
 
   // Read config file or generate default
-  if( !readAppConfig(&app_config) ) {
+  configFileRead = readAppConfig(&app_config);
+  if( !configFileRead ) {
     strcpy(app_config.mqtt_username, MQTT_USERNAME);
     strcpy(app_config.mqtt_password, MQTT_PASSWORD);
     strcpy(app_config.mqtt_remote_host, MQTT_REMOTE_HOST);
@@ -465,9 +517,32 @@ Version :      DMK, Initial code
   wifiManager.addParameter(&mqqt_topic_text);
 
   // No 802.11b rates, also while connecting and for the configuration portal (see below)
+  WiFi.onEvent([](arduino_event_id_t event, arduino_event_info_t info) {
+    if( event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED ) wifiLastReason = info.wifi_sta_disconnected.reason;
+  });
   WiFi.mode(WIFI_STA);
   esp_wifi_config_11b_rate(WIFI_IF_STA, true);
   wifiManager.setAPCallback(configPortalStarted);
+  // A failed connection is retried before the portal opens (a router may still hold the old association
+  // after a restart, for instance after an update)
+  wifiManager.setConnectRetries(3);
+  wifiManager.setConnectTimeout(20);
+
+  // Diagnostics: are the stored WiFi credentials and the configuration there?
+  bool storedWifi = wifiHasStoredCredentials();
+  esp_err_t nvsState = nvs_flash_init(); // Already initialised by the core: ESP_OK
+  smLog(SM_LOG_INFO, "Start-up: NVS %s, stored WiFi %s (%s), configuration file %s",
+        nvsState == ESP_OK ? "ok" : esp_err_to_name(nvsState), storedWifi ? "yes" : "no",
+        storedWifi ? WiFi.SSID().c_str() : "-", configFileRead ? "read" : "not found, defaults used");
+  if( !storedWifi && configFileRead ) {
+    // Configured before but no WiFi stored: read again a few times before concluding it is gone
+    for( uint8_t i = 0; i < 5 && !storedWifi; i++ ) {
+      delay(1000);
+      storedWifi = wifiHasStoredCredentials();
+    }
+    smLog(storedWifi ? SM_LOG_WARNING : SM_LOG_ERROR, "Configured before but no stored WiFi at first; after waiting: %s",
+          storedWifi ? "found" : "still missing, opening the configuration portal");
+  }
 
   // A WiFi change that was interrupted by a reset: new network, then old; autoConnect() does the portal
   wifiChangeBegin(otaLogBridge);
@@ -476,9 +551,41 @@ Version :      DMK, Initial code
   // stays BLUE when WiFi credentials are needed.
   smartLedColor(BLUE, ON);
 
+  // First start after an update (image still unverified) with a stored network: no portal and no restart,
+  // that would roll the update back at once. Keep trying to connect for the whole verification period;
+  // only after that the update is rolled back.
+  if( otaPendingVerify() && storedWifi ) {
+    uint8_t attempt = 0;
+    while( WiFi.status() != WL_CONNECTED ) {
+      if( millis() > otaPendingLimitMs() ) otaRollbackNow(); // Does not return
+      attempt++;
+      WiFi.begin();
+      uint32_t t = millis();
+      while( WiFi.status() != WL_CONNECTED && millis() - t < 20000UL ) delay(100);
+      if( WiFi.status() == WL_CONNECTED ) break;
+      smLog(SM_LOG_WARNING, "New firmware, WiFi attempt %u failed (reason %u, %s), trying again", (unsigned) attempt,
+            (unsigned) wifiLastReason, wifiReasonName(wifiLastReason));
+      WiFi.disconnect(false, false);
+      delay(2000);
+    }
+    if( attempt > 1 ) smLog(SM_LOG_INFO, "New firmware: WiFi connected after %u failed attempt(s)", (unsigned) ( attempt - 1 ));
+  }
+
   if( !wifiManager.autoConnect("MNEXT EMON Config")) {
     delay(1000);
     ESP.restart();
+  }
+
+  {
+    Preferences prefs;
+    if( prefs.begin("net", false) ) {
+      String why = prefs.getString("wififail", "");
+      if( why.length() > 0 ) {
+        smLog(SM_LOG_WARNING, "An earlier start opened the WiFi portal: %s", why.c_str());
+        prefs.remove("wififail");
+      }
+      prefs.end();
+    }
   }
 
   // Keep WiFi transmit bursts short: power save (modem sleep) on and no 802.11b rates.
@@ -928,7 +1035,7 @@ Version :      DMK, Initial code
 {
   bool retval = false;
 
-  if( LittleFS.begin(true) ) {
+  if( mountLittleFs() ) {
     if( LittleFS.exists("/config.json") ) {
        File configFile = LittleFS.open("/config.json","r");
        if( configFile ) {
@@ -1008,7 +1115,7 @@ Version :      DMK, Initial code
 *******************************************************************/
 {
   boolean retval = false;
-  if( LittleFS.begin(true) ) {
+  if( mountLittleFs() ) {
     if( LittleFS.exists("/config.json") ) {
       if( LittleFS.remove("/config.json") ) {
         retval = true;

@@ -160,6 +160,19 @@ inline bool otaHardwareListed(const char *const *list, size_t count, const char 
   return false;
 }
 
+// A rolled back version is retried automatically after 24 h, at most three times (the update button
+// installs it at any moment). Time not synchronised yet: stays blocked.
+#define OTA_ROLLBACK_RETRY_S    86400UL
+#define OTA_ROLLBACK_MAX_AUTO   3
+
+inline bool otaRollbackBlocked(bool set, uint8_t count, uint32_t rolledTs, uint32_t now)
+{
+  if( !set ) return false;
+  if( count >= OTA_ROLLBACK_MAX_AUTO ) return true;
+  if( rolledTs == 0 || now == 0 || now < rolledTs ) return true;
+  return now - rolledTs < OTA_ROLLBACK_RETRY_S;
+}
+
 // min_upgrade_from and rolled_back may be NULL or empty (= not set)
 inline OtaManifestResult otaManifestDecide(const char *running, const char *manifest_version,
                                            bool hardware_ok, const char *min_upgrade_from,
