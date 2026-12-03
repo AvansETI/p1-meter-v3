@@ -8,6 +8,7 @@
 #include <string.h>
 
 #define OTA_MIN_CHECK_INTERVAL_S   (5UL * 60UL)
+#define OTA_AFTER_VERIFY_DELAY_MS  (30UL * 1000UL) // Check this long after a new image is verified
 #define OTA_BACKOFF_MAX_S          (24UL * 3600UL)
 #define OTA_BROWNOUT_BLOCK_S       (24UL * 3600UL)
 #define OTA_BROWNOUT_POWERON_S     (10UL * 60UL)
