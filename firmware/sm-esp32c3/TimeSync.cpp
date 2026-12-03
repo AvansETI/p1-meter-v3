@@ -359,6 +359,15 @@ void timeSyncSaveSettings(const char *srv1, const char *srv2, const char *srv3, 
   prefs.end();
 }
 
+static volatile bool manualRequested = false;
+
+bool timeSyncRequestNow()
+{
+  if( pausedNow || WiFi.status() != WL_CONNECTED ) return false;
+  manualRequested = true;
+  return true;
+}
+
 void timeSyncLoop(bool paused)
 {
   uint32_t nowMs = millis();
@@ -377,6 +386,17 @@ void timeSyncLoop(bool paused)
     }
   }
   if( paused ) return;
+
+  // The sync button: ask now with the current server, ignoring a pending back-off
+  if( manualRequested ) {
+    manualRequested = false;
+    retryPending = false;
+    confirmPending = false;
+    tsLog(1, "Time sync: requested from the web interface, asking %s", servers[serverIndex]);
+    startSntp();
+    deadlineMs = nowMs + TS_TIMEOUT_MS;
+    deadlineActive = true;
+  }
 
   // Lookup in the background: the NTP attempt (and its time-out) starts when the address is known
   if( resolveState == 1 ) {

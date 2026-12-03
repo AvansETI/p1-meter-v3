@@ -301,7 +301,7 @@ static bool gateOk(bool manual, const char **reason)
     return false;
   }
   brownoutUpdate(now);
-  OtaGate gate = otaGate(true, pendingVerify, now, lastCheckS, failures, boFlag, boTs);
+  OtaGate gate = otaGate(true, pendingVerify, now, lastCheckS, failures, boFlag, boTs, manual);
   if( gate != OTA_GATE_OK ) {
     *reason = otaGateName(gate);
     return false;

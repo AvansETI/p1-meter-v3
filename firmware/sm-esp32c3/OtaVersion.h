@@ -104,17 +104,19 @@ inline const char *otaGateName(OtaGate g)
 
 // Gate of a check. now_s and the NVS timestamps are Unix seconds; 0 = never.
 // enabled is true for the periodic and boot check when auto-update is on, and always true
-// for the manual check (which only bypasses the 24 h interval, not these rules).
+// for the manual check. A manual check (the button) skips the minimum interval and the failure
+// backoff, so it always runs when asked; the verify and brown-out rules still apply to it.
 // pending_verify: the running image is not confirmed yet; no check or download may start, or the
 // rollback slot (the last known good image) would be erased.
 inline OtaGate otaGate(bool enabled, bool pending_verify, uint32_t now_s, uint32_t last_check_s,
-                       uint8_t failures, bool brownout_flag, uint32_t brownout_s)
+                       uint8_t failures, bool brownout_flag, uint32_t brownout_s, bool manual = false)
 {
   if( !enabled ) return OTA_GATE_DISABLED;
   if( pending_verify ) return OTA_GATE_PENDING_VERIFY;
   if( brownout_flag && !(brownout_s != 0 && now_s >= brownout_s && now_s - brownout_s >= OTA_BROWNOUT_BLOCK_S) ) {
     return OTA_GATE_BROWNOUT;
   }
+  if( manual ) return OTA_GATE_OK;
   uint32_t since = ( last_check_s != 0 && now_s >= last_check_s ) ? now_s - last_check_s : 0;
   if( last_check_s != 0 && since < OTA_MIN_CHECK_INTERVAL_S ) return OTA_GATE_TOO_SOON;
   if( failures > 0 && last_check_s != 0 && since < otaBackoffSeconds(failures) ) return OTA_GATE_BACKOFF;
