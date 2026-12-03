@@ -145,6 +145,8 @@ static void step()
       clearState();
       phase = WEB_WIFI_IDLE;
       delay(1000);
+      WiFi.disconnect(true, false);
+      delay(300);
       ESP.restart();
       break;
 

@@ -872,6 +872,8 @@ void otaStep(bool mqttConnected, bool publishBusy, bool p1Partial)
       if( !idle ) return;
       otaLog(OTA_LOG_INFO, "OTA reboot into %s", manifest.version);
       delay(200);
+      WiFi.disconnect(true, false); // Tell the router the association ends (keeps the stored WiFi)
+      delay(300);
       ESP.restart();
       break;
   }
