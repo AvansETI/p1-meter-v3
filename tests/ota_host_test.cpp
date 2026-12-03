@@ -67,6 +67,11 @@ static void testGate()
   CHECK(otaGate(true, false, now, 0, 0, true, now - 24UL * 3600UL) == OTA_GATE_OK);
   CHECK(otaGate(true, false, now, 0, 0, false, now - 3600) == OTA_GATE_OK);
   // Pending verification blocks everything, also a manual check
+  // Manual check: no minimum interval and no backoff, but verify and brown-out still block
+  CHECK(otaGate(true, false, now, now - 10, 0, false, 0, true) == OTA_GATE_OK);
+  CHECK(otaGate(true, false, now, now - 10, 5, false, 0, true) == OTA_GATE_OK);
+  CHECK(otaGate(true, true, now, now - 10, 0, false, 0, true) == OTA_GATE_PENDING_VERIFY);
+  CHECK(otaGate(true, false, now, now - 10, 0, true, now - 3600, true) == OTA_GATE_BROWNOUT);
   CHECK(otaGate(true, true, now, 0, 0, false, 0) == OTA_GATE_PENDING_VERIFY);
   CHECK(otaGate(true, true, now, now - 86400, 0, false, 0) == OTA_GATE_PENDING_VERIFY);
   CHECK(otaGate(false, true, now, 0, 0, false, 0) == OTA_GATE_DISABLED);
