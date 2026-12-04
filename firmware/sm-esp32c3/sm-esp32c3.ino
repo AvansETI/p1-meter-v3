@@ -1949,6 +1949,11 @@ void handleApiStatus() {
   wifi["ssid"] = WiFi.SSID();
   wifi["rssi"] = WiFi.RSSI();
   wifi["ip"] = WiFi.localIP().toString();
+  wifi["gateway"] = WiFi.gatewayIP().toString();
+  JsonArray wifiDns = wifi["dns"].to<JsonArray>(); // DNS servers in use (0.0.0.0 = not set, left out)
+  for( uint8_t i = 0; i < 2; i++ ) {
+    if( WiFi.dnsIP(i) != IPAddress((uint32_t) 0) ) wifiDns.add(WiFi.dnsIP(i).toString());
+  }
 
   JsonObject mqtt = doc["mqtt"].to<JsonObject>();
   uint8_t activeServer = mqttFailover.activeServer();
