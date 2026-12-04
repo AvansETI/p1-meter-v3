@@ -85,6 +85,8 @@ td.lv{white-space:nowrap}
 <h3>Network</h3>
 <dl>
 <dt>WiFi</dt><dd id="wifi">-</dd>
+<dt>Gateway</dt><dd id="gw">-</dd>
+<dt>DNS servers</dt><dd id="dnsl">-</dd>
 <dt id="wchgt" class="hide">WiFi change</dt><dd id="wchg" class="hide">-</dd>
 </dl>
 <h3>MQTT</h3>
@@ -281,6 +283,8 @@ function status(){
   txt('sig',s.signature);
   var w=s.wifi;
   txt('wifi',(w.connected?w.ssid:'not connected')+' ('+w.rssi+' dBm), '+w.ip);
+  txt('gw',w.connected&&w.gateway?w.gateway:'-');
+  txt('dnsl',w.connected&&w.dns&&w.dns.length?w.dns.join(', '):'-');
   var c=s.wifi_change;
   $('wchg').classList.toggle('hide',!c);$('wchgt').classList.toggle('hide',!c);
   if(c)txt('wchg',(c.result==='ok'?'succeeded':'failed, back on the old network ('+c.reason+')')+', '+dur(s.uptime_s-c.at_s)+' ago');
