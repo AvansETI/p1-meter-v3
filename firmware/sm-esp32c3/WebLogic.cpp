@@ -319,3 +319,142 @@ WebWifiPhase webWifiNext(WebWifiPhase phase, WebWifiEvent event)
       return phase;
   }
 }
+
+bool webParseMeterIdent(const char *telegram, char *code, char *model)
+{
+  code[0] = '\0';
+  model[0] = '\0';
+  if( telegram == NULL || telegram[0] != '/' ) return false;
+  const char *p = telegram + 1;
+  for( int i = 0; i < 3; i++ ) { // Three letters
+    char ch = p[i];
+    bool letter = ( ch >= 'A' && ch <= 'Z' ) || ( ch >= 'a' && ch <= 'z' );
+    if( !letter ) return false;
+    code[i] = ch;
+  }
+  code[3] = '\0';
+  p += 4;                         // Skip the 3 letters and the baud rate character
+  if( p[-1] == '\0' ) { code[0] = '\0'; return false; }
+  if( *p == '\\' ) {              // "\2" marker of the enhanced identification
+    p++;
+    if( *p >= '0' && *p <= '9' ) p++;
+  }
+  size_t n = 0;
+  while( p[n] != '\0' && p[n] != '\r' && p[n] != '\n' && n < WEB_METER_MODEL_SIZE - 1 ) {
+    unsigned char ch = (unsigned char) p[n];
+    model[n] = ( ch >= 0x20 && ch < 0x7f ) ? (char) ch : '?';
+    n++;
+  }
+  model[n] = '\0';
+  return true;
+}
+
+const char *webMeterBrand(const char *code)
+{
+  static const struct { const char *id; const char *brand; } brands[] = {
+    { "ISK", "Iskra" }, { "KFM", "Kaifa" }, { "KMP", "Kamstrup" }, { "LGF", "Landis+Gyr" },
+  };
+  if( code == NULL || strlen(code) != 3 ) return NULL;
+  char up[4];
+  for( int i = 0; i < 3; i++ ) up[i] = ( code[i] >= 'a' && code[i] <= 'z' ) ? (char) (code[i] - 32) : code[i];
+  up[3] = '\0';
+  for( size_t i = 0; i < sizeof(brands) / sizeof(brands[0]); i++ ) {
+    if( strcmp(up, brands[i].id) == 0 ) return brands[i].brand;
+  }
+  return NULL;
+}
+
+void webQhInit(WebQuarterHistory *q)
+{
+  memset(q, 0, sizeof(*q));
+}
+
+static void qhPush(WebQuarterHistory *q, int32_t cons, int32_t prod)
+{
+  if( q->count == WEB_QH_SIZE ) {
+    memmove(q->cons, q->cons + 1, (WEB_QH_SIZE - 1) * sizeof(q->cons[0]));
+    memmove(q->prod, q->prod + 1, (WEB_QH_SIZE - 1) * sizeof(q->prod[0]));
+    q->first++;
+    q->count--;
+  }
+  q->cons[q->count] = cons;
+  q->prod[q->count] = prod;
+  q->count++;
+}
+
+void webQhUpdate(WebQuarterHistory *q, uint32_t unixS, uint32_t consWh, uint32_t prodWh)
+{
+  if( unixS == 0 ) return;
+  uint32_t quarter = unixS / 900;
+  uint32_t running = q->first + q->count;
+  if( !q->started || quarter < running ) {   // First telegram, or the clock stepped back: start again
+    webQhInit(q);
+    q->started = true;
+    q->partialFirst = true;
+    q->first = quarter;
+    q->startCons = consWh;
+    q->startProd = prodWh;
+    return;
+  }
+  if( quarter == running ) return;
+  if( quarter - running > WEB_QH_SIZE ) {                 // Longer ago than the window: all gaps
+    q->count = 0;
+    q->first = quarter - WEB_QH_SIZE;
+    for( int i = 0; i < WEB_QH_SIZE; i++ ) qhPush(q, WEB_QH_GAP, WEB_QH_GAP);
+  } else {
+    // The running quarter is finished: one bar when this is the next quarter and the quarter was complete
+    bool ok = ( quarter == running + 1 ) && !q->partialFirst && consWh >= q->startCons && prodWh >= q->startProd;
+    qhPush(q, ok ? (int32_t) (consWh - q->startCons) : WEB_QH_GAP, ok ? (int32_t) (prodWh - q->startProd) : WEB_QH_GAP);
+    for( uint32_t g = running + 1; g < quarter; g++ ) qhPush(q, WEB_QH_GAP, WEB_QH_GAP);  // Quarters without any telegram
+  }
+  q->partialFirst = false;
+  q->startCons = consWh;
+  q->startProd = prodWh;
+}
+
+int32_t webQhRunning(const WebQuarterHistory *q, uint32_t nowTotalWh, bool production)
+{
+  if( !q->started || q->partialFirst ) return WEB_QH_GAP;
+  uint32_t start = production ? q->startProd : q->startCons;
+  return nowTotalWh >= start ? (int32_t) (nowTotalWh - start) : WEB_QH_GAP;
+}
+
+// Value of "key(123.456*kWh)" in Wh, false when the key is missing or the value is malformed
+static bool p1RegisterWh(const char *telegram, const char *key, uint32_t *wh)
+{
+  const char *p = strstr(telegram, key);
+  if( p == NULL ) return false;
+  p += strlen(key);
+  if( *p != '(' ) return false;
+  p++;
+  uint32_t whole = 0, digits = 0;
+  while( *p >= '0' && *p <= '9' ) {
+    whole = whole * 10 + (uint32_t) (*p - '0');
+    if( ++digits > 7 ) return false;
+    p++;
+  }
+  if( digits == 0 ) return false;
+  uint32_t frac = 0, fd = 0;
+  if( *p == '.' ) {
+    p++;
+    while( *p >= '0' && *p <= '9' ) {
+      if( fd < 3 ) { frac = frac * 10 + (uint32_t) (*p - '0'); fd++; }
+      p++;
+    }
+  }
+  while( fd < 3 ) { frac *= 10; fd++; }
+  *wh = whole * 1000 + frac;
+  return true;
+}
+
+bool webParseP1Totals(const char *telegram, uint32_t *consWh, uint32_t *prodWh)
+{
+  if( telegram == NULL ) return false;
+  uint32_t c1, c2, p1, p2;
+  if( !p1RegisterWh(telegram, "1-0:1.8.1", &c1) || !p1RegisterWh(telegram, "1-0:1.8.2", &c2) ||
+      !p1RegisterWh(telegram, "1-0:2.8.1", &p1) || !p1RegisterWh(telegram, "1-0:2.8.2", &p2) ) return false;
+  *consWh = c1 + c2;
+  *prodWh = p1 + p2;
+  return true;
+}
+

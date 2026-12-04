@@ -101,6 +101,7 @@
 
 // Web interface: optional password, sessions, validation (V2.4)
 #include "WebAuth.h"
+#include "WebLogic.h"
 #include "WifiChange.h"
 #include "WebUi.h"
 
@@ -262,6 +263,10 @@ void webApiBegin(); // Register the /api/ routes (web section below)
 // Varibles to store the P1 data that is provided to the webpage
 char DSMRVersion[5] = "-";
 char DSMRTimestamp[14] = "-";
+uint32_t dataSampleTime[WEBSERVERDATALENGTH];           // Unix time of each sample, 0 = clock not synchronised
+WebQuarterHistory quarterHistory;                       // Delivery and return delivery per quarter of an hour
+uint32_t quarterLastConsWh = 0, quarterLastProdWh = 0;  // Meter totals (tariff 1 + 2) of the last telegram
+bool quarterTotalsValid = false;
 float dataActualPowerConsumption[WEBSERVERDATALENGTH];  // Actual power consumption kW
 float dataActualPowerProduction[WEBSERVERDATALENGTH];  // Actual power production kW
 float dataEnergyConsumption1[WEBSERVERDATALENGTH]; // Energy consumption 1 kWh
@@ -279,6 +284,9 @@ bool p1Silent = false;
 bool p1Overflow = false;
 uint32_t p1LastTelegramMs = 0;
 bool p1TelegramSeen = false;
+uint32_t p1TelegramCount = 0;                       // Telegrams received since start
+char p1MeterCode[WEB_METER_CODE_SIZE] = "";         // Manufacturer id from the identification line, e.g. "ISk"
+char p1MeterModel[WEB_METER_MODEL_SIZE] = "";       // e.g. "ME382-1003"
 
 /* Prototype FSM functions. */
 void start_pre(void);
@@ -812,8 +820,12 @@ Version :      DMK, Initial code
   if( true == capture_p1() ) {
     p1LastTelegramMs = millis();
     p1TelegramSeen = true;
+    p1TelegramCount++;
+    webParseMeterIdent(p1_buf, p1MeterCode, p1MeterModel);
     otaNotifyTelegram();
     p1_time = timeSyncUnix();
+    quarterTotalsValid = webParseP1Totals(p1_buf, &quarterLastConsWh, &quarterLastProdWh);
+    if( quarterTotalsValid ) webQhUpdate(&quarterHistory, p1_time, quarterLastConsWh, quarterLastProdWh);
     if( p1Silent ) {
       smLog(SM_LOG_INFO, "P1 telegrams received again");
       p1Silent = false;
@@ -1611,6 +1623,28 @@ void handleDataApi() {
   appendSeries(dataJson, "energy_consumption2", dataEnergyConsumption2);
   appendSeries(dataJson, "energy_production1", dataEnergyProduction1);
   appendSeries(dataJson, "energy_production2", dataEnergyProduction2);
+  // Time of each sample (unix, 0 = not known) for the time axis of the power chart
+  dataJson = dataJson + "\"sample_unix\":[";
+  for ( uint16_t i=0; i < webDataPointer; i++ ) {
+    if ( i > 0 ) dataJson = dataJson + ",";
+    dataJson = dataJson + dataSampleTime[i];
+  }
+  dataJson = dataJson + "],";
+  // Delivery and return delivery per quarter in kWh (null = unknown); the last value is the running quarter
+  if ( quarterHistory.started ) {
+    dataJson = dataJson + "\"quarters\":{\"start\":" + (quarterHistory.first * 900UL) + ",\"delivery\":[";
+    for ( int pass = 0; pass < 2; pass++ ) {
+      const int32_t *bars = pass == 0 ? quarterHistory.cons : quarterHistory.prod;
+      for ( uint32_t i=0; i <= quarterHistory.count; i++ ) {
+        int32_t wh = i < quarterHistory.count ? bars[i]
+                   : ( quarterTotalsValid ? webQhRunning(&quarterHistory, pass == 0 ? quarterLastConsWh : quarterLastProdWh, pass == 1) : WEB_QH_GAP );
+        if ( i > 0 ) dataJson = dataJson + ",";
+        if ( wh == WEB_QH_GAP ) dataJson = dataJson + "null"; else dataJson = dataJson + String(wh / 1000.0f, 3);
+      }
+      if ( pass == 0 ) dataJson = dataJson + "],\"return_delivery\":[";
+    }
+    dataJson = dataJson + "]},";
+  }
   dataJson = dataJson + "\"DSMRVersion\":\"" + DSMRVersion +
              "\",\"DSMRTimestamp\":\"" + DSMRTimestamp +
              "\",\"firmware_version\":\"" + FW_VERSION +
@@ -1799,6 +1833,15 @@ void handleApiStatus() {
     p1Status["last_telegram_s"] = nullptr;
   }
   p1Status["baud"] = atol(app_config.p1_baudrate);
+  p1Status["telegrams"] = p1TelegramCount;
+  if( p1MeterCode[0] != '\0' ) {
+    const char *brand = webMeterBrand(p1MeterCode);
+    p1Status["meter_brand"] = brand ? brand : p1MeterCode;
+    p1Status["meter_model"] = p1MeterModel;
+  } else {
+    p1Status["meter_brand"] = nullptr;
+    p1Status["meter_model"] = nullptr;
+  }
   // DSMR version from the telegram (field 1-3:0.2.8, for example "50" = DSMR 5.0), null until seen
   if( p1TelegramSeen && DSMRVersion[0] >= '0' && DSMRVersion[0] <= '9' ) {
     p1Status["dsmr"] = DSMRVersion;
@@ -2286,6 +2329,7 @@ void addWebDataP1(char* p1) {
 
   if ( webDataPointer == WEBSERVERDATALENGTH ) { // shift the values to the left
     for ( uint16_t i=0; i < WEBSERVERDATALENGTH - 1; i++ ) {
+      dataSampleTime[i] = dataSampleTime[i+1];
       dataActualPowerConsumption[i] = dataActualPowerConsumption[i+1];
       dataActualPowerProduction[i] = dataActualPowerProduction[i+1];
       dataEnergyConsumption1[i] = dataEnergyConsumption1[i+1];
@@ -2296,6 +2340,7 @@ void addWebDataP1(char* p1) {
     webDataPointer = WEBSERVERDATALENGTH - 1; // Set pointer to last element
   }
 
+  dataSampleTime[webDataPointer] = timeSyncUnix();
   bool found;
   size_t p1_length = strlen(p1);
   if ( p1_length < 24 ) { // V2.0: ignore incomplete telegrams

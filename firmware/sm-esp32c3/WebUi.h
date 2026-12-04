@@ -95,6 +95,8 @@ td.lv{white-space:nowrap}
 <h3>Meter data</h3>
 <dl>
 <dt>P1</dt><dd id="p1">-</dd>
+<dt>Meter</dt><dd id="meter">-</dd>
+<dt>Telegrams</dt><dd id="tcount">-</dd>
 <dt>DSMR version</dt><dd id="dsmr">-</dd>
 <dt>TCP data</dt><dd id="tcp">-</dd>
 </dl>
@@ -270,7 +272,9 @@ function status(){
   txt('mserver',m.host?m.host+':'+m.port:'-');
   txt('mqtt',(m.connected?'connected':'not connected')+', last publish '+(m.last_publish_s===null?'never':dur(m.last_publish_s)+' ago')+(m.last_error?', last error: '+m.last_error:''));
   txt('p1',(s.p1.last_telegram_s===null?'no telegram yet':'last telegram '+dur(s.p1.last_telegram_s)+' ago')+', '+s.p1.baud+' baud');
-  txt('dsmr',s.p1.dsmr?'DSMR '+(s.p1.dsmr.length===2?s.p1.dsmr.charAt(0)+'.'+s.p1.dsmr.charAt(1):s.p1.dsmr):'unknown (no telegram yet)');
+  txt('meter',s.p1.meter_brand?s.p1.meter_brand+(s.p1.meter_model?' '+s.p1.meter_model:''):'unknown (no telegram yet)');
+  txt('tcount',s.p1.telegrams+' since start');
+  txt('dsmr',s.p1.dsmr?'DSMR '+(s.p1.dsmr.length===2?s.p1.dsmr.charAt(0)+'.'+s.p1.dsmr.charAt(1):s.p1.dsmr):(s.p1.telegrams>0?'not reported by the meter (DSMR 3.0 or older)':'unknown (no telegram yet)'));
   txt('tcp','port '+s.tcp.port+', '+s.tcp.clients+' client(s)');
   txt('fw',s.firmware);
   txt('up',dur(s.uptime_s));
@@ -290,9 +294,9 @@ function showClock(){
 }
 
 var CH=[
- {title:'Power (kW)',s:[['power_consumption','Consumption','--c1'],['power_production','Production','--c2']]},
- {title:'Energy consumption (kWh)',s:[['energy_consumption1','Tariff 1','--c1'],['energy_consumption2','Tariff 2','--c4']]},
- {title:'Energy production (kWh)',s:[['energy_production1','Tariff 1','--c2'],['energy_production2','Tariff 2','--c3']]}
+ {title:'Power (kW)',t:'p_times',s:[['power_consumption','Delivery','--c1'],['power_production','Return delivery','--c2']]},
+ {title:'Delivery per quarter (kWh)',t:'q_times',bars:1,s:[['q_delivery','Delivery','--c1']]},
+ {title:'Return delivery per quarter (kWh)',t:'q_times',bars:1,s:[['q_return','Return delivery','--c2']]}
 ];
 function buildCharts(){
  var box=$('charts');
@@ -309,42 +313,78 @@ function buildCharts(){
   box.appendChild(cap);
  });
 }
+function hhmm(u){var t=new Date((u+tzShift*60)*1000);return ('0'+t.getUTCHours()).slice(-2)+':'+('0'+t.getUTCMinutes()).slice(-2)}
+function prep(d){
+ d.p_times=d.sample_unix||[];
+ var q=d.quarters;
+ if(q){
+  d.q_delivery=q.delivery;d.q_return=q.return_delivery;
+  d.q_times=q.delivery.map(function(v,i){return q.start+900*i});
+ }else{d.q_delivery=[];d.q_return=[];d.q_times=[]}
+}
 function draw(c,d){
  var cv=c.cv,dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;
  cv.width=w*dpr;cv.height=h*dpr;
  var g=cv.getContext('2d'),cs=getComputedStyle(document.body);
  g.scale(dpr,dpr);g.clearRect(0,0,w,h);
- var lo=Infinity,hi=-Infinity,n=0;
+ var lo=c.bars?0:Infinity,hi=-Infinity,n=0;
  c.s.forEach(function(s){
-  var a=d[s[0]]||[];n=Math.max(n,a.length);
-  a.forEach(function(v){if(v<lo)lo=v;if(v>hi)hi=v});
-  s[3].textContent=a.length?a[a.length-1]:'';
+  var a=d[s[0]]||[],last=null;n=Math.max(n,a.length);
+  a.forEach(function(v){if(v===null)return;last=v;if(v<lo)lo=v;if(v>hi)hi=v});
+  s[3].textContent=last===null?'':last;
  });
  var m=getComputedStyle(document.documentElement);
  g.font='11px system-ui,sans-serif';g.textBaseline='middle';
- if(n<2){g.fillStyle=m.getPropertyValue('--mut');g.fillText('No data yet',8,h/2);return}
+ if(n<(c.bars?1:2)||hi===-Infinity){g.fillStyle=m.getPropertyValue('--mut');g.fillText(c.bars?'No complete quarter yet':'No data yet',8,h/2);return}
  if(hi===lo){hi+=1;lo-=lo>0?1:0}
- var padL=46,padR=6,padT=8,padB=8,pw=w-padL-padR,ph=h-padT-padB;
+ var padL=46,padR=6,padT=8,padB=22,pw=w-padL-padR,ph=h-padT-padB;
  g.strokeStyle=m.getPropertyValue('--line');g.fillStyle=m.getPropertyValue('--mut');g.lineWidth=1;
  for(var i=0;i<=2;i++){
   var y=padT+ph*i/2,v=hi-(hi-lo)*i/2;
   g.beginPath();g.moveTo(padL,y);g.lineTo(w-padR,y);g.stroke();
-  g.fillText(v.toFixed(Math.abs(hi-lo)<10?2:0),2,y);
+  g.textAlign='left';g.fillText(v.toFixed(Math.abs(hi-lo)<10?2:0),2,y);
+ }
+ var xs=function(j){return c.bars?padL+pw*(j+0.5)/n:padL+pw*j/(n-1)};
+ // Time axis: labels at whole hours for the bars, evenly spread for the line chart
+ var T=d[c.t]||[];
+ if(T.length===n&&T[0]){
+  g.textAlign='center';g.fillStyle=m.getPropertyValue('--mut');
+  var step=c.bars?Math.max(1,Math.ceil(n/Math.max(2,Math.floor(pw/48)))):Math.max(1,Math.ceil(n/Math.max(2,Math.floor(pw/48))));
+  var lastX=-99;
+  for(var j=0;j<n;j++){
+   var onHour=c.bars?((T[j]+tzShift*60)%3600===0):(j%step===0);
+   if(!onHour)continue;
+   var x=xs(j);if(x-lastX<44||x<padL+14||x>w-padR-14)continue;
+   g.fillText(hhmm(T[j]),x,h-8);lastX=x;
+   g.beginPath();g.moveTo(x,padT+ph);g.lineTo(x,padT+ph+3);g.stroke();
+  }
+  g.textAlign='left';
  }
  c.s.forEach(function(s){
-  var a=d[s[0]]||[];if(a.length<2)return;
-  g.strokeStyle=m.getPropertyValue(s[2]);g.lineWidth=1.5;g.beginPath();
+  var a=d[s[0]]||[];if(!a.length)return;
+  g.strokeStyle=g.fillStyle=m.getPropertyValue(s[2]);g.lineWidth=1.5;
+  if(c.bars){
+   var bw=Math.max(1,Math.min(14,pw/n*0.8)),y0=padT+ph*(1-(0-lo)/(hi-lo));
+   a.forEach(function(v,j){
+    if(v===null)return;
+    var y=padT+ph*(1-(v-lo)/(hi-lo));
+    g.fillRect(xs(j)-bw/2,y,bw,Math.max(1,y0-y));
+   });
+   return;
+  }
+  if(a.length<2)return;
+  g.beginPath();
   a.forEach(function(v,j){
-   var x=padL+pw*j/(n-1),y=padT+ph*(1-(v-lo)/(hi-lo));
+   var x=xs(j),y=padT+ph*(1-(v-lo)/(hi-lo));
    if(j)g.lineTo(x,y);else g.moveTo(x,y);
   });
   g.stroke();
  });
 }
 var lastData=null;
-var DT=[['power_consumption','Power consumption','kW'],['power_production','Power production','kW'],
- ['energy_consumption1','Energy consumption, tariff 1','kWh'],['energy_consumption2','Energy consumption, tariff 2','kWh'],
- ['energy_production1','Energy production, tariff 1','kWh'],['energy_production2','Energy production, tariff 2','kWh']];
+var DT=[['power_consumption','Delivery power','kW'],['power_production','Return delivery power','kW'],
+ ['energy_consumption1','Delivery, tariff 1','kWh'],['energy_consumption2','Delivery, tariff 2','kWh'],
+ ['energy_production1','Return delivery, tariff 1','kWh'],['energy_production2','Return delivery, tariff 2','kWh']];
 function row(tb,k,v,u){
  var tr=document.createElement('tr'),a=document.createElement('th'),b=document.createElement('td');
  a.textContent=k;b.textContent=v+(u&&v!=='-'?' '+u:'');b.className='num';
@@ -353,8 +393,10 @@ function row(tb,k,v,u){
 function showData(d){
  var tb=$('dtab').tBodies[0];tb.textContent='';
  DT.forEach(function(r){var a=d[r[0]];row(tb,r[1],a&&a.length?a[a.length-1]:'-',r[2])});
- row(tb,'DSMR version',d.DSMRVersion||'-','');
- row(tb,'DSMR timestamp',d.DSMRTimestamp||'-','');
+ var seen=!!(d.power_consumption&&d.power_consumption.length),dv=d.DSMRVersion,dt=d.DSMRTimestamp;
+ var none=seen?'not reported by the meter':'-';
+ row(tb,'DSMR version',dv&&dv!=='-'?'DSMR '+(dv.length===2?dv.charAt(0)+'.'+dv.charAt(1):dv):none,'');
+ row(tb,'DSMR timestamp',dt&&dt!=='-'?dt:none,'');
  row(tb,'Firmware',d.firmware_version||'-','');
  row(tb,'Kit time',d.timestamp?d.timestamp.replace('T',' '):'not synchronised','');
 }
@@ -384,14 +426,14 @@ function showTab(name){
 }
 function data(){
  fetch('/data',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
-  lastData=d;
-  if(curTab==='dashboard')CH.forEach(function(c){draw(c,d)});
-  if(curTab==='data')showData(d);
+  lastData=d;prep(d);
   if(d.time_synced&&d.unix){
    var m=/([+-])(\d\d):(\d\d)$/.exec(d.timestamp||'');
    tzShift=m?(m[1]==='-'?-1:1)*(parseInt(m[2],10)*60+parseInt(m[3],10)):0;
    clockBase=d.unix;clockAt=Date.now();
   }else clockBase=null;
+  if(curTab==='dashboard')CH.forEach(function(c){draw(c,d)});
+  if(curTab==='data')showData(d);
   showClock();
  }).catch(function(){});
 }

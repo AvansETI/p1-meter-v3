@@ -7,6 +7,16 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+### Added
+- Status page: a counter of the telegrams received since start, and the brand and model of the smart meter, read from the identification line of the telegram (for example "Iskra ME382-1003"). `GET /api/status` has `p1.telegrams`, `p1.meter_brand` and `p1.meter_model`.
+
+- Dashboard: the time on the x-axis of all charts, and bars per quarter of an hour for delivery and return delivery (both tariffs added up), 24 hours. The quarter history lives in RAM, so it starts empty after a restart; the quarter in which the kit started and quarters with missing telegrams stay empty. `GET /data` has `sample_unix` and `quarters`.
+- The web interface says "delivery" and "return delivery" instead of consumption and production.
+
+### Fixed
+- Data tab: the DSMR version and timestamp now say "not reported by the meter" when the meter does not send them (DSMR 3.0 and older), instead of "-".
+- Status page: a meter that does not send the DSMR version field (DSMR 3.0 and older) showed "unknown (no telegram yet)" although telegrams came in. It now says that the meter does not report a version.
+
 ## [2026.12.8] - 2026-12-03
 
 Firmware V2.10 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1).
