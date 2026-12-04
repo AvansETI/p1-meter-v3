@@ -12,6 +12,11 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.11b4] - 2026-12-04
+
+### Changed
+- Web interface dashboard: the power chart is one net line (delivery positive, return delivery negative) and the energy per quarter is one chart with delivery as bars above and return delivery as bars below a visible zero line (#54).
+
 ## [2026.12.11b3] - 2026-12-04
 
 ### Fixed
