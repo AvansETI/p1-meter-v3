@@ -334,62 +334,75 @@ function showClock(){
 }
 
 var CH=[
- {title:'Power (kW)',t:'p_times',s:[['power_consumption','Delivery','--c1'],['power_production','Return delivery','--c2']]},
- {title:'Delivery per quarter (kWh)',t:'q_times',bars:1,s:[['q_delivery','Delivery','--c1']]},
- {title:'Return delivery per quarter (kWh)',t:'q_times',bars:1,s:[['q_return','Return delivery','--c2']]}
+ {title:'Power (kW)',t:'p_times',s:[['p_net']],v:[['p_net','kW']]},
+ {title:'Energy per quarter (kWh)',t:'q_times',bars:1,s:[['q_delivery','--c1'],['q_ret_neg','--c2']],v:[['q_delivery','kWh'],['q_ret_neg','kWh']]}
 ];
+var CAP=[['+ delivery (from the grid)','--c1'],['- return delivery (to the grid)','--c2']];
+function sg(v,p){return (v>0?'+':'')+(p===undefined?v:v.toFixed(p))}
 function buildCharts(){
  var box=$('charts');
- CH.forEach(function(c,i){
+ CH.forEach(function(c){
   var h=document.createElement('h3');h.textContent=c.title;box.appendChild(h);
   c.cv=document.createElement('canvas');box.appendChild(c.cv);
-  var cap=document.createElement('div');cap.className='cap';
-  c.s.forEach(function(s){
-   var sp=document.createElement('span'),k=document.createElement('i');
-   k.style.background='var('+s[2]+')';sp.appendChild(k);
-   sp.appendChild(document.createTextNode(s[1]));cap.appendChild(sp);
-   s.push(document.createElement('b'));sp.appendChild(document.createTextNode(' '));sp.appendChild(s[3]);
+  var cap=document.createElement('div');cap.className='cap';c.vb=[];
+  CAP.forEach(function(k,i){
+   var sp=document.createElement('span'),e=document.createElement('i');
+   e.style.background='var('+k[1]+')';sp.appendChild(e);
+   sp.appendChild(document.createTextNode(k[0]));
+   if(c.bars){var b=document.createElement('b');sp.appendChild(document.createTextNode(' '));sp.appendChild(b);c.vb.push(b)}
+   cap.appendChild(sp);
   });
+  if(!c.bars){var sp=document.createElement('span'),b=document.createElement('b');sp.appendChild(document.createTextNode('now '));sp.appendChild(b);cap.appendChild(sp);c.vb.push(b)}
   box.appendChild(cap);
  });
 }
 function hhmm(u){var t=new Date((u+tzShift*60)*1000);return ('0'+t.getUTCHours()).slice(-2)+':'+('0'+t.getUTCMinutes()).slice(-2)}
 function prep(d){
+ var a=d.power_consumption||[],b=d.power_production||[];
  d.p_times=d.sample_unix||[];
+ d.p_net=a.map(function(v,i){return v===null||b[i]===null||b[i]===undefined?null:Math.round((v-b[i])*1e3)/1e3});
  var q=d.quarters;
  if(q){
-  d.q_delivery=q.delivery;d.q_return=q.return_delivery;
+  d.q_delivery=q.delivery;
+  d.q_ret_neg=q.return_delivery.map(function(v){return v===null?null:-v});
   d.q_times=q.delivery.map(function(v,i){return q.start+900*i});
- }else{d.q_delivery=[];d.q_return=[];d.q_times=[]}
+ }else{d.q_delivery=[];d.q_ret_neg=[];d.q_times=[]}
 }
 function draw(c,d){
  var cv=c.cv,dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;
  cv.width=w*dpr;cv.height=h*dpr;
  var g=cv.getContext('2d'),cs=getComputedStyle(document.body);
  g.scale(dpr,dpr);g.clearRect(0,0,w,h);
- var lo=c.bars?0:Infinity,hi=-Infinity,n=0;
+ var lo=0,hi=0,n=0,any=0;
  c.s.forEach(function(s){
-  var a=d[s[0]]||[],last=null;n=Math.max(n,a.length);
-  a.forEach(function(v){if(v===null)return;last=v;if(v<lo)lo=v;if(v>hi)hi=v});
-  s[3].textContent=last===null?'':last;
+  var a=d[s[0]]||[];n=Math.max(n,a.length);
+  a.forEach(function(v){if(v===null)return;any=1;if(v<lo)lo=v;if(v>hi)hi=v});
  });
- var m=getComputedStyle(document.documentElement);
+ c.v.forEach(function(k,i){
+  var a=d[k[0]]||[],l=a.length?a[a.length-1]:null;
+  c.vb[i].textContent=l===null?'':sg(l)+' '+k[1];
+ });
+ var m=getComputedStyle(document.documentElement),C=function(k){return m.getPropertyValue(k)};
  g.font='11px system-ui,sans-serif';g.textBaseline='middle';
- if(n<(c.bars?1:2)||hi===-Infinity){g.fillStyle=m.getPropertyValue('--mut');g.fillText(c.bars?'No complete quarter yet':'No data yet',8,h/2);return}
- if(hi===lo){hi+=1;lo-=lo>0?1:0}
+ if(n<(c.bars?1:2)||!any){g.fillStyle=C('--mut');g.fillText(c.bars?'No complete quarter yet':'No data yet',8,h/2);return}
+ if(hi===lo)hi=1;
  var padL=46,padR=6,padT=8,padB=22,pw=w-padL-padR,ph=h-padT-padB;
- g.strokeStyle=m.getPropertyValue('--line');g.fillStyle=m.getPropertyValue('--mut');g.lineWidth=1;
- for(var i=0;i<=2;i++){
-  var y=padT+ph*i/2,v=hi-(hi-lo)*i/2;
-  g.beginPath();g.moveTo(padL,y);g.lineTo(w-padR,y);g.stroke();
-  g.textAlign='left';g.fillText(v.toFixed(Math.abs(hi-lo)<10?2:0),2,y);
- }
+ var ys=function(v){return padT+ph*(1-(v-lo)/(hi-lo))},y0=ys(0),dp=hi-lo<10?2:0;
+ g.strokeStyle=C('--line');g.fillStyle=C('--mut');g.lineWidth=1;g.textAlign='left';
+ [hi,lo].forEach(function(v){
+  if(!v)return;
+  var y=ys(v);g.beginPath();g.moveTo(padL,y);g.lineTo(w-padR,y);g.stroke();
+  g.fillText(sg(v,dp),2,y);
+ });
+ g.strokeStyle=C('--fg');g.lineWidth=2;
+ g.beginPath();g.moveTo(padL,y0);g.lineTo(w-padR,y0);g.stroke();
+ g.fillText('0',2,y0);g.lineWidth=1;
  var xs=function(j){return c.bars?padL+pw*(j+0.5)/n:padL+pw*j/(n-1)};
  // Time axis: labels at whole hours for the bars, evenly spread for the line chart
  var T=d[c.t]||[];
  if(T.length===n&&T[0]){
-  g.textAlign='center';g.fillStyle=m.getPropertyValue('--mut');
-  var step=c.bars?Math.max(1,Math.ceil(n/Math.max(2,Math.floor(pw/48)))):Math.max(1,Math.ceil(n/Math.max(2,Math.floor(pw/48))));
+  g.textAlign='center';g.strokeStyle=C('--line');g.fillStyle=C('--mut');
+  var step=Math.max(1,Math.ceil(n/Math.max(2,Math.floor(pw/48))));
   var lastX=-99;
   for(var j=0;j<n;j++){
    var onHour=c.bars?((T[j]+tzShift*60)%3600===0):(j%step===0);
@@ -400,25 +413,28 @@ function draw(c,d){
   }
   g.textAlign='left';
  }
- c.s.forEach(function(s){
-  var a=d[s[0]]||[];if(!a.length)return;
-  g.strokeStyle=g.fillStyle=m.getPropertyValue(s[2]);g.lineWidth=1.5;
-  if(c.bars){
-   var bw=Math.max(1,Math.min(14,pw/n*0.8)),y0=padT+ph*(1-(0-lo)/(hi-lo));
-   a.forEach(function(v,j){
+ if(c.bars){
+  var bw=Math.max(1,Math.min(14,pw/n*0.8));
+  c.s.forEach(function(s){
+   g.fillStyle=C(s[1]);
+   (d[s[0]]||[]).forEach(function(v,j){
     if(v===null)return;
-    var y=padT+ph*(1-(v-lo)/(hi-lo));
-    g.fillRect(xs(j)-bw/2,y,bw,Math.max(1,y0-y));
+    var y=ys(v);g.fillRect(xs(j)-bw/2,Math.min(y,y0),bw,Math.max(1,Math.abs(y0-y)));
    });
-   return;
-  }
-  if(a.length<2)return;
-  g.beginPath();
-  a.forEach(function(v,j){
-   var x=xs(j),y=padT+ph*(1-(v-lo)/(hi-lo));
-   if(j)g.lineTo(x,y);else g.moveTo(x,y);
   });
-  g.stroke();
+  return;
+ }
+ var a=d[c.s[0][0]],seg=function(x1,y1,x2,y2,pos){
+  g.strokeStyle=C(pos?'--c1':'--c2');g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke();
+ };
+ g.lineWidth=1.5;
+ a.forEach(function(v,j){
+  var p=a[j-1];if(!j||v===null||p===null)return;
+  var x1=xs(j-1),x2=xs(j),y1=ys(p),y2=ys(v);
+  if(p*v<0){
+   var xc=x1+(x2-x1)*p/(p-v);
+   seg(x1,y1,xc,y0,p>0);seg(xc,y0,x2,y2,v>0);
+  }else seg(x1,y1,x2,y2,(v||p)>0||(!v&&!p));
  });
 }
 var lastData=null;
