@@ -17,7 +17,7 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ### Changed
 - Status page: the Network section shows the gateway and the DNS servers in use (`wifi.gateway` and `wifi.dns` in `/api/status`).
-- WiFi configuration portal: the MQTT server (primary and secondary) and baud rate fields are removed. The portal asks for WiFi and the update settings only; the MQTT servers and the baud rate are set on the Settings page of the web interface, and an existing configuration is kept.
+- WiFi configuration portal: it only asks for the WiFi network now. The MQTT server (primary and secondary), baud rate and update settings fields and the EMON ID text are removed; these are set on the Settings page of the web interface and the EMON ID is shown on the Status tab. Existing settings are kept, a new kit starts with the defaults (default MQTT server, 115200 baud, automatic updates on, channel stable).
 
 ## [2026.12.11b2] - 2026-12-04
 
