@@ -467,11 +467,8 @@ bool webP1MeterConnected(bool telegramSeen, uint32_t sinceLastMs, uint32_t silen
   return telegramSeen && sinceLastMs <= silenceLimitMs;
 }
 
-// Baud rate of a search step: the configured one first (a cable that was just plugged in), then the
-// other one, alternating
-long webP1ScanBaud(long configured, uint8_t step)
+// Baud rate of a search step: 115200 first, then alternating with 9600
+long webP1ScanBaud(uint8_t step)
 {
-  long first = webValidBaud(configured) ? configured : 115200;
-  long other = ( first == 115200 ) ? 9600 : 115200;
-  return ( step % 2 == 0 ) ? first : other;
+  return ( step % 2 == 0 ) ? 115200 : 9600;
 }

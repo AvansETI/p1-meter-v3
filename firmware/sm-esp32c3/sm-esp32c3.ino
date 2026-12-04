@@ -2084,15 +2084,15 @@ void handleApiSettingsWifi() {
 /******************************************************************
 *
 * Meter search (V2.12): "Check for meter" on the status page. Only when no meter is connected. The
-* UART listens at each baud rate of the DSMR specs in turn (WEB_P1_SCAN_STEP_MS per step, three rounds)
-* until a telegram is read; that baud rate is then saved. Without a telegram the configured baud rate
+* UART listens at each baud rate of the DSMR specs in turn, starting at 115200 (WEB_P1_SCAN_STEP_MS per
+* step, WEB_P1_SCAN_STEPS steps) until a telegram is read; that baud rate is then saved. Without a telegram the configured baud rate
 * is restored.
 *
 ******************************************************************/
 static void p1ScanApply(uint8_t step)
 {
   p1ScanStep = step;
-  p1ScanBaud = webP1ScanBaud(atol(app_config.p1_baudrate), step);
+  p1ScanBaud = webP1ScanBaud(step);
   p1ScanStepMs = millis();
   Serial1.end();
   p1_uart_begin_baud(p1ScanBaud);
