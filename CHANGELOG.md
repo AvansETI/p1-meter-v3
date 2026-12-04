@@ -32,7 +32,7 @@ Firmware V2.12 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1), first beta of 20
 - WiFi power save (modem sleep) is off. With it on, a kit lost its MQTT connection every few minutes and DNS and NTP answers came late. The average WiFi current is higher without power save. A kit that is powered from a DSMR 4.2.2 meter (100 mA) has little margin; with a 5 V adapter or USB this is not an issue (see `hardware/docs/verification.md`).
 - "Check for update now" only looks in the selected channel and shows the version found; it no longer installs by itself (the automatic check still does).
 - The update channel `prerelease` is now `beta`; kits that stored `prerelease` keep working. The site publishes
-  `beta.json` and, for kits that are not updated yet, an identical `prerelease.json`. On the `stable` channel a
+  `beta.json` and, for kits up to 2026.12.9 (which cannot read a beta version), a `prerelease.json` that is a copy of `stable.json`. On the `stable` channel a
   beta in the manifest is refused.
 - The web interface warns that a beta is a test version that has not been approved yet.
 

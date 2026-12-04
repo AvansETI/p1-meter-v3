@@ -427,7 +427,8 @@ jobs:
           cp firmware/sm-esp32c3/release-signing.pub _site/release-signing.pub
 
           # OTA manifests per channel: stable = newest final release, beta = newest of any kind (beta or release).
-          # prerelease.json is the old name of beta.json: kits from before the beta channel still ask for it.
+          # prerelease.json is what firmware up to 2026.12.9 asks for on its "prerelease" channel. Those
+          # kits cannot read a beta version ("invalid manifest version"), so it is a copy of stable.json.
           # The pages artifact replaces the whole site, so the files of those releases are included.
           python3 - <<'PY'
           import json, os, re, subprocess
@@ -477,7 +478,7 @@ jobs:
                   m = load(t)
                   if m is None:
                       continue
-                  names_out = ["stable"] if channel == "stable" else ["beta", "prerelease"]
+                  names_out = ["stable", "prerelease"] if channel == "stable" else ["beta"]
                   for path in [p for n in names_out for p in (f"_site/ota/{n}.json", f"_site/{n}.json")]:
                       with open(path, "w") as f:
                           json.dump(absolute(t, json.loads(json.dumps(m))), f, indent=2)

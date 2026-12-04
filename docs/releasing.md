@@ -86,3 +86,10 @@ Check: `https://avanseti.github.io/p1-meter-v3/stable.json` shows `2026.12.10`, 
 
 - Environment `acceptance`: required reviewer = the owner, deployment branch `main` only.
 - Environment `release` (signing key secret `RELEASE_SIGNING_KEY`): deployment tags `20??.*.*`, which includes betas.
+
+## First beta on a kit with firmware 2026.12.9 or older
+
+Those kits cannot read a beta version (they report "invalid manifest version"), so a beta does not reach them over the
+air; their `prerelease` channel follows the stable release. Flash the beta once with the web flasher
+(https://avanseti.github.io/p1-meter-v3/, choose the beta, **do not** tick "erase" so the WiFi and MQTT settings stay),
+then set the channel to `beta` in Settings. From then on betas arrive over the air.
