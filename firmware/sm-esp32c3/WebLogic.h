@@ -42,6 +42,7 @@ bool webValidMqttHost(const char *host);    // 1-127 characters of A-Z a-z 0-9 .
 bool webValidMqttPort(long port);           // 1-65535
 bool webValidMqttUser(const char *user);    // 0-31 printable characters
 bool webValidMqttPassword(const char *pw);  // 0-31 printable characters
+bool webMqttServersDistinct(const char *host1, long port1, const char *host2, long port2); // Different host (case-insensitive) or port
 bool webValidChannel(const char *channel);  // "stable", "beta" or the old name "prerelease"
 
 // Meter search ("Check for meter"): the UART listens at each baud rate of the DSMR specs in turn

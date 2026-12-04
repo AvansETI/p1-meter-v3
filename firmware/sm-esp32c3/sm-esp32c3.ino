@@ -104,6 +104,9 @@
 #include "WebAuth.h"
 #include "WebLogic.h"
 #include "WifiChange.h"
+
+// Failover between two MQTT servers (#12)
+#include "MqttFailover.h"
 #include "WebUi.h"
 
 // Release version (YEAR.MONTH.N), set by the release build with -DFW_VERSION
@@ -195,6 +198,10 @@ typedef struct {
    char     mqtt_topic[MQTT_TOPIC_STRING_LENGTH];
    char     mqtt_remote_host[MQTT_REMOTE_HOST_LENGTH];
    char     mqtt_remote_port[MQTT_REMOTE_PORT_LENGTH];
+   char     mqtt2_username[MQTT_USERNAME_LENGTH];     // Secondary server, empty host = none
+   char     mqtt2_password[MQTT_PASSWORD_LENGTH];
+   char     mqtt2_remote_host[MQTT_REMOTE_HOST_LENGTH];
+   char     mqtt2_remote_port[MQTT_REMOTE_PORT_LENGTH];
    char     p1_baudrate[P1_BAUDRATE_LENGTH];
    uint16_t tcp_port;  // Key TCP_PORT of the config file, missing = TCP_PORT_DEFAULT
 } APP_CONFIG_STRUCT;
@@ -211,6 +218,7 @@ uint32_t p1_time = 0; // Unix time (UTC, s) at which p1_buf was received, 0 = ti
 // escaping of the line endings (\r\n) can take up to twice P1_MAX_DATAGRAM_SIZE.
 #define MQTT_CLIENT_BUFFER_SIZE (2 * P1_MAX_DATAGRAM_SIZE + 256)
 esp_mqtt_client_handle_t mqttClient = NULL;
+MqttFailover mqttFailover; // Which server the client uses, fed from loop() and mqtt_heartbeat()
 // Status led while initialising (see initBlinkBegin())
 #define INIT_BLINK_MAX_MS 120000UL
 static bool initBlinkActive = false, initBlinkOn = false;
@@ -310,6 +318,14 @@ void idle_post(void);
 void mqtt_pre(void);
 void mqtt_heartbeat(void);
 void mqtt_post(void);
+
+void mqtt_init(uint8_t server);
+const char *mqtt_role(uint8_t server);
+const char *mqtt_server_host(uint8_t server);
+const char *mqtt_server_port(uint8_t server);
+void validateSecondaryMqtt(void);
+void mqtt_failover_update(void);
+bool mqtt_secondary_configured(void);
 
 /* Define FSM (states, events) */
 typedef enum { EV_P1_AVAILABLE, EV_IDLE } ENUM_EVENT;
@@ -545,12 +561,22 @@ Version :      DMK, Initial code
   WiFiManagerParameter custom_mqtt_password("mqtt_password", "Password", app_config.mqtt_password, MQTT_PASSWORD_LENGTH);
   WiFiManagerParameter custom_mqtt_remote_host("mqtt_remote_host", "Host", app_config.mqtt_remote_host, MQTT_REMOTE_HOST_LENGTH);
   WiFiManagerParameter custom_mqtt_remote_port("mqtt_remote_port", "Port", app_config.mqtt_remote_port, MQTT_REMOTE_PORT_LENGTH);
+  WiFiManagerParameter wmp_text2("<br/>Secondary MQTT server (optional):</br>");
+  WiFiManagerParameter custom_mqtt2_username("mqtt2_username", "Username", app_config.mqtt2_username, MQTT_USERNAME_LENGTH);
+  WiFiManagerParameter custom_mqtt2_password("mqtt2_password", "Password", app_config.mqtt2_password, MQTT_PASSWORD_LENGTH);
+  WiFiManagerParameter custom_mqtt2_remote_host("mqtt2_remote_host", "Host", app_config.mqtt2_remote_host, MQTT_REMOTE_HOST_LENGTH);
+  WiFiManagerParameter custom_mqtt2_remote_port("mqtt2_remote_port", "Port", app_config.mqtt2_remote_port, MQTT_REMOTE_PORT_LENGTH);
   WiFiManagerParameter custom_p1_baudrate("p1_baudrate", "Baudrate", app_config.p1_baudrate, P1_BAUDRATE_LENGTH);
 
   wifiManager.addParameter(&custom_mqtt_username);
   wifiManager.addParameter(&custom_mqtt_password);
   wifiManager.addParameter(&custom_mqtt_remote_host);
   wifiManager.addParameter(&custom_mqtt_remote_port);
+  wifiManager.addParameter(&wmp_text2);
+  wifiManager.addParameter(&custom_mqtt2_username);
+  wifiManager.addParameter(&custom_mqtt2_password);
+  wifiManager.addParameter(&custom_mqtt2_remote_host);
+  wifiManager.addParameter(&custom_mqtt2_remote_port);
   wifiManager.addParameter(&custom_p1_baudrate);
 
   // Automatic updates (V2.2), stored by otaSaveSettings() in the NVS namespace "ota"
@@ -670,6 +696,11 @@ Version :      DMK, Initial code
     strlcpy(app_config.mqtt_password, custom_mqtt_password.getValue(), MQTT_PASSWORD_LENGTH);
     strlcpy(app_config.mqtt_remote_host, custom_mqtt_remote_host.getValue(), MQTT_REMOTE_HOST_LENGTH);
     strlcpy(app_config.mqtt_remote_port, custom_mqtt_remote_port.getValue(), MQTT_REMOTE_PORT_LENGTH);
+    strlcpy(app_config.mqtt2_username, custom_mqtt2_username.getValue(), MQTT_USERNAME_LENGTH);
+    strlcpy(app_config.mqtt2_password, custom_mqtt2_password.getValue(), MQTT_PASSWORD_LENGTH);
+    strlcpy(app_config.mqtt2_remote_host, custom_mqtt2_remote_host.getValue(), MQTT_REMOTE_HOST_LENGTH);
+    strlcpy(app_config.mqtt2_remote_port, custom_mqtt2_remote_port.getValue(), MQTT_REMOTE_PORT_LENGTH);
+    validateSecondaryMqtt();
     strlcpy(app_config.p1_baudrate, custom_p1_baudrate.getValue(), P1_BAUDRATE_LENGTH);
     if( !writeAppConfig(&app_config) ) {
       smLog(SM_LOG_ERROR, "Could not save the configuration");
@@ -680,7 +711,8 @@ Version :      DMK, Initial code
   // Update check before MQTT starts (hard 5 s budget, nothing at all when auto-update is off)
   otaBootCheck();
 
-  mqtt_init();
+  mqttFailover.init(mqtt_secondary_configured(), millis());
+  mqtt_init(mqttFailover.activeServer());
 
   // Setup TCP/IP server
   tcpServer.begin(app_config.tcp_port);
@@ -719,6 +751,13 @@ Version :      DMK, Initial code
   Serial.printf("\tmqtt_topic      : %s\n", mqtt_topic);
   Serial.printf("\tmqtt_remote_host: %s\n", app_config.mqtt_remote_host);
   Serial.printf("\tmqtt_remote_port: %s\n", app_config.mqtt_remote_port);
+  if( mqtt_secondary_configured() ) {
+    Serial.printf("\tmqtt2_username  : %s\n", app_config.mqtt2_username);
+    Serial.printf("\tmqtt2_remote_host: %s\n", app_config.mqtt2_remote_host);
+    Serial.printf("\tmqtt2_remote_port: %s\n", app_config.mqtt2_remote_port);
+  } else {
+    Serial.printf("\tmqtt2 (secondary): none\n");
+  }
   Serial.printf("\tIP address      : %s\n", WiFi.localIP().toString().c_str());
 
   Serial.printf("DSMR settings\n");
@@ -804,6 +843,7 @@ Version :      DMK, Initial code
 
     // The MQTT client runs in its own task and reconnects by itself; only log its events here
     mqtt_log_events();
+    mqtt_failover_update();
 
     // Handle HTTP web server (mDNS runs in its own task on the ESP32)
     server.handleClient(); // Listen for HTTP requests from clients
@@ -994,27 +1034,139 @@ Version :   V2.1
   }
   mqttEventFlags &= ~flags;
 
+  const char *role = mqtt_role(mqttFailover.activeServer());
+  const char *host = mqtt_server_host(mqttFailover.activeServer());
+  const char *port = mqtt_server_port(mqttFailover.activeServer());
+  uint32_t now = millis();
+
   if( flags & MQTT_EV_ERROR ) {
-    smLog(SM_LOG_ERROR, "MQTT error type %d, code %d, retry in %d s", mqttErrorType, mqttErrorCode, MQTT_RETRY_TIMEOUT / 1000);
+    mqttFailover.onError(mqttErrorCode);
+    smLog(SM_LOG_ERROR, "MQTT %s %s:%s error type %d, code %d, retry in %d s", role, host, port,
+          mqttErrorType, mqttErrorCode, (int) (mqttFailover.reconnectTimeoutMs() / 1000));
   }
   if( flags & MQTT_EV_DISCONNECTED ) {
-    smLog(SM_LOG_WARNING, "MQTT disconnected from %s:%s", app_config.mqtt_remote_host, app_config.mqtt_remote_port);
+    mqttFailover.onDisconnected(now);
+    smLog(SM_LOG_WARNING, "MQTT disconnected from %s %s:%s", role, host, port);
     smartLedFlash(RED); // Added to see when MQTT is not connected (#26)
   }
   if( flags & MQTT_EV_CONNECTED ) {
-    smLog(SM_LOG_INFO, "MQTT connected to %s:%s", app_config.mqtt_remote_host, app_config.mqtt_remote_port);
+    bool probe = mqttFailover.isProbing();
+    mqttFailover.onConnected(now);
+    if( probe ) {
+      smLog(SM_LOG_INFO, "MQTT primary reachable again, switching back");
+    }
+    smLog(SM_LOG_INFO, "MQTT connected to %s %s:%s", role, host, port);
   }
 }
 
 /******************************************************************/
-void mqtt_init()
+const char *mqtt_role(uint8_t server)
+{
+  return server == 0 ? "primary" : "secondary";
+}
+
+const char *mqtt_server_host(uint8_t server)
+{
+  return server == 0 ? app_config.mqtt_remote_host : app_config.mqtt2_remote_host;
+}
+
+const char *mqtt_server_port(uint8_t server)
+{
+  return server == 0 ? app_config.mqtt_remote_port : app_config.mqtt2_remote_port;
+}
+
+bool mqtt_secondary_configured(void)
+{
+  return app_config.mqtt2_remote_host[0] != '\0';
+}
+
+/******************************************************************/
+void validateSecondaryMqtt(void)
 /*
-short:      (Re)start the MQTT client with the settings of app_config
+short:      Check the secondary server of app_config (portal input); an invalid or identical one is cleared
 inputs:
+outputs:
+notes:      An empty host means no secondary. The log never contains the values (password).
+Version :   V2.5
+*******************************************************************/
+{
+  if( app_config.mqtt2_remote_host[0] != '\0' ) {
+    char *end = NULL;
+    long port = strtol(app_config.mqtt2_remote_port, &end, 10);
+    long port1 = atol(app_config.mqtt_remote_port);
+    const char *problem = NULL;
+    if( !webValidMqttHost(app_config.mqtt2_remote_host) ) {
+      problem = "invalid host";
+    } else if( end == app_config.mqtt2_remote_port || *end != '\0' || !webValidMqttPort(port) ) {
+      problem = "invalid port";
+    } else if( !webValidMqttUser(app_config.mqtt2_username) ) {
+      problem = "invalid user";
+    } else if( !webValidMqttPassword(app_config.mqtt2_password) ) {
+      problem = "invalid password";
+    } else if( !webMqttServersDistinct(app_config.mqtt_remote_host, port1, app_config.mqtt2_remote_host, port) ) {
+      problem = "same as the primary server";
+    }
+    if( problem == NULL ) {
+      return;
+    }
+    smLog(SM_LOG_WARNING, "Secondary MQTT server dropped: %s", problem);
+  }
+  app_config.mqtt2_username[0] = '\0';
+  app_config.mqtt2_password[0] = '\0';
+  app_config.mqtt2_remote_host[0] = '\0';
+  app_config.mqtt2_remote_port[0] = '\0';
+}
+
+/******************************************************************/
+void mqtt_failover_update(void)
+/*
+short:      Let the failover state machine decide and switch the client to the other server
+inputs:
+outputs:
+notes:      Called from loop(); one log entry per switch with the reason
+Version :   V2.5
+*******************************************************************/
+{
+  MqttFailoverDecision d = mqttFailover.update(millis());
+  if( d.action == MQTTF_NONE ) {
+    return;
+  }
+  uint8_t to = ( d.action == MQTTF_SWITCH_TO_SECONDARY ) ? 1 : 0;
+  const char *from = mqtt_role(1 - to);
+  const char *target = mqtt_role(to);
+
+  switch( d.reason ) {
+    case MQTTF_REASON_UNREACHABLE:
+      smLog(SM_LOG_WARNING, "MQTT %s unreachable (state %d), switching to %s", from, mqttFailover.getLastError(), target);
+      break;
+    case MQTTF_REASON_PUBLISH_FAILED:
+      smLog(SM_LOG_WARNING, "MQTT %s publish failed %d times in a row, switching to %s", from, MQTT_FAIL_PUBLISHES, target);
+      break;
+    case MQTTF_REASON_PROBE_PRIMARY:
+      smLog(SM_LOG_DEBUG, "MQTT probing primary");
+      break;
+    case MQTTF_REASON_PROBE_FAILED:
+      smLog(SM_LOG_DEBUG, "MQTT primary probe failed (state %d), back to secondary", mqttFailover.getLastError());
+      break;
+    case MQTTF_REASON_BOTH_DOWN:
+      smLog(SM_LOG_WARNING, "MQTT both servers down, retrying %s", target);
+      break;
+    default:
+      break;
+  }
+  mqtt_init(to);
+}
+
+/******************************************************************/
+void mqtt_init(uint8_t server)
+/*
+short:      (Re)start the MQTT client with server 0 (primary) or 1 (secondary) of app_config
+inputs:     server
 outputs:
 notes:      An existing client is stopped and destroyed first. The client copies the
             strings of the configuration.
 Version :   V2.1: ESP-IDF MQTT client, reconnects every MQTT_RETRY_TIMEOUT ms (#26)
+            V2.5: server index and timeouts from the failover state machine (#12)
 *******************************************************************/
 {
   if( mqttClient != NULL ) {
@@ -1026,14 +1178,18 @@ Version :   V2.1: ESP-IDF MQTT client, reconnects every MQTT_RETRY_TIMEOUT ms (#
   mqttEventFlags = 0;
 
   esp_mqtt_client_config_t cfg = {};
-  cfg.broker.address.hostname = app_config.mqtt_remote_host;
-  cfg.broker.address.port = atoi(app_config.mqtt_remote_port);
+  bool second = ( server == 1 );
+  cfg.broker.address.hostname = second ? app_config.mqtt2_remote_host : app_config.mqtt_remote_host;
+  cfg.broker.address.port = atoi(second ? app_config.mqtt2_remote_port : app_config.mqtt_remote_port);
   cfg.broker.address.transport = MQTT_TRANSPORT_OVER_TCP;
-  cfg.credentials.username = app_config.mqtt_username;
+  cfg.credentials.username = second ? app_config.mqtt2_username : app_config.mqtt_username;
   cfg.credentials.client_id = app_config.mqtt_id;
-  cfg.credentials.authentication.password = app_config.mqtt_password;
+  cfg.credentials.authentication.password = second ? app_config.mqtt2_password : app_config.mqtt_password;
   cfg.session.disable_clean_session = 0;
-  cfg.network.reconnect_timeout_ms = MQTT_RETRY_TIMEOUT;
+  if( mqtt_secondary_configured() ) {
+    cfg.network.timeout_ms = mqttFailover.networkTimeoutMs(); // Short connect timeout only with a secondary; one server stays as before
+  }
+  cfg.network.reconnect_timeout_ms = mqttFailover.reconnectTimeoutMs();
   cfg.buffer.size = MQTT_CLIENT_BUFFER_SIZE;
   cfg.buffer.out_size = MQTT_CLIENT_BUFFER_SIZE;
 
@@ -1105,7 +1261,7 @@ Version :      DMK, Initial code
        if( configFile ) {
 
           size_t size = configFile.size();
-          if (size > 1024) {
+          if (size > 2048) {
             smLog(SM_LOG_WARNING, "Config file size is too large (%u bytes)", (unsigned) size);
           }
 
@@ -1122,6 +1278,10 @@ Version :      DMK, Initial code
              strlcpy(app_config->mqtt_password, doc["MQTT_PASSWORD"] | MQTT_PASSWORD, MQTT_PASSWORD_LENGTH);
              strlcpy(app_config->mqtt_remote_host, doc["MQTT_HOST"] | MQTT_REMOTE_HOST, MQTT_REMOTE_HOST_LENGTH);
              strlcpy(app_config->mqtt_remote_port, doc["MQTT_PORT"] | MQTT_REMOTE_PORT, MQTT_REMOTE_PORT_LENGTH);
+             strlcpy(app_config->mqtt2_username, doc["MQTT2_USERNAME"] | "", MQTT_USERNAME_LENGTH); // Missing = no secondary
+             strlcpy(app_config->mqtt2_password, doc["MQTT2_PASSWORD"] | "", MQTT_PASSWORD_LENGTH);
+             strlcpy(app_config->mqtt2_remote_host, doc["MQTT2_HOST"] | "", MQTT_REMOTE_HOST_LENGTH);
+             strlcpy(app_config->mqtt2_remote_port, doc["MQTT2_PORT"] | "", MQTT_REMOTE_PORT_LENGTH);
              strlcpy(app_config->p1_baudrate, doc["P1_BAUDRATE"] | "115200", P1_BAUDRATE_LENGTH);
              long port = doc["TCP_PORT"] | (long) TCP_PORT_DEFAULT; // Missing in configs of older firmware
              app_config->tcp_port = webValidTcpPort(port) ? (uint16_t) port : TCP_PORT_DEFAULT;
@@ -1156,6 +1316,10 @@ Version :      DMK, Initial code
   doc["MQTT_PASSWORD"] = app_config->mqtt_password;
   doc["MQTT_HOST"] = app_config->mqtt_remote_host;
   doc["MQTT_PORT"] = app_config->mqtt_remote_port;
+  doc["MQTT2_USERNAME"] = app_config->mqtt2_username;
+  doc["MQTT2_PASSWORD"] = app_config->mqtt2_password;
+  doc["MQTT2_HOST"] = app_config->mqtt2_remote_host;
+  doc["MQTT2_PORT"] = app_config->mqtt2_remote_port;
   doc["P1_BAUDRATE"]= app_config->p1_baudrate;
   doc["TCP_PORT"] = app_config->tcp_port;
 
@@ -1600,11 +1764,15 @@ void mqtt_heartbeat(void) {
     // QoS 1 for timed messages, QoS 0 otherwise. Enqueue does not block; nothing is queued
     // while disconnected, so no stale QoS 1 messages pile up in memory.
     int qos = ( p1_time != 0 ) ? 1 : 0;
+    bool published = false;
     if( !mqttConnected ) {
       smLog(SM_LOG_ERROR, "MQTT publish failed (%u bytes, not connected)", (unsigned) payload.length());
     } else if( esp_mqtt_client_enqueue(mqttClient, mqtt_topic, payload.c_str(), payload.length(), qos, 0, true) < 0 ) {
       smLog(SM_LOG_ERROR, "MQTT enqueue failed (%u bytes, qos %d, connected %d)", (unsigned) payload.length(), qos, (int) mqttConnected);
+    } else {
+      published = true;
     }
+    mqttFailover.onPublishResult(published);
 
     if( mqttConnected ) {
       mqttLastPublishMs = millis() | 1; // never 0 once published
@@ -1854,9 +2022,26 @@ void handleApiStatus() {
   wifi["ip"] = WiFi.localIP().toString();
 
   JsonObject mqtt = doc["mqtt"].to<JsonObject>();
+  uint8_t activeServer = mqttFailover.activeServer();
   mqtt["connected"] = (bool) mqttConnected;
-  mqtt["host"] = app_config.mqtt_remote_host;
-  mqtt["port"] = atoi(app_config.mqtt_remote_port);
+  mqtt["host"] = mqtt_server_host(activeServer);
+  mqtt["port"] = atoi(mqtt_server_port(activeServer));
+  mqtt["active"] = mqtt_role(activeServer);
+  JsonArray servers = mqtt["servers"].to<JsonArray>();
+  for( uint8_t i = 0; i < 2; i++ ) {
+    JsonObject srv = servers.add<JsonObject>();
+    srv["role"] = mqtt_role(i);
+    srv["host"] = mqtt_server_host(i);
+    srv["port"] = atoi(mqtt_server_port(i));
+    MqttServerState st = mqttFailover.serverState(i);
+    srv["state"] = st == MQTTF_CONNECTED ? "connected" : st == MQTTF_CONNECTING ? "connecting" : st == MQTTF_FAILED ? "failed"
+                 : st == MQTTF_STANDBY ? "standby" : "not configured";
+    if( i == activeServer && mqttErrorSeen ) {
+      srv["lastError"] = String("type ") + mqttErrorType + ", code " + mqttErrorCode;
+    } else {
+      srv["lastError"] = nullptr;
+    }
+  }
   uint32_t published = mqttLastPublishMs;
   if( published != 0 ) {
     mqtt["last_publish_s"] = ( millis() - published ) / 1000;
@@ -1983,6 +2168,11 @@ void handleApiSettings() {
   mqtt["port"] = atoi(app_config.mqtt_remote_port);
   mqtt["user"] = app_config.mqtt_username;
   mqtt["password"]["set"] = ( app_config.mqtt_password[0] != '\0' );
+  JsonObject mqtt2 = doc["mqtt2"].to<JsonObject>();
+  mqtt2["host"] = app_config.mqtt2_remote_host;
+  mqtt2["port"] = atoi(app_config.mqtt2_remote_port);
+  mqtt2["user"] = app_config.mqtt2_username;
+  mqtt2["password"]["set"] = ( app_config.mqtt2_password[0] != '\0' );
   doc["p1"]["baud"] = atol(app_config.p1_baudrate);
   doc["tcp"]["port"] = app_config.tcp_port;
   doc["dns"]["primary"] = dnsPrimary;
@@ -2027,7 +2217,68 @@ void handleApiSettingsMqtt() {
     return;
   }
 
+  // Secondary: omitted = unchanged, null or empty host = remove
+  JsonVariant sec = body["secondary"];
+  bool hasSec = !body["secondary"].isUnbound();
+  bool secRemove = false;
+  const char *host2 = "";
+  const char *user2 = "";
+  const char *password2 = "";
+  bool newUser2 = false;
+  long port2 = 0;
+  if( hasSec && sec.isNull() ) {
+    secRemove = true;
+  } else if( hasSec && !sec.is<JsonObject>() ) {
+    webSendError(400, "invalid secondary");
+    return;
+  } else if( hasSec ) {
+    host2 = sec["host"] | "";
+    secRemove = ( host2[0] == '\0' );
+    if( !secRemove ) {
+      newUser2 = sec["user"].is<const char *>();
+      user2 = sec["user"] | "";
+      password2 = sec["password"] | "";
+      if( !webValidMqttHost(host2) ) {
+        webSendError(400, "invalid secondary host");
+        return;
+      }
+      if( !webJsonUint(sec["port"], &port2) || !webValidMqttPort(port2) ) {
+        webSendError(400, "invalid secondary port");
+        return;
+      }
+      if( !webValidMqttUser(user2) ) {
+        webSendError(400, "invalid secondary user");
+        return;
+      }
+      if( !webValidMqttPassword(password2) ) {
+        webSendError(400, "invalid secondary password");
+        return;
+      }
+    }
+  }
+  const char *finalHost2 = secRemove ? "" : ( host2[0] != '\0' ? host2 : app_config.mqtt2_remote_host );
+  long finalPort2 = ( host2[0] != '\0' && !secRemove ) ? port2 : atol(app_config.mqtt2_remote_port);
+  if( finalHost2[0] != '\0' && !webMqttServersDistinct(host, port, finalHost2, finalPort2) ) {
+    webSendError(400, "primary and secondary server are the same");
+    return;
+  }
+
   APP_CONFIG_STRUCT previous = app_config;
+  if( secRemove ) {
+    app_config.mqtt2_username[0] = '\0';
+    app_config.mqtt2_password[0] = '\0';
+    app_config.mqtt2_remote_host[0] = '\0';
+    app_config.mqtt2_remote_port[0] = '\0';
+  } else if( host2[0] != '\0' ) {
+    strlcpy(app_config.mqtt2_remote_host, host2, MQTT_REMOTE_HOST_LENGTH);
+    snprintf(app_config.mqtt2_remote_port, MQTT_REMOTE_PORT_LENGTH, "%ld", port2);
+    if( newUser2 ) {
+      strlcpy(app_config.mqtt2_username, user2, MQTT_USERNAME_LENGTH);
+    }
+    if( password2[0] != '\0' ) {
+      strlcpy(app_config.mqtt2_password, password2, MQTT_PASSWORD_LENGTH);
+    }
+  }
   strlcpy(app_config.mqtt_remote_host, host, MQTT_REMOTE_HOST_LENGTH);
   snprintf(app_config.mqtt_remote_port, MQTT_REMOTE_PORT_LENGTH, "%ld", port);
   if( newUser ) {
@@ -2042,10 +2293,11 @@ void handleApiSettingsMqtt() {
     webSendError(500, "could not save the settings");
     return;
   }
-  smLog(SM_LOG_INFO, "MQTT settings changed, now %s:%s", app_config.mqtt_remote_host, app_config.mqtt_remote_port);
+  smLog(SM_LOG_INFO, "MQTT settings changed");
   mqttErrorSeen = false;
   mqttLastPublishMs = 0;
-  mqtt_init();
+  mqttFailover.init(mqtt_secondary_configured(), millis());
+  mqtt_init(mqttFailover.activeServer());
   webSendOk();
 }
 

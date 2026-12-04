@@ -301,6 +301,16 @@ static void testQuarters()
   CHECK(q.count == WEB_QH_SIZE && q.first + q.count == 5000 + 3000000);
 }
 
+static void testMqttServersDistinct()
+{
+  CHECK(!webMqttServersDistinct("broker.example.com", 1883, "broker.example.com", 1883));
+  CHECK(!webMqttServersDistinct("Broker.Example.COM", 1883, "broker.example.com", 1883));
+  CHECK(webMqttServersDistinct("broker.example.com", 1883, "broker.example.com", 8883));
+  CHECK(webMqttServersDistinct("broker.example.com", 1883, "broker2.example.com", 1883));
+  CHECK(webMqttServersDistinct("broker", 1883, "broker.example.com", 1883)); // prefix is not equal
+  CHECK(webMqttServersDistinct("broker.example.com", 1883, "broker", 1883));
+}
+
 static void testMeterScan()
 {
   CHECK(webP1MeterConnected(true, 0, 60000));
@@ -324,6 +334,7 @@ int main()
   testMeterIdent();
   testQuarters();
   testMeterScan();
+  testMqttServersDistinct();
   if( failed == 0 ) printf("All web logic tests passed\n");
   return failed == 0 ? 0 : 1;
 }
