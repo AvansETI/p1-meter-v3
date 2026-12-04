@@ -12,6 +12,8 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.11b2] - 2026-12-04
+
 ### Changed
 - Status page: the TCP data port has its own heading "TCP Listen Server" with a table of the IP addresses of the connected clients (`tcp.list` in `/api/status`).
 - Status page: checking for updates on the beta channel says "No new beta available" when the newest version is a release.
