@@ -252,7 +252,8 @@ An OTAP regime: a release goes through numbered beta builds on test kits before 
   than its own release, so a kit on a beta moves to the release when it is published.
 - **Channels:** a kit on `stable` installs releases only; a kit on `beta` installs the newest version of
   either kind. `stable.json` is the newest release, `beta.json` the newest of all. `prerelease.json` is a
-  copy of `beta.json` for kits from before the beta channel.
+  copy of `stable.json` for kits up to 2026.12.9: they cannot read a beta version, so they reach a beta only
+  through the web flasher (without erasing) and then use the `beta` channel.
 - **Stages:** Development (local build, USB) → Test (betas as GitHub pre-releases, channel `beta`) →
   Acceptance (the last beta, a release candidate, runs on the owner's kits for the agreed period) →
   Production (the release, channels `stable` and `beta`).
@@ -307,7 +308,7 @@ such as `@VERSION@` are replaced with `sed`) and deploys it with `actions/deploy
 |---|---|
 | `/` | Web flasher page |
 | `/manifest.json` | esp-web-tools manifest: merged image, chip family ESP32-C3, offset 0 |
-| `/stable.json`, `/beta.json` (`/prerelease.json` is a copy) | OTA manifest of the newest release / the newest of any kind (beta or release) (the release `manifest.json` with absolute https URLs: version, hardware revisions, `min_upgrade_from`, files with `sha256` and size, signature) |
+| `/stable.json`, `/beta.json` (`/prerelease.json` is a copy of `stable.json`) | OTA manifest of the newest release / the newest of any kind (beta or release) (the release `manifest.json` with absolute https URLs: version, hardware revisions, `min_upgrade_from`, files with `sha256` and size, signature) |
 | `/firmware/<version>/` | `sm-esp32c3.app.bin`, `sm-esp32c3.merged.bin`, `SHA256SUMS`, `manifest.json`, `release-notes.md` |
 | `/licenses/` | `LICENSE`, `NOTICE`, `THIRD-PARTY-LICENSES.md`, `LGPL-2.1.txt`, `components.txt`, `SOURCE.txt` |
 

@@ -6,7 +6,7 @@ Status: proposed. Depends on #6 (release pipeline, manifest, Ed25519 signature) 
 
 | Topic | Decision |
 |---|---|
-| Update source | GitHub Pages, one manifest per channel: `https://avanseti.github.io/p1-meter-v3/stable.json` and `beta.json` (`prerelease.json` stays as a copy of `beta.json` for fielded kits; small change in the #6 pages job). Binary and signature URLs come from the manifest. |
+| Update source | GitHub Pages, one manifest per channel: `https://avanseti.github.io/p1-meter-v3/stable.json` and `beta.json` (`prerelease.json` stays as a copy of `stable.json` for fielded kits (they cannot parse betas); small change in the #6 pages job). Binary and signature URLs come from the manifest. |
 | TLS | Pinned root CA bundle (ISRG Root X1, GTS Root R1) compiled into the firmware, via `esp_crt_bundle`-style custom bundle (~3 KB). No unverified HTTPS, no `setInsecure()`. |
 | Signature | Ed25519 over `sm-esp32c3.app.bin`; public key `release-signing.pub` compiled in. SHA-256 from the manifest is checked as well. |
 | Power | No update after a brown-out or power-on reset within the last 24 h; throttled download (below). |
@@ -54,7 +54,7 @@ Status: proposed. Depends on #6 (release pipeline, manifest, Ed25519 signature) 
 ## Build and release changes
 
 - Arduino core: bootloader rollback needs `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`. The prebuilt Arduino bootloader may have it off; if so, implement the pending-verify state ourselves with an NVS `boot_pending` counter and a custom `otadata` flip, or build with a custom bootloader (the bootloader is out of scope to update on fielded kits, so the fallback must work without it). **Spike first** (see steps).
-- #6 pages job: publish `stable.json` (newest final release) and `beta.json` (newest of all; plus the alias `prerelease.json`).
+- #6 pages job: publish `stable.json` (newest final release) and `beta.json` (newest of all) and the alias `prerelease.json` (= `stable.json`, for kits up to 2026.12.9).
 - Hardware revision constant `HW_REVISION` (`v3.0`, `v3.1`), from #5, compared with `hardware_revisions`.
 - README: kits flashed with V2.0 have no OTA client and must be reflashed once over USB or the web flasher; the first OTA-capable release is the baseline.
 
@@ -102,8 +102,7 @@ and `rolled_back_version` use the same ordering, so a rolled back beta blocks th
 | `beta` | `beta.json` = newest of all | the newest of a beta or a release; a kit on the final `2026.12.1` never moves to `2026.12.1b13` (not newer) |
 
 `prerelease` is the old name of `beta`. NVS values `prerelease` are read as `beta` (no migration write needed), the
-portal and `POST /api/updates` accept both, and the site keeps publishing `prerelease.json` as a copy of `beta.json`
-because fielded kits (2026.12.9 and older) request that URL.
+portal and `POST /api/updates` accept both, and the site keeps publishing `prerelease.json` for fielded kits (2026.12.9 and older), which request that URL. Their parser rejects a beta version ("invalid manifest version", counted as a failed check), so it is a copy of `stable.json`; such a kit gets a first beta through the web flasher.
 
 ### Stages
 
@@ -139,8 +138,7 @@ environment on a separate approve workflow that writes a record on the beta. Cho
 - Tag regex `^[0-9]{4}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)(b[1-9][0-9]*)?$`; the trigger glob already matches betas. The
   CHANGELOG top entry must be the exact tag (`## [2026.12.1b13]`). A beta release is created with `--prerelease`,
   a final one with `--latest`.
-- Pages job: `stable.json` = newest final (by tag name, not by the pre-release flag); `beta.json` and the alias
-  `prerelease.json` = newest of all by the ordering above. A beta never changes `stable.json`, `manifest.json` or
+- Pages job: `stable.json` = newest final (by tag name, not by the pre-release flag); `beta.json` = newest of all by the ordering above; `prerelease.json` = `stable.json`. A beta never changes `stable.json`, `manifest.json` or
   `manifest-stable.json`. The flasher page offers the stable release by default and lists a beta separately, marked
   with a warning, only when it is newer than the newest stable release.
 
