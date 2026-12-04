@@ -12,6 +12,11 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.10b3] - 2026-12-04
+
+### Fixed
+- Status page: after "Check for update now" the message "check queued" stayed on screen. It now shows the result: "Check succeeded: <version> is the newest in the <channel> channel, you are up to date", the available version, or why the check failed.
+
 ## [2026.12.10b2] - 2026-12-04
 
 ### Fixed

@@ -505,11 +505,30 @@ function init(){
   else{var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');done()}catch(e){}document.body.removeChild(a)}
  };
  $('chk').onclick=function(){
-  var el=$('chkmsg');setMsg(el,'Checking...',true);
-  api('POST','/update/check').then(function(r){
-   setMsg(el,r.ok?(r.message||'Check queued'):(r.error||r.message||'Not possible'),r.ok);
-   setTimeout(status,3000);
-  }).catch(function(){setMsg(el,'No connection to the meter.',false)});
+  var el=$('chkmsg'),b=$('chk');setMsg(el,'Checking...',true);
+  fetch('/api/status',{cache:'no-store'}).then(function(r){return r.json()}).then(function(s0){
+   var before=s0.ota.last_check;
+   return api('POST','/update/check').then(function(r){
+    if(!r.ok){setMsg(el,r.error||r.message||'Not possible',false);return}
+    setMsg(el,'Checking the '+s0.ota.channel+' channel...',true);b.disabled=true;
+    var tries=0;
+    (function poll(){
+     fetch('/api/status',{cache:'no-store'}).then(function(r){return r.json()}).then(function(s){
+      var o=s.ota;
+      if(o.last_check!==before&&!o.busy){
+       b.disabled=false;status();
+       if(/^failed/.test(o.state))setMsg(el,'Check failed: '+o.state.replace(/^failed: ?/,'')+'.',false);
+       else if(!o.latest)setMsg(el,'Checked: '+o.state+'.',false);
+       else if(o.available)setMsg(el,'Check succeeded: '+o.latest+' is available in the '+o.channel+' channel.',true);
+       else setMsg(el,'Check succeeded: '+o.latest+' is the newest in the '+o.channel+' channel, you are up to date.',true);
+      }else if(++tries>=12){
+       b.disabled=false;status();
+       setMsg(el,'No result yet. The kit keeps trying; see the Logging tab.',false);
+      }else setTimeout(poll,1500);
+     }).catch(function(){if(++tries>=12){b.disabled=false;setMsg(el,'No connection to the meter.',false)}else setTimeout(poll,1500)});
+    })();
+   });
+  }).catch(function(){b.disabled=false;setMsg(el,'No connection to the meter.',false)});
  };
  $('upd').onclick=function(){
   var el=$('chkmsg');
