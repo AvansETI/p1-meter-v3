@@ -467,6 +467,10 @@ function data(){
 function msgOf(form){return form.querySelector('.msg')}
 var scanWatch=false;
 function setMsg(el,t,ok){el.textContent=t;el.className='msg '+(ok?'ok':'err')}
+// Status poll with a timeout: right after a restart a connection can hang, which would stop the polling for good
+function fetchT(url,ms){var c=new AbortController(),id=setTimeout(function(){c.abort()},ms);return fetch(url,{cache:'no-store',signal:c.signal}).then(function(r){clearTimeout(id);return r},function(e){clearTimeout(id);throw e})}
+// Remove a success message after ms, unless another message replaced it
+function msgFor(el,ms){var t=el.textContent;setTimeout(function(){if(el.textContent===t){el.textContent='';el.className='msg'}},ms)}
 function result(el,r,okText){
  if(r.ok){setMsg(el,okText||'Saved.',true);return true}
  var t=r.error||'Failed';
@@ -563,7 +567,7 @@ function init(){
    b.disabled=true;$('chk').disabled=true;
    var tries=0,seenBusy=false;
    (function poll(){
-    fetch('/api/status',{cache:'no-store'}).then(function(r){return r.json()}).then(function(s){
+    fetchT('/api/status',5000).then(function(r){return r.json()}).then(function(s){
      var o=s.ota;
      if(s.firmware!==was){
       $('chk').disabled=false;status();
@@ -604,7 +608,7 @@ function init(){
       var t=s.time;
       if(t.last_sync&&t.last_sync!==before){
        b.disabled=false;status();
-       setMsg(el,'Time synchronised at '+t.last_sync.replace('T',' ')+' (offset '+t.last_offset_ms+' ms).',true);
+       setMsg(el,'Time synchronised at '+t.last_sync.replace('T',' ')+' (offset '+t.last_offset_ms+' ms).',true);msgFor(el,60000);
       }else if(++tries>=12){
        b.disabled=false;status();
        setMsg(el,'Synchronisation not confirmed yet: no NTP answer within 20 s. The kit keeps trying; see the Logging tab.',false);
