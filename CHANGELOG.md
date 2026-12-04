@@ -7,9 +7,12 @@ the git tag has the same name without a `v`.
 
 ## [Unreleased]
 
+## [2026.12.9] - 2026-12-04
+
+Firmware V2.11 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1).
+
 ### Added
 - Status page: a counter of the telegrams received since start, and the brand and model of the smart meter, read from the identification line of the telegram (for example "Iskra ME382-1003"). `GET /api/status` has `p1.telegrams`, `p1.meter_brand` and `p1.meter_model`.
-
 - Dashboard: the time on the x-axis of all charts, and bars per quarter of an hour for delivery and return delivery (both tariffs added up), 24 hours. The quarter history lives in RAM, so it starts empty after a restart; the quarter in which the kit started and quarters with missing telegrams stay empty. `GET /data` has `sample_unix` and `quarters`.
 - The web interface says "delivery" and "return delivery" instead of consumption and production.
 
