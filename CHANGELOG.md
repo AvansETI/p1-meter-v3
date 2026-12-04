@@ -12,6 +12,8 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.10b4] - 2026-12-04
+
 ### Added
 - Two MQTT servers with automatic failover (#12): an optional secondary server (configuration portal and web settings page). The kit publishes to one server at a time, switches when the active one is unreachable (under 60 s), returns to the primary when it is back, and logs every switch. The status page and `/api/status` show the active server and the state of both; credentials are never shown. Without a secondary server nothing changes.
 
