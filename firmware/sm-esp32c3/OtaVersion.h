@@ -16,11 +16,14 @@
 #define OTA_CHECK_JITTER_S         (6UL * 3600UL)
 #define OTA_FAILURES_MAX           10
 
-// Version YEAR.MONTH.N, for example 2026.12.0
+// Version YEAR.MONTH.N (release, for example 2026.12.0) or YEAR.MONTH.NbM (beta M of the upcoming
+// release YEAR.MONTH.N, for example 2026.12.1b13). beta == 0 is a release. A beta is older than its
+// own release: 2026.12.0 < 2026.12.1b1 < 2026.12.1b13 < 2026.12.1 < 2026.12.2b1.
 struct OtaVersion {
   uint16_t year;
   uint8_t month;
   uint16_t n;
+  uint16_t beta;
 };
 
 inline bool otaParseNumber(const char **p, uint32_t max, uint32_t *out)
@@ -39,17 +42,25 @@ inline bool otaParseNumber(const char **p, uint32_t max, uint32_t *out)
   return true;
 }
 
-// Strict YEAR.MONTH.N: three numbers, nothing else ("dev" and "2026.12" are rejected)
+// Strict YEAR.MONTH.N or YEAR.MONTH.NbM: nothing else ("dev", "2026.12", "2026.12.1b0", "2026.12.1b01"
+// and "2026.12.1b" are rejected)
 inline bool otaParseVersion(const char *s, OtaVersion *v)
 {
   if( s == NULL ) return false;
   uint32_t year, month, n;
   if( !otaParseNumber(&s, 9999, &year) || year < 2000 || *s++ != '.' ) return false;
   if( !otaParseNumber(&s, 12, &month) || month < 1 || *s++ != '.' ) return false;
-  if( !otaParseNumber(&s, 65535, &n) || *s != '\0' ) return false;
+  if( !otaParseNumber(&s, 65535, &n) ) return false;
+  uint32_t beta = 0;
+  if( *s == 'b' ) {
+    s++;
+    if( !otaParseNumber(&s, 65535, &beta) || beta < 1 ) return false;
+  }
+  if( *s != '\0' ) return false;
   v->year = (uint16_t) year;
   v->month = (uint8_t) month;
   v->n = (uint16_t) n;
+  v->beta = (uint16_t) beta;
   return true;
 }
 
@@ -58,7 +69,32 @@ inline int otaVersionCompare(const OtaVersion &a, const OtaVersion &b)
   if( a.year != b.year ) return a.year < b.year ? -1 : 1;
   if( a.month != b.month ) return a.month < b.month ? -1 : 1;
   if( a.n != b.n ) return a.n < b.n ? -1 : 1;
+  if( a.beta != b.beta ) {
+    if( a.beta == 0 ) return 1;   // the release is newer than its betas
+    if( b.beta == 0 ) return -1;
+    return a.beta < b.beta ? -1 : 1;
+  }
   return 0;
+}
+
+inline bool otaVersionIsBeta(const OtaVersion &v)
+{
+  return v.beta != 0;
+}
+
+// Update channels: "stable" (releases only) and "beta" (newest of betas and releases). "prerelease" is
+// the old name of "beta" and is still accepted.
+inline bool otaChannelValid(const char *channel)
+{
+  return channel != NULL && ( strcmp(channel, "stable") == 0 || strcmp(channel, "beta") == 0 ||
+                              strcmp(channel, "prerelease") == 0 );
+}
+
+// Canonical channel name: "prerelease" becomes "beta", anything invalid becomes "stable"
+inline const char *otaChannelCanonical(const char *channel)
+{
+  if( channel != NULL && ( strcmp(channel, "beta") == 0 || strcmp(channel, "prerelease") == 0 ) ) return "beta";
+  return "stable";
 }
 
 // Failed checks or downloads: min(2^n * 5 min, 24 h)
@@ -138,7 +174,8 @@ enum OtaManifestResult {
   OTA_MANIFEST_WRONG_HARDWARE,
   OTA_MANIFEST_NOT_NEWER,
   OTA_MANIFEST_BELOW_MIN_UPGRADE, // running version too old, reflash over USB
-  OTA_MANIFEST_ROLLED_BACK        // version equals or is older than the rolled back version
+  OTA_MANIFEST_ROLLED_BACK,       // version equals or is older than the rolled back version
+  OTA_MANIFEST_BETA_ON_STABLE     // a beta in the manifest of the stable channel
 };
 
 inline const char *otaManifestResultName(OtaManifestResult r)
@@ -151,6 +188,7 @@ inline const char *otaManifestResultName(OtaManifestResult r)
     case OTA_MANIFEST_NOT_NEWER:          return "up to date";
     case OTA_MANIFEST_BELOW_MIN_UPGRADE:  return "too old, reflash over USB";
     case OTA_MANIFEST_ROLLED_BACK:        return "rolled back before";
+    case OTA_MANIFEST_BETA_ON_STABLE:     return "beta on the stable channel";
   }
   return "?";
 }
@@ -176,14 +214,16 @@ inline bool otaRollbackBlocked(bool set, uint8_t count, uint32_t rolledTs, uint3
   return now - rolledTs < OTA_ROLLBACK_RETRY_S;
 }
 
-// min_upgrade_from and rolled_back may be NULL or empty (= not set)
+// min_upgrade_from and rolled_back may be NULL or empty (= not set). allow_beta is false on the
+// stable channel: a beta in that manifest is refused, whatever the version order says.
 inline OtaManifestResult otaManifestDecide(const char *running, const char *manifest_version,
                                            bool hardware_ok, const char *min_upgrade_from,
-                                           const char *rolled_back)
+                                           const char *rolled_back, bool allow_beta = true)
 {
   OtaVersion run, next, other;
   if( !otaParseVersion(manifest_version, &next) ) return OTA_MANIFEST_BAD_VERSION;
   if( !otaParseVersion(running, &run) ) return OTA_MANIFEST_BAD_RUNNING;
+  if( !allow_beta && otaVersionIsBeta(next) ) return OTA_MANIFEST_BETA_ON_STABLE;
   if( !hardware_ok ) return OTA_MANIFEST_WRONG_HARDWARE;
   if( otaVersionCompare(next, run) <= 0 ) return OTA_MANIFEST_NOT_NEWER;
   if( min_upgrade_from != NULL && min_upgrade_from[0] != '\0' ) {

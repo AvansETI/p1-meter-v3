@@ -42,7 +42,7 @@ bool webValidMqttHost(const char *host);    // 1-127 characters of A-Z a-z 0-9 .
 bool webValidMqttPort(long port);           // 1-65535
 bool webValidMqttUser(const char *user);    // 0-31 printable characters
 bool webValidMqttPassword(const char *pw);  // 0-31 printable characters
-bool webValidChannel(const char *channel);  // "stable" or "prerelease"
+bool webValidChannel(const char *channel);  // "stable", "beta" or the old name "prerelease"
 
 // Login rate limit. A failure adds to a global counter. After WEB_LOGIN_FREE_FAILURES failures
 // within WEB_LOGIN_WINDOW_S every attempt is delayed: 30 s, doubling per further failure, up to

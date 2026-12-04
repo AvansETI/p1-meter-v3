@@ -1,5 +1,6 @@
 // Pure logic of the web interface, see WebLogic.h.
 #include "WebLogic.h"
+#include "OtaVersion.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -113,7 +114,7 @@ bool webValidMqttPassword(const char *pw)
 
 bool webValidChannel(const char *channel)
 {
-  return channel != NULL && ( strcmp(channel, "stable") == 0 || strcmp(channel, "prerelease") == 0 );
+  return otaChannelValid(channel);
 }
 
 uint32_t webLoginDelaySeconds(uint32_t failures)

@@ -70,7 +70,7 @@ static void testValidation()
 
   CHECK(webValidChannel("stable"));
   CHECK(webValidChannel("prerelease"));
-  CHECK(!webValidChannel("beta"));
+  CHECK(webValidChannel("beta"));
   CHECK(!webValidChannel(""));
 
   long v = 0;

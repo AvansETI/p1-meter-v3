@@ -1,5 +1,7 @@
 name: Release
 
+# Tags: YEAR.MONTH.N is a release, YEAR.MONTH.NbM is beta M of release YEAR.MONTH.N (a pre-release).
+# A release is only built when an approved beta of the same release exists on the same commit (job gate).
 on:
   push:
     tags:
@@ -8,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing release tag to publish on the Pages site, for example 2026.12.0"
+        description: "Existing release or beta tag to publish on the Pages site, for example 2026.12.0 or 2026.12.1b3"
         required: true
         type: string
 
@@ -21,7 +23,71 @@ env:
   ARDUINOJSON_VERSION: "7.4.3"
 
 jobs:
+  # Approval gate: a final release needs an approved beta of the same release on the same commit.
+  # Runs before anything is built or signed. A beta passes without checks.
+  gate:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ github.ref_name }}
+      SHA: ${{ github.sha }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    outputs:
+      approved_beta: ${{ steps.gate.outputs.approved_beta }}
+      approved_by: ${{ steps.gate.outputs.approved_by }}
+      approved_at: ${{ steps.gate.outputs.approved_at }}
+    steps:
+      - name: Check the tag format
+        run: |
+          [[ "$TAG" =~ ^[0-9]{4}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)(b[1-9][0-9]*)?$ ]] || { echo "Tag '$TAG' is not YEAR.MONTH.N or YEAR.MONTH.NbM"; exit 1; }
+
+      - name: Check the approval of the beta
+        id: gate
+        run: |
+          set -euo pipefail
+          if [[ "$TAG" == *b* ]]; then
+            echo "Beta $TAG: no approval needed"
+            exit 0
+          fi
+          python3 - <<'PY'
+          import json, os, re, subprocess, sys
+          tag, sha = os.environ["TAG"], os.environ["SHA"]
+          repo = os.environ["GH_REPO"]
+
+          def gh(*args):
+              return subprocess.check_output(["gh", *args], text=True)
+
+          def fail(msg):
+              print(f"::error::{msg}")
+              sys.exit(1)
+
+          listed = json.loads(gh("release", "list", "--exclude-drafts", "--limit", "200", "--json", "tagName,isPrerelease"))
+          betas = sorted((int(m.group(1)), r["tagName"]) for r in listed
+                         if (m := re.fullmatch(re.escape(tag) + r"b([1-9][0-9]*)", r["tagName"])))
+          if not betas:
+              fail(f"no approved beta for {tag}: there is no beta {tag}bM yet")
+          # The newest beta is the release candidate; its approval is a file on its pre-release.
+          newest = betas[-1][1]
+          release = json.loads(gh("release", "view", newest, "--json", "assets"))
+          if not any(a["name"] == "APPROVED.json" for a in release["assets"]):
+              fail(f"no approved beta for {tag}: the newest beta {newest} is not approved")
+          gh("release", "download", newest, "--pattern", "APPROVED.json", "--dir", ".", "--clobber")
+          approval = json.load(open("APPROVED.json"))
+          beta_sha = json.loads(gh("api", f"repos/{repo}/commits/{newest}"))["sha"]
+          if approval.get("tag") != newest or approval.get("commit") != beta_sha:
+              fail(f"approval of {newest} does not match that beta commit; approve it again")
+          if beta_sha != sha:
+              fail(f"commit differs from approved beta {newest} ({beta_sha[:7]} vs {sha[:7]}); a fix needs a new beta that is approved")
+          out = open(os.environ["GITHUB_OUTPUT"], "a")
+          out.write(f"approved_beta={newest}\napproved_by={approval.get('approved_by', '')}\napproved_at={approval.get('approved_at', '')}\n")
+          print(f"{tag} is promoted from {newest}, approved by {approval.get('approved_by')} on {approval.get('approved_at')}")
+          PY
+
   build:
+    needs: gate
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     permissions:
@@ -36,8 +102,8 @@ jobs:
       - name: Check tag format and CHANGELOG
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^[0-9]{4}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)$ ]] || { echo "Tag '$TAG' is not YEAR.MONTH.N"; exit 1; }
-          top=$(sed -n 's/^## \[\([0-9][0-9.]*\)\].*/\1/p' CHANGELOG.md | head -n 1)
+          [[ "$TAG" =~ ^[0-9]{4}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)(b[1-9][0-9]*)?$ ]] || { echo "Tag '$TAG' is not YEAR.MONTH.N or YEAR.MONTH.NbM"; exit 1; }
+          top=$(sed -n 's/^## \[\([0-9][0-9.]*\(b[0-9][0-9]*\)\{0,1\}\)\].*/\1/p' CHANGELOG.md | head -n 1)
           if [ "$top" != "$TAG" ]; then
             echo "Top version in CHANGELOG.md is '$top', tag is '$TAG'"
             exit 1
@@ -241,7 +307,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: sign
+    needs: [gate, sign]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -254,9 +320,19 @@ jobs:
         with:
           name: release-signed
           path: out
+      - name: Name the approved beta in the release notes
+        if: needs.gate.outputs.approved_beta != ''
+        env:
+          APPROVED_BETA: ${{ needs.gate.outputs.approved_beta }}
+          APPROVED_BY: ${{ needs.gate.outputs.approved_by }}
+          APPROVED_AT: ${{ needs.gate.outputs.approved_at }}
+        run: |
+          printf '\nPromoted from %s, approved on %s by %s.\n' "$APPROVED_BETA" "${APPROVED_AT%%T*}" "$APPROVED_BY" >> out/release-notes.md
       - name: Create the GitHub release
         run: |
-          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file out/release-notes.md \
+          # A beta is a pre-release (never "latest"); the final release is the latest release
+          if [[ "$TAG" == *b* ]]; then kind=(--prerelease); else kind=(--latest); fi
+          gh release create "$TAG" --verify-tag --title "$TAG" "${kind[@]}" --notes-file out/release-notes.md \
             out/sm-esp32c3.app.bin out/sm-esp32c3.merged.bin out/SHA256SUMS out/manifest.json \
             out/sm-esp32c3.app.bin.sig out/release-notes.md out/LICENSES/*
 
@@ -283,7 +359,7 @@ jobs:
     steps:
       - name: Check the tag
         run: |
-          [[ "$TAG" =~ ^[0-9]{4}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)$ ]] || { echo "Tag '$TAG' is not YEAR.MONTH.N"; exit 1; }
+          [[ "$TAG" =~ ^[0-9]{4}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)(b[1-9][0-9]*)?$ ]] || { echo "Tag '$TAG' is not YEAR.MONTH.N or YEAR.MONTH.NbM"; exit 1; }
 
       # The template comes from the commit of this run; a rollback uses it with the assets of the old release.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -334,7 +410,8 @@ jobs:
           cp assets/LICENSES/NOTICE _site/licenses/NOTICE.txt
           cp firmware/sm-esp32c3/release-signing.pub _site/release-signing.pub
 
-          # OTA manifests per channel: stable = newest non-prerelease, prerelease = newest of any kind.
+          # OTA manifests per channel: stable = newest final release, beta = newest of any kind (beta or release).
+          # prerelease.json is the old name of beta.json: kits from before the beta channel still ask for it.
           # The pages artifact replaces the whole site, so the files of those releases are included.
           python3 - <<'PY'
           import json, os, re, subprocess
@@ -343,10 +420,18 @@ jobs:
           names = ("manifest.json", "sm-esp32c3.app.bin", "sm-esp32c3.app.bin.sig", "release-notes.md")
           listed = json.loads(subprocess.check_output(
               ["gh", "release", "list", "--exclude-drafts", "--limit", "200", "--json", "tagName,isPrerelease"], text=True))
-          pre = {r["tagName"]: r["isPrerelease"] for r in listed
-                 if re.fullmatch(r"[0-9]{4}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)", r["tagName"])}
-          pre.setdefault(tag, False)  # the release job may not have created this release yet
-          order = sorted(pre, key=lambda t: tuple(int(x) for x in t.split(".")), reverse=True)
+          tag_re = r"([0-9]{4})\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)(?:b([1-9][0-9]*))?"
+          def is_beta(t):
+              return re.fullmatch(tag_re, t).group(4) is not None
+          # Betas are decided by the tag name, not by the pre-release flag
+          pre = {r["tagName"]: is_beta(r["tagName"]) for r in listed if re.fullmatch(tag_re, r["tagName"])}
+          pre.setdefault(tag, is_beta(tag))  # the release job may not have created this release yet
+
+          def sort_key(t):
+              y, m, n, b = re.fullmatch(tag_re, t).groups()
+              # A beta is older than its own release: 2026.12.1b13 < 2026.12.1 < 2026.12.2b1
+              return (int(y), int(m), int(n), float("inf") if b is None else int(b))
+          order = sorted(pre, key=sort_key, reverse=True)
 
           def load(t):
               d = f"_site/firmware/{t}"
@@ -368,7 +453,7 @@ jobs:
               return m
 
           chosen = {}
-          channels = {"prerelease": lambda t: True, "stable": lambda t: not pre[t]}
+          channels = {"beta": lambda t: True, "stable": lambda t: not pre[t]}
           for channel, accept in channels.items():
               for t in order:
                   if not accept(t):
@@ -376,7 +461,8 @@ jobs:
                   m = load(t)
                   if m is None:
                       continue
-                  for path in (f"_site/ota/{channel}.json", f"_site/{channel}.json"):
+                  names_out = ["stable"] if channel == "stable" else ["beta", "prerelease"]
+                  for path in [p for n in names_out for p in (f"_site/ota/{n}.json", f"_site/{n}.json")]:
                       with open(path, "w") as f:
                           json.dump(absolute(t, json.loads(json.dumps(m))), f, indent=2)
                           f.write("\n")
@@ -386,16 +472,18 @@ jobs:
           # Flasher manifests for the install page: one per channel, full image (erases the flash).
           # A beta is only offered when it is newer than the newest stable release.
           if "stable" not in chosen:
+              if is_beta(tag):
+                  raise SystemExit("There is no final release yet; a beta cannot be the stable install")
               chosen["stable"] = tag
-          if chosen.get("prerelease") == chosen["stable"]:
-              chosen.pop("prerelease", None)
+          if chosen.get("beta") == chosen["stable"]:
+              chosen.pop("beta", None)
           for channel, t in chosen.items():
               d = f"_site/firmware/{t}"
               if t != tag:
                   subprocess.check_call(["gh", "release", "download", t, "--dir", d, "--clobber",
                                          "--pattern", "sm-esp32c3.merged.bin"])
               names_out = {"stable": ["manifest.json", "manifest-stable.json"],
-                           "prerelease": ["manifest-beta.json"]}[channel]
+                           "beta": ["manifest-beta.json"]}[channel]
               for n in names_out:
                   with open(f"_site/{n}", "w") as f:
                       json.dump({
@@ -407,7 +495,7 @@ jobs:
                       }, f, indent=2)
                       f.write("\n")
           open("_site/.stable", "w").write(chosen["stable"])
-          open("_site/.beta", "w").write(chosen.get("prerelease", ""))
+          open("_site/.beta", "w").write(chosen.get("beta", ""))
           PY
 
           stable=$(cat _site/.stable); beta=$(cat _site/.beta); rm _site/.stable _site/.beta

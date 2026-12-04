@@ -110,8 +110,11 @@ td.lv{white-space:nowrap}
 <h3>Updates</h3>
 <dl>
 <dt>Updates</dt><dd id="ota">-</dd>
+<dt>Channel</dt><dd id="och">-</dd>
+<dt>Available</dt><dd id="oav">-</dd>
 </dl>
 <button id="chk" type="button">Check for update now</button>
+<button id="upd" type="button" disabled>Install update</button>
 <div class="msg" id="chkmsg"></div>
 </section>
 </div>
@@ -198,8 +201,8 @@ td.lv{white-space:nowrap}
 <form id="fUpd">
 <label><input id="uen" type="checkbox">Automatic updates</label>
 <label for="uch">Release channel</label>
-<select id="uch"><option value="stable">stable</option><option value="prerelease">beta</option></select>
-<div id="betaw" class="msg" hidden>Beta versions are not approved yet. With a bad build the kit may stop working and must then be flashed again over USB.</div>
+<select id="uch"><option value="stable">stable</option><option value="beta">beta</option></select>
+<div id="betaw" class="msg" hidden>A beta is a test version, not yet approved as a release. With an unstable build the kit may stop working and must then be flashed again over USB.</div>
 <button type="submit">Save updates</button>
 <div class="msg"></div>
 </form>
@@ -222,7 +225,7 @@ td.lv{white-space:nowrap}
 'use strict';
 var $=function(i){return document.getElementById(i)};
 var csrf='',sess={password_set:false,logged_in:false},clockBase=null,clockAt=0,tzShift=0;
-$('uch').addEventListener('change',function(){$('betaw').hidden=this.value!='prerelease'});
+$('uch').addEventListener('change',function(){$('betaw').hidden=this.value!='beta'});
 function txt(id,t){$(id).textContent=t}
 function num(v,u){return v===null||v===undefined?'-':v+(u||'')}
 function dur(s){
@@ -280,7 +283,11 @@ function status(){
   txt('up',dur(s.uptime_s));
   var t=s.time;
   txt('tsync',(t.synced?'synchronised':'not synchronised')+(t.zone?', zone '+t.zone:'')+', last sync '+(t.last_sync?t.last_sync.replace('T',' '):'never')+(t.last_offset_ms===null?'':' (offset '+t.last_offset_ms+' ms)'));
-  txt('ota',(s.ota.enabled?'automatic ('+(s.ota.channel=='prerelease'?'beta':s.ota.channel)+')':'off')+', '+s.ota.state);
+  txt('ota',(s.ota.enabled?'automatic updates on':'automatic updates off')+', '+s.ota.state);
+  txt('och',s.ota.channel+(s.ota.channel==='beta'?' (betas and releases)':' (releases only)'));
+  txt('oav',s.ota.latest?(s.ota.available?s.ota.latest+' is available (running '+s.firmware+')':s.ota.latest+' is the newest in this channel, you are up to date'):'not checked yet, use "Check for update now"');
+  $('upd').disabled=!s.ota.available||s.ota.busy;
+  $('upd').textContent=s.ota.available?'Install '+s.ota.latest:'Install update';
   var was=sess.password_set;
   $('warn').classList.toggle('hide',s.password_set);
   if(was!==s.password_set)getSession();
@@ -397,7 +404,7 @@ function showData(d){
  var none=seen?'not reported by the meter':'-';
  row(tb,'DSMR version',dv&&dv!=='-'?'DSMR '+(dv.length===2?dv.charAt(0)+'.'+dv.charAt(1):dv):none,'');
  row(tb,'DSMR timestamp',dt&&dt!=='-'?dt:none,'');
- row(tb,'Firmware',d.firmware_version||'-','');
+ row(tb,'Firmware',(d.firmware_version||'-')+(d.ota&&d.ota.channel?' ('+d.ota.channel+' channel)':''),'');
  row(tb,'Kit time',d.timestamp?d.timestamp.replace('T',' '):'not synchronised','');
 }
 function logs(){
@@ -472,7 +479,7 @@ function loadSettings(){
   txt('mpwnote',s.mqtt.password.set?'A password is stored; leave empty to keep it.':'No password stored.');
   $('pbaud').value=String(s.p1.baud);
   $('tport').value=s.tcp.port;$('dns1').value=s.dns.primary;$('dns2').value=s.dns.secondary;
-  $('uen').checked=s.updates.enabled;$('uch').value=s.updates.channel;$('betaw').hidden=$('uch').value!='prerelease';
+  $('uen').checked=s.updates.enabled;$('uch').value=s.updates.channel;$('betaw').hidden=$('uch').value!='beta';
  }).catch(function(){});
 }
 
@@ -504,12 +511,37 @@ function init(){
    setTimeout(status,3000);
   }).catch(function(){setMsg(el,'No connection to the meter.',false)});
  };
- $('tsyncnow').onclick=function(){
-  var el=$('tsyncmsg');setMsg(el,'Requesting...',true);
-  api('POST','/api/time/sync').then(function(r){
-   setMsg(el,r.ok?(r.message||'Time sync requested'):(r.error||r.message||'Not possible'),r.ok);
-   setTimeout(status,6000);
+ $('upd').onclick=function(){
+  var el=$('chkmsg');
+  if(!confirm('Install '+$('upd').textContent.replace('Install ','')+' now? The kit restarts when the download is done.'))return;
+  setMsg(el,'Starting the update...',true);
+  api('POST','/update/install').then(function(r){
+   setMsg(el,r.ok?(r.message||'Update started'):(r.error||r.message||'Not possible'),r.ok);
+   setTimeout(status,3000);
   }).catch(function(){setMsg(el,'No connection to the meter.',false)});
+ };
+ $('tsyncnow').onclick=function(){
+  var el=$('tsyncmsg'),b=$('tsyncnow');setMsg(el,'Requesting...',true);
+  fetch('/api/status',{cache:'no-store'}).then(function(r){return r.json()}).then(function(s0){
+   var before=s0.time.last_sync;
+   return api('POST','/api/time/sync').then(function(r){
+    if(!r.ok){setMsg(el,r.error||r.message||'Not possible',false);return}
+    setMsg(el,'Synchronising...',true);b.disabled=true;
+    var tries=0;
+    (function poll(){
+     fetch('/api/status',{cache:'no-store'}).then(function(r){return r.json()}).then(function(s){
+      var t=s.time;
+      if(t.last_sync&&t.last_sync!==before){
+       b.disabled=false;status();
+       setMsg(el,'Time synchronised at '+t.last_sync.replace('T',' ')+' (offset '+t.last_offset_ms+' ms).',true);
+      }else if(++tries>=12){
+       b.disabled=false;status();
+       setMsg(el,'Synchronisation not confirmed yet: no NTP answer within 20 s. The kit keeps trying; see the Logging tab.',false);
+      }else setTimeout(poll,1700);
+     }).catch(function(){if(++tries>=12){b.disabled=false;setMsg(el,'No connection to the meter.',false)}else setTimeout(poll,1700)});
+    })();
+   });
+  }).catch(function(){b.disabled=false;setMsg(el,'No connection to the meter.',false)});
  };
  $('fLogin').onsubmit=function(e){
   e.preventDefault();var el=$('lmsg');setMsg(el,'',true);
