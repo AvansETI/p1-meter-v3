@@ -97,10 +97,14 @@ td.lv{white-space:nowrap}
 <dt>Meter</dt><dd id="meter">-</dd>
 <dt>Telegrams</dt><dd id="tcount">-</dd>
 <dt>DSMR version</dt><dd id="dsmr">-</dd>
-<dt>TCP data</dt><dd id="tcp">-</dd>
 </dl>
 <button id="scan" type="button" disabled>Check for meter</button>
 <div class="msg" id="scanmsg"></div>
+<h3>TCP Listen Server</h3>
+<dl>
+<dt>Port</dt><dd id="tcp">-</dd>
+</dl>
+<table id="ctab"><thead><tr><th>Connected client (IP address)</th></tr></thead><tbody></tbody></table>
 <h3>Time</h3>
 <dl>
 <dt>Time</dt><dd id="clock">-</dd>
@@ -291,7 +295,10 @@ function status(){
   txt('meter',s.p1.meter_brand?s.p1.meter_brand+(s.p1.meter_model?' '+s.p1.meter_model:''):'unknown (no telegram yet)');
   txt('tcount',s.p1.telegrams+' since start');
   txt('dsmr',s.p1.dsmr?'DSMR '+(s.p1.dsmr.length===2?s.p1.dsmr.charAt(0)+'.'+s.p1.dsmr.charAt(1):s.p1.dsmr):(s.p1.telegrams>0?'not reported by the meter (DSMR 3.0 or older)':'unknown (no telegram yet)'));
-  txt('tcp','port '+s.tcp.port+', '+s.tcp.clients+' client(s)');
+  txt('tcp',String(s.tcp.port));
+  var ct=$('ctab').tBodies[0];ct.textContent='';
+  (s.tcp.list||[]).forEach(function(ip){var tr=document.createElement('tr'),td=document.createElement('td');td.textContent=ip;tr.appendChild(td);ct.appendChild(tr)});
+  if(!(s.tcp.list||[]).length){var tr=document.createElement('tr'),td=document.createElement('td');td.textContent='No client connected';tr.appendChild(td);ct.appendChild(tr)}
   var sc=s.p1.scan;
   $('scan').disabled=s.p1.connected||sc.active;
   if(sc.active)setMsg($('scanmsg'),'Searching... listening at '+sc.baud+' baud ('+(sc.baud==9600?'DSMR 2 and 3':'DSMR 4 and 5')+'), step '+sc.step+' of '+sc.steps,true);
