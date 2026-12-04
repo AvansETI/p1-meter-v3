@@ -100,6 +100,8 @@ td.lv{white-space:nowrap}
 <dt>DSMR version</dt><dd id="dsmr">-</dd>
 <dt>TCP data</dt><dd id="tcp">-</dd>
 </dl>
+<button id="scan" type="button" disabled>Check for meter</button>
+<div class="msg" id="scanmsg"></div>
 <h3>Time</h3>
 <dl>
 <dt>Time</dt><dd id="clock">-</dd>
@@ -279,6 +281,12 @@ function status(){
   txt('tcount',s.p1.telegrams+' since start');
   txt('dsmr',s.p1.dsmr?'DSMR '+(s.p1.dsmr.length===2?s.p1.dsmr.charAt(0)+'.'+s.p1.dsmr.charAt(1):s.p1.dsmr):(s.p1.telegrams>0?'not reported by the meter (DSMR 3.0 or older)':'unknown (no telegram yet)'));
   txt('tcp','port '+s.tcp.port+', '+s.tcp.clients+' client(s)');
+  var sc=s.p1.scan;
+  $('scan').disabled=s.p1.connected||sc.active;
+  if(sc.active)setMsg($('scanmsg'),'Searching for a meter: '+sc.baud+' baud ('+(sc.baud==9600?'DSMR 2 and 3':'DSMR 4 and 5')+'), step '+sc.step+' of '+sc.steps+'...',true);
+  else if(sc.result==='found'&&scanWatch){scanWatch=false;setMsg($('scanmsg'),'Meter found at '+s.p1.baud+' baud and saved.',true)}
+  else if(sc.result==='none'&&scanWatch){scanWatch=false;setMsg($('scanmsg'),'No meter found at 9600 or 115200 baud. Check the cable and that the P1 port of the meter is enabled.',false)}
+  else if(s.p1.connected&&!scanWatch&&$('scanmsg').textContent.indexOf('Searching')===0)$('scanmsg').textContent='';
   txt('fw',s.firmware);
   txt('up',dur(s.uptime_s));
   var t=s.time;
@@ -446,6 +454,7 @@ function data(){
 }
 
 function msgOf(form){return form.querySelector('.msg')}
+var scanWatch=false;
 function setMsg(el,t,ok){el.textContent=t;el.className='msg '+(ok?'ok':'err')}
 function result(el,r,okText){
  if(r.ok){setMsg(el,okText||'Saved.',true);return true}
@@ -534,9 +543,38 @@ function init(){
   var el=$('chkmsg');
   if(!confirm('Install '+$('upd').textContent.replace('Install ','')+' now? The kit restarts when the download is done.'))return;
   setMsg(el,'Starting the update...',true);
+  var b=$('upd'),was=$('fw').textContent;
   api('POST','/update/install').then(function(r){
-   setMsg(el,r.ok?(r.message||'Update started'):(r.error||r.message||'Not possible'),r.ok);
-   setTimeout(status,3000);
+   if(!r.ok){setMsg(el,r.error||r.message||'Not possible',false);return}
+   b.disabled=true;$('chk').disabled=true;
+   var tries=0,seenBusy=false;
+   (function poll(){
+    fetch('/api/status',{cache:'no-store'}).then(function(r){return r.json()}).then(function(s){
+     var o=s.ota;
+     if(s.firmware!==was){
+      $('chk').disabled=false;status();
+      setMsg(el,'Updated: the kit now runs '+s.firmware+'.',true);return;
+     }
+     if(/^failed/.test(o.state)){$('chk').disabled=false;status();setMsg(el,'Update failed: '+o.state.replace(/^failed: ?/,'')+'.',false);return}
+     if(o.busy)seenBusy=true;
+     setMsg(el,'Updating: '+o.state+'...',true);
+     if(++tries>=150){$('chk').disabled=false;setMsg(el,'The update is not finished; see the Logging tab.',false)}
+     else setTimeout(poll,2000);
+    }).catch(function(){
+     // The kit restarts after the download: keep waiting until it is back
+     setMsg(el,'The kit is restarting...',true);
+     if(++tries>=150){$('chk').disabled=false;setMsg(el,'The kit did not come back; check its power and WiFi.',false)}
+     else setTimeout(poll,2000);
+    });
+   })();
+  }).catch(function(){setMsg(el,'No connection to the meter.',false)});
+ };
+ $('scan').onclick=function(){
+  var el=$('scanmsg');setMsg(el,'Starting the meter search...',true);
+  api('POST','/api/p1/scan').then(function(r){
+   if(!r.ok){setMsg(el,r.error||r.message||'Not possible',false);return}
+   scanWatch=true;$('scan').disabled=true;
+   var poll=function(){if(!scanWatch)return;status();setTimeout(poll,2000)};setTimeout(poll,1500);
   }).catch(function(){setMsg(el,'No connection to the meter.',false)});
  };
  $('tsyncnow').onclick=function(){

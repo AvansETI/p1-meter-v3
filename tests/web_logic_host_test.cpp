@@ -301,6 +301,19 @@ static void testQuarters()
   CHECK(q.count == WEB_QH_SIZE && q.first + q.count == 5000 + 3000000);
 }
 
+static void testMeterScan()
+{
+  CHECK(webP1MeterConnected(true, 0, 60000));
+  CHECK(webP1MeterConnected(true, 60000, 60000));
+  CHECK(!webP1MeterConnected(true, 60001, 60000));
+  CHECK(!webP1MeterConnected(false, 0, 60000)); // never a telegram
+  CHECK(webP1ScanBaud(115200, 0) == 115200 && webP1ScanBaud(115200, 1) == 9600);
+  CHECK(webP1ScanBaud(9600, 0) == 9600 && webP1ScanBaud(9600, 1) == 115200);
+  CHECK(webP1ScanBaud(9600, 4) == 9600 && webP1ScanBaud(9600, 5) == 115200);
+  CHECK(webP1ScanBaud(57600, 0) == 115200 && webP1ScanBaud(0, 1) == 9600); // invalid setting
+  CHECK(WEB_P1_SCAN_STEPS * WEB_P1_SCAN_STEP_MS == 90000UL);
+}
+
 int main()
 {
   testValidation();
@@ -312,6 +325,7 @@ int main()
   testWifiChange();
   testMeterIdent();
   testQuarters();
+  testMeterScan();
   if( failed == 0 ) printf("All web logic tests passed\n");
   return failed == 0 ? 0 : 1;
 }

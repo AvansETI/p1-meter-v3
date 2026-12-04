@@ -14,7 +14,11 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [2026.12.10b3] - 2026-12-04
 
+### Added
+- Status page: a "Check for meter" button for a kit that has no meter connected (no telegram yet, or none for 60 s). The P1 UART then listens 15 s at each baud rate of the DSMR specs in turn (9600 baud 7E1 for DSMR 2 and 3, 115200 baud 8N1 for DSMR 4 and 5), three rounds, starting with the configured one, until a telegram is read. That baud rate is saved; without a telegram the configured baud rate is restored. The button is disabled while a meter is connected or the search runs. `POST /api/p1/scan`; `/api/status` has `p1.connected` and `p1.scan`.
+
 ### Fixed
+- Status page: after "Install" the message "update started" stayed on screen, also after the kit had restarted. It now follows the update ("Updating: ...", "The kit is restarting...") and ends with "Updated: the kit now runs <version>" or the reason it failed.
 - Status page: after "Check for update now" the message "check queued" stayed on screen. It now shows the result: "Check succeeded: <version> is the newest in the <channel> channel, you are up to date", the available version, or why the check failed.
 
 ## [2026.12.10b2] - 2026-12-04
