@@ -76,6 +76,7 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <WiFiClient.h>
+#include <lwip/sockets.h> // TCP keep-alive of the P1 data clients
 #include <WiFiManager.h>
 #include <ESPmDNS.h>
 #include <ArduinoJson.h>
@@ -320,6 +321,8 @@ void mqtt_heartbeat(void);
 void mqtt_post(void);
 
 void mqtt_init(uint8_t server);
+void tcpKeepAlive(WiFiClient &client);
+void tcpClientsMaintain();
 const char *mqtt_role(uint8_t server);
 const char *mqtt_server_host(uint8_t server);
 const char *mqtt_server_port(uint8_t server);
@@ -815,6 +818,7 @@ Version :      DMK, Initial code
     server.handleClient(); // Listen for HTTP requests from clients
 
     // Handle the TCP data server clients
+    tcpClientsMaintain();
     uint8_t i = 0;
     bool foundOpenWiFiClient = false;
     WiFiClient client = tcpServer.accept();
@@ -823,6 +827,7 @@ Version :      DMK, Initial code
         if ( !tcpServerClient[i].connected() ) {
           tcpServerClient[i] = client;
           tcpServerClient[i].setNoDelay(true);
+          tcpKeepAlive(tcpServerClient[i]);
           char t[] = "DIY Smartmeter P1\n";
           tcpServerClient[i].write((const uint8_t *) t, strlen(t));
           foundOpenWiFiClient = true;
@@ -892,6 +897,52 @@ Version :      DMK, Initial code
     // Call the heartbeat fp
     if( fsm[state][event].heartbeat != NULL) {
       fsm[state][event].heartbeat();
+    }
+  }
+}
+
+/******************************************************************/
+void tcpKeepAlive(WiFiClient &client)
+/*
+short:      Let the TCP stack detect a P1 data client that vanished without closing the connection
+inputs:     client
+outputs:
+notes:      Probe after 10 s of silence, every 5 s, drop after 3 misses (about 25 s). Without a P1
+            meter nothing is ever written, so a dead client would otherwise stay connected.
+Version :   V2.5
+*******************************************************************/
+{
+  int fd = client.fd();
+  if( fd < 0 ) {
+    return;
+  }
+  int on = 1, idle = 10, interval = 5, count = 3;
+  setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof(on));
+  setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof(idle));
+  setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &interval, sizeof(interval));
+  setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &count, sizeof(count));
+}
+
+/******************************************************************/
+void tcpClientsMaintain()
+/*
+short:      Free the slots of P1 data clients that are gone
+inputs:
+outputs:
+notes:      Data sent by a client is read and thrown away: connected() peeks at the socket and keeps
+            answering "connected" while unread data is waiting, also after the client closed.
+Version :   V2.5
+*******************************************************************/
+{
+  for( uint8_t i = 0; i < TCP_DATA_SERVER_MAX_CLIENTS; i++ ) {
+    if( !tcpServerClient[i] ) {
+      continue;
+    }
+    while( tcpServerClient[i].available() > 0 ) {
+      tcpServerClient[i].read();
+    }
+    if( !tcpServerClient[i].connected() ) {
+      tcpServerClient[i].stop();
     }
   }
 }
