@@ -100,17 +100,33 @@ jobs:
           persist-credentials: false
 
       - name: Check tag format and CHANGELOG
+        env:
+          APPROVED_BETA: ${{ needs.gate.outputs.approved_beta }}
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^[0-9]{4}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)(b[1-9][0-9]*)?$ ]] || { echo "Tag '$TAG' is not YEAR.MONTH.N or YEAR.MONTH.NbM"; exit 1; }
           top=$(sed -n 's/^## \[\([0-9][0-9.]*\(b[0-9][0-9]*\)\{0,1\}\)\].*/\1/p' CHANGELOG.md | head -n 1)
-          if [ "$top" != "$TAG" ]; then
-            echo "Top version in CHANGELOG.md is '$top', tag is '$TAG'"
+          # A release is tagged on the commit of its approved beta, so the top entry of the CHANGELOG is
+          # that beta; a beta (or the first run without a beta) needs its own entry on top.
+          expected="$TAG"
+          if [[ "$TAG" != *b* ]]; then expected="$APPROVED_BETA"; fi
+          if [ "$top" != "$expected" ]; then
+            echo "Top version in CHANGELOG.md is '$top', expected '$expected' for tag '$TAG'"
             exit 1
           fi
           mkdir -p out/LICENSES
-          awk -v v="$TAG" '
-            /^## \[/ { if (found) exit; if (index($0, "## [" v "]") == 1) found = 1 }
+          # Release notes: a beta has its own entry; a release collects the entries of all betas of that release
+          # (everything above the previous release entry).
+          awk -v tag="$TAG" '
+            /^## \[/ {
+              v = $0; sub(/^## \[/, "", v); sub(/\].*/, "", v)
+              if (tag ~ /b/) { if (found) exit; if (v == tag) { found = 1; print; next } }
+              else {
+                if (v !~ /b/) { if (found) exit; next }   # previous release reached
+                if (!found) { print "## [" tag "]"; found = 1 }
+                next
+              }
+            }
             found { print }
           ' CHANGELOG.md > out/release-notes.md
           [ "$(wc -l < out/release-notes.md)" -gt 1 ] || { echo "Empty release notes"; exit 1; }

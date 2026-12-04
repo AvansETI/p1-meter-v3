@@ -5,11 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions are `YEAR.MONTH.N` (calendar month of the release, `N` counts up within a month);
 the git tag has the same name without a `v`.
 A beta of an upcoming release is `YEAR.MONTH.NbM` (for example `2026.12.1b13`) and has its own top entry
-(`## [2026.12.1b13] - date`) with only what changed since the previous beta. The entry of the release itself
-(`## [2026.12.1]`) lists everything since the previous release, so move the entries of the betas into it when
-the release is cut. A beta is older than its release: `2026.12.1b13` < `2026.12.1`.
+(`## [2026.12.1b13] - date`) with only what changed since the previous beta. A release has no entry of its own:
+it is tagged on the commit of its approved beta, so the newest beta entry stays on top, and the release notes are
+the entries of all betas of that release put together. A beta is older than its release: `2026.12.1b13` < `2026.12.1`.
+New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
+
+## [2026.12.10b1] - 2026-12-04
+
+Firmware V2.12 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1), first beta of 2026.12.10.
 
 ### Added
 - OTAP regime with numbered beta versions (#24). A beta is `YEAR.MONTH.NbM` (for example `2026.12.1b13`),
