@@ -255,6 +255,10 @@ An OTAP regime: a release goes through numbered beta builds on test kits before 
   either kind. `stable.json` is the newest release, `beta.json` the newest of all. `prerelease.json` is a
   copy of `stable.json` for kits up to 2026.12.9: they cannot read a beta version, so they reach a beta only
   through the web flasher (without erasing) and then use the `beta` channel.
+- **Back from a beta:** a kit on a beta with channel `stable` can go back to the previous release over the air, but
+  only with the buttons: "Check for update now" shows e.g. "2026.12.9 is available (back from beta 2026.12.10b2)" and
+  "Go back to 2026.12.9" installs it after a confirmation that it is an older version. The daily automatic check never
+  moves a kit back; it waits for a release newer than the beta. A kit on a release never goes back to an older release.
 - **Stages:** Development (local build, USB) → Test (betas as GitHub pre-releases, channel `beta`) →
   Acceptance (the last beta, a release candidate, runs on the owner's kits for the agreed period) →
   Production (the release, channels `stable` and `beta`).

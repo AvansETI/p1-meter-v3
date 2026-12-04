@@ -104,6 +104,22 @@ and `rolled_back_version` use the same ordering, so a rolled back beta blocks th
 `prerelease` is the old name of `beta`. NVS values `prerelease` are read as `beta` (no migration write needed), the
 portal and `POST /api/updates` accept both, and the site keeps publishing `prerelease.json` for fielded kits (2026.12.9 and older), which request that URL. Their parser rejects a beta version ("invalid manifest version", counted as a failed check), so it is a copy of `stable.json`; such a kit gets a first beta through the web flasher.
 
+### Back from a beta to the stable release (#50)
+
+A kit that tested a beta (`2026.12.10b2`) and is set to `stable` must be able to return to the previous release
+(`2026.12.9`) over the air, although that number is lower than the running beta.
+
+- **Rule:** `otaManifestDecide(..., allow_beta=false, manual=true)` returns `OTA_MANIFEST_BACK_FROM_BETA` when the running
+  version is a beta, the channel is `stable`, and the stable release is older. Only beta → stable: a kit on a release
+  never goes to an older release, the `beta` channel never goes back, and a beta is never installed on `stable`.
+- **Buttons only:** the daily automatic check passes `manual=false`, so it says "up to date" and waits for a stable
+  release newer than the beta (the final `2026.12.10`). "Check for update now" reports "2026.12.9 is available (back from
+  beta 2026.12.10b2)"; `ota.back_from_beta` is true in the status JSON and the Install button reads "Go back to ..." and
+  asks for a confirmation that says it is an older version.
+- **Unchanged:** signature, SHA-256, hardware revision and `min_upgrade_from` apply as before. A version that was rolled
+  back earlier does not block a manual install. After the install the kit runs a release, nothing is rolled back and the
+  next automatic check does not move it.
+
 ### Stages
 
 Development (USB, local) → Test (beta pre-releases, channel `beta`) → Acceptance (newest beta of the release on the
@@ -151,5 +167,6 @@ be unstable.
 ### Tests
 
 Host tests (`tests/ota_host_test.cpp`): parsing and rejection of invalid beta strings, ordering (`b9` < `b10`,
-`2026.12.1b13` < `2026.12.1` < `2026.12.2b1`), the channel rules, `min_upgrade_from` and rolled back beta. Pipeline
+`2026.12.1b13` < `2026.12.1` < `2026.12.2b1`), the channel rules, `min_upgrade_from` and rolled back beta, and the way back from a beta (beta running with stable older/newer, release
+running with an older release, manual versus automatic check). Pipeline
 behaviour (gate refusals, approval, manifests) is checked with test tags after merge; see the acceptance criteria of #24.

@@ -317,9 +317,10 @@ function status(){
   txt('tsync',(t.synced?'synchronised':'not synchronised')+(t.zone?', zone '+t.zone:'')+', last sync '+(t.last_sync?t.last_sync.replace('T',' '):'never')+(t.last_offset_ms===null?'':' (offset '+t.last_offset_ms+' ms)'));
   txt('ota',(s.ota.enabled?'automatic updates on':'automatic updates off')+(/^downloading/.test(s.ota.state)?'':', '+s.ota.state)); // The download progress is shown under the buttons
   txt('och',s.ota.channel+(s.ota.channel==='beta'?' (betas and releases)':' (releases only)'));
-  txt('oav',s.ota.latest?(s.ota.available?s.ota.latest+' is available (running '+s.firmware+')':upToDate(s.ota)):'not checked yet, use "Check for update now"');
+  txt('oav',s.ota.latest?(s.ota.available?s.ota.latest+' is available ('+(s.ota.back_from_beta?'back from beta '+s.firmware:'running '+s.firmware)+')':upToDate(s.ota)):'not checked yet, use "Check for update now"');
   $('upd').disabled=!s.ota.available||s.ota.busy;
-  $('upd').textContent=s.ota.available?'Install '+s.ota.latest:'Install update';
+  $('upd').textContent=s.ota.available?(s.ota.back_from_beta?'Go back to ':'Install ')+s.ota.latest:'Install update';
+  $('upd').dataset.back=s.ota.back_from_beta?'1':'';
   var was=sess.password_set;
   $('warn').classList.toggle('hide',s.password_set);
   if(was!==s.password_set)getSession();
@@ -562,6 +563,7 @@ function init(){
        b.disabled=false;status();
        if(/^failed/.test(o.state))setMsg(el,'Check failed: '+o.state.replace(/^failed: ?/,'')+'.',false);
        else if(!o.latest)setMsg(el,'Checked: '+o.state+'.',false);
+       else if(o.available&&o.back_from_beta)setMsg(el,'Check succeeded: '+o.latest+' is available (back from beta '+s.firmware+'). Use the button to go back.',true);
        else if(o.available)setMsg(el,'Check succeeded: '+o.latest+' is available in the '+o.channel+' channel.',true);
        else setMsg(el,'Check succeeded: '+upToDate(o)+'.',true);
       }else if(++tries>=12){
@@ -575,7 +577,8 @@ function init(){
  };
  $('upd').onclick=function(){
   var el=$('chkmsg');
-  if(!confirm('Install '+$('upd').textContent.replace('Install ','')+' now? The kit restarts when the download is done.'))return;
+  var ver=$('upd').textContent.replace(/^(Install|Go back to) /,'');
+  if(!confirm($('upd').dataset.back?ver+' is an older version than the beta this kit runs ('+$('fw').textContent+'). Go back to it now? The kit restarts when the download is done.':'Install '+ver+' now? The kit restarts when the download is done.'))return;
   setMsg(el,'Starting the update...',true);
   var b=$('upd'),was=$('fw').textContent;
   api('POST','/update/install').then(function(r){

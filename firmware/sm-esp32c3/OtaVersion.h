@@ -175,7 +175,8 @@ enum OtaManifestResult {
   OTA_MANIFEST_NOT_NEWER,
   OTA_MANIFEST_BELOW_MIN_UPGRADE, // running version too old, reflash over USB
   OTA_MANIFEST_ROLLED_BACK,       // version equals or is older than the rolled back version
-  OTA_MANIFEST_BETA_ON_STABLE     // a beta in the manifest of the stable channel
+  OTA_MANIFEST_BETA_ON_STABLE,    // a beta in the manifest of the stable channel
+  OTA_MANIFEST_BACK_FROM_BETA     // manual check only: running a beta, stable channel, older release
 };
 
 inline const char *otaManifestResultName(OtaManifestResult r)
@@ -189,6 +190,7 @@ inline const char *otaManifestResultName(OtaManifestResult r)
     case OTA_MANIFEST_BELOW_MIN_UPGRADE:  return "too old, reflash over USB";
     case OTA_MANIFEST_ROLLED_BACK:        return "rolled back before";
     case OTA_MANIFEST_BETA_ON_STABLE:     return "beta on the stable channel";
+    case OTA_MANIFEST_BACK_FROM_BETA:     return "back from beta";
   }
   return "?";
 }
@@ -216,20 +218,28 @@ inline bool otaRollbackBlocked(bool set, uint8_t count, uint32_t rolledTs, uint3
 
 // min_upgrade_from and rolled_back may be NULL or empty (= not set). allow_beta is false on the
 // stable channel: a beta in that manifest is refused, whatever the version order says.
+// manual (the check button only): a kit running a beta on the stable channel may go back to the stable
+// release even when that is older than the beta (OTA_MANIFEST_BACK_FROM_BETA). Never for a kit on a
+// release, never on the beta channel and never in the automatic check. The rolled back version does not
+// block it (the caller passes NULL for a manual check anyway), min_upgrade_from still applies.
 inline OtaManifestResult otaManifestDecide(const char *running, const char *manifest_version,
                                            bool hardware_ok, const char *min_upgrade_from,
-                                           const char *rolled_back, bool allow_beta = true)
+                                           const char *rolled_back, bool allow_beta = true,
+                                           bool manual = false)
 {
   OtaVersion run, next, other;
   if( !otaParseVersion(manifest_version, &next) ) return OTA_MANIFEST_BAD_VERSION;
   if( !otaParseVersion(running, &run) ) return OTA_MANIFEST_BAD_RUNNING;
   if( !allow_beta && otaVersionIsBeta(next) ) return OTA_MANIFEST_BETA_ON_STABLE;
   if( !hardware_ok ) return OTA_MANIFEST_WRONG_HARDWARE;
-  if( otaVersionCompare(next, run) <= 0 ) return OTA_MANIFEST_NOT_NEWER;
+  int order = otaVersionCompare(next, run);
+  bool back = manual && !allow_beta && order < 0 && otaVersionIsBeta(run) && !otaVersionIsBeta(next);
+  if( order <= 0 && !back ) return OTA_MANIFEST_NOT_NEWER;
   if( min_upgrade_from != NULL && min_upgrade_from[0] != '\0' ) {
     if( !otaParseVersion(min_upgrade_from, &other) ) return OTA_MANIFEST_BAD_VERSION;
     if( otaVersionCompare(run, other) < 0 ) return OTA_MANIFEST_BELOW_MIN_UPGRADE;
   }
+  if( back ) return OTA_MANIFEST_BACK_FROM_BETA;
   if( rolled_back != NULL && otaParseVersion(rolled_back, &other) && otaVersionCompare(next, other) <= 0 ) {
     return OTA_MANIFEST_ROLLED_BACK;
   }
