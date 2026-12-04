@@ -2085,10 +2085,14 @@ void handleApiStatus() {
   }
 
   uint8_t clients = 0;
-  for( uint8_t i = 0; i < TCP_DATA_SERVER_MAX_CLIENTS; i++ ) {
-    if( tcpServerClient[i].connected() ) clients++;
-  }
   JsonObject tcp = doc["tcp"].to<JsonObject>();
+  JsonArray tcpList = tcp["list"].to<JsonArray>(); // IP address of each connected client
+  for( uint8_t i = 0; i < TCP_DATA_SERVER_MAX_CLIENTS; i++ ) {
+    if( tcpServerClient[i].connected() ) {
+      clients++;
+      tcpList.add(tcpServerClient[i].remoteIP().toString());
+    }
+  }
   tcp["port"] = app_config.tcp_port;
   tcp["clients"] = clients;
 
