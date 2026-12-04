@@ -87,8 +87,8 @@ static bool connectedTo(const char *ssid)
 
 static void radioSettings()
 {
-  // Same short transmit bursts as after the first connect (hardware design v3, section 5.4)
-  WiFi.setSleep(true);
+  // Same settings as after the first connect: no 802.11b, power save off (hardware design v3, section 5.4)
+  WiFi.setSleep(false);
   esp_wifi_config_11b_rate(WIFI_IF_STA, true);
 }
 

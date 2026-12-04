@@ -46,8 +46,9 @@
           (power budget of the P1 port); no external led
         - Factory reset: hold the button on GPIO9 for 5 s while running (GPIO9 low at power-up
           starts the ROM download mode, so the old 'press during power-up' cannot be used)
-        - WiFi power save on and 802.11b rates off: keeps transmit bursts short, see the
-          hardware design (the P1 port delivers at most 250 mA)
+        - WiFi 802.11b rates off: keeps transmit bursts short, see the hardware design (the P1 port
+          delivers at most 250 mA). WiFi power save (modem sleep) is off: with it on
+          the kit lost MQTT connections and DNS/NTP answers came late
         - New signature 2026-MNEXT-EMON-V02-AABBCC-DDEEFF (full station MAC address)
         - MQTT payload reduced to {"datagram":{"signature":"...","p1":"..."}} (no s0/s1 stubs)
         - Debug and configuration output on the USB-C port (Serial = USB CDC)
@@ -629,10 +630,11 @@ Version :      DMK, Initial code
     }
   }
 
-  // Keep WiFi transmit bursts short: power save (modem sleep) on and no 802.11b rates.
-  // A 1 Mbit/s 802.11b frame can take >10 ms, longer than the buffer capacitor covers
-  // at the P1 current limit (hardware design v3, section 5.4 and 7).
-  WiFi.setSleep(true);
+  // Keep WiFi transmit bursts short: no 802.11b rates. A 1 Mbit/s 802.11b frame can take >10 ms,
+  // longer than the buffer capacitor covers at the P1 current limit (hardware design v3, section 5.4 and 7).
+  // Power save (modem sleep) is off: with it on the MQTT connection dropped and DNS/NTP answers came late.
+  // The average WiFi current is higher then (see hardware/docs/verification.md).
+  WiFi.setSleep(false);
   esp_wifi_config_11b_rate(WIFI_IF_STA, true);
   smLog(SM_LOG_INFO, "WiFi connected to %s, IP %s, RSSI %d dBm", WiFi.SSID().c_str(),
         WiFi.localIP().toString().c_str(), WiFi.RSSI());

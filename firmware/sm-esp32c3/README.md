@@ -27,7 +27,7 @@ Firmware V2.1:
 | Debug/config output | Serial1 (TX only) | USB-C (USB CDC) |
 | Status led | external RGB led on D6/D1/D5, on/off | WS2812 of the board (GPIO7) only, one colour at a time at low brightness; no external led |
 | Factory reset | Button held during power-up | Board button (GPIO9) held **5 s while running**; GPIO9 low at power-up starts the ROM download mode |
-| WiFi | Defaults | Power save (modem sleep) on, 802.11b rates off (station and configuration portal) |
+| WiFi | Defaults | Power save (modem sleep) off, 802.11b rates off (station and configuration portal) |
 | Signature | `2019-ETI-EMON-V01-<chip id>-<flash id>` | `2026-MNEXT-EMON-V02-<MAC[0..2]>-<MAC[3..5]>` (station MAC address) |
 | MQTT payload | `{"datagram":{"p1":…,"signature":…,"s0":{…},"s1":{…}}}` (s0/s1 always 0) | `{"datagram":{"signature":…,"timestamp":…,"p1":…}}` |
 | Event log | none (debug prints only) | ring buffer of the last 40 events (debug/info/warning/error), on USB serial and `GET /logging` |

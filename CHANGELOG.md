@@ -24,6 +24,7 @@ the release is cut. A beta is older than its release: `2026.12.1b13` < `2026.12.
 - Status page: "Sync time now" now reports whether the synchronisation succeeded (time and offset), or that it was not confirmed within 20 s.
 
 ### Changed
+- WiFi power save (modem sleep) is off. With it on, a kit lost its MQTT connection every few minutes and DNS and NTP answers came late. The average WiFi current is higher without power save. A kit that is powered from a DSMR 4.2.2 meter (100 mA) has little margin; with a 5 V adapter or USB this is not an issue (see `hardware/docs/verification.md`).
 - "Check for update now" only looks in the selected channel and shows the version found; it no longer installs by itself (the automatic check still does).
 - The update channel `prerelease` is now `beta`; kits that stored `prerelease` keep working. The site publishes
   `beta.json` and, for kits that are not updated yet, an identical `prerelease.json`. On the `stable` channel a
