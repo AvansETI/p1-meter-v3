@@ -92,6 +92,7 @@ td.lv{white-space:nowrap}
 <dt>Server</dt><dd id="mserver">-</dd>
 <dt>Connection</dt><dd id="mqtt">-</dd>
 </dl>
+<table id="mtab"><thead><tr><th>Server</th><th>State</th><th>Last error</th></tr></thead><tbody></tbody></table>
 <h3>Meter data</h3>
 <dl>
 <dt>P1</dt><dd id="p1">-</dd>
@@ -171,7 +172,15 @@ td.lv{white-space:nowrap}
 <label for="muser">User</label><input id="muser" type="text" maxlength="63" autocomplete="off">
 <label for="mpw">Password</label><input id="mpw" type="password" maxlength="63" autocomplete="new-password">
 <div class="cap" id="mpwnote"></div>
+<h4>Secondary server (optional)</h4>
+<div class="cap">Used when the primary server is not reachable. The kit goes back to the primary when it works again.</div>
+<label for="m2host">Host</label><input id="m2host" type="text" maxlength="127" autocomplete="off">
+<label for="m2port">Port</label><input id="m2port" type="number" min="1" max="65535">
+<label for="m2user">User</label><input id="m2user" type="text" maxlength="31" autocomplete="off">
+<label for="m2pw">Password</label><input id="m2pw" type="password" maxlength="31" autocomplete="new-password">
+<div class="cap" id="m2pwnote"></div>
 <button type="submit">Save MQTT</button>
+<button type="button" id="m2rem">Remove secondary</button>
 <div class="msg"></div>
 </form>
 
@@ -274,7 +283,13 @@ function status(){
   $('wchg').classList.toggle('hide',!c);$('wchgt').classList.toggle('hide',!c);
   if(c)txt('wchg',(c.result==='ok'?'succeeded':'failed, back on the old network ('+c.reason+')')+', '+dur(s.uptime_s-c.at_s)+' ago');
   var m=s.mqtt;
-  txt('mserver',m.host?m.host+':'+m.port:'-');
+  txt('mserver',(m.host?m.host+':'+m.port:'-')+(m.active?' ('+m.active+')':''));
+  var mt=$('mtab').tBodies[0];mt.textContent='';
+  (m.servers||[]).forEach(function(x){
+   var tr=document.createElement('tr');
+   [x.role+(x.host?' '+x.host+':'+x.port:''),x.state,x.lastError||''].forEach(function(v){var td=document.createElement('td');td.textContent=v;tr.appendChild(td)});
+   mt.appendChild(tr);
+  });
   txt('mqtt',(m.connected?'connected':'not connected')+', last publish '+(m.last_publish_s===null?'never':dur(m.last_publish_s)+' ago')+(m.last_error?', last error: '+m.last_error:''));
   txt('p1',(s.p1.last_telegram_s===null?'no telegram yet':'last telegram '+dur(s.p1.last_telegram_s)+' ago')+', '+s.p1.baud+' baud');
   txt('meter',s.p1.meter_brand?s.p1.meter_brand+(s.p1.meter_model?' '+s.p1.meter_model:''):'unknown (no telegram yet)');
@@ -486,6 +501,9 @@ function loadSettings(){
   $('wssid').value=s.wifi.ssid;
   $('mhost').value=s.mqtt.host;$('mport').value=s.mqtt.port;$('muser').value=s.mqtt.user;
   txt('mpwnote',s.mqtt.password.set?'A password is stored; leave empty to keep it.':'No password stored.');
+  var m2=s.mqtt2||{host:'',port:0,user:'',password:{set:false}};
+  $('m2host').value=m2.host;$('m2port').value=m2.host?m2.port:'';$('m2user').value=m2.user;
+  txt('m2pwnote',m2.host?(m2.password.set?'A password is stored; leave empty to keep it.':'No password stored.'):'');
   $('pbaud').value=String(s.p1.baud);
   $('tport').value=s.tcp.port;$('dns1').value=s.dns.primary;$('dns2').value=s.dns.secondary;
   $('uen').checked=s.updates.enabled;$('uch').value=s.updates.channel;$('betaw').hidden=$('uch').value!='beta';
@@ -617,7 +635,10 @@ function init(){
  };
  $('fMqtt').onsubmit=function(e){
   e.preventDefault();
-  post(this,'/api/settings/mqtt',{host:$('mhost').value,port:parseInt($('mport').value,10),user:$('muser').value,password:$('mpw').value},'Saved.',function(){$('mpw').value='';loadSettings()});
+  post(this,'/api/settings/mqtt',{host:$('mhost').value,port:parseInt($('mport').value,10),user:$('muser').value,password:$('mpw').value,secondary:{host:$('m2host').value,port:parseInt($('m2port').value,10),user:$('m2user').value,password:$('m2pw').value}},'Saved.',function(){$('mpw').value='';$('m2pw').value='';loadSettings()});
+ };
+ $('m2rem').onclick=function(){
+  post($('fMqtt'),'/api/settings/mqtt',{host:$('mhost').value,port:parseInt($('mport').value,10),user:$('muser').value,password:$('mpw').value,secondary:null},'Secondary server removed.',function(){$('mpw').value='';$('m2pw').value='';loadSettings()});
  };
  $('fP1').onsubmit=function(e){
   e.preventDefault();

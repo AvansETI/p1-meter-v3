@@ -13,8 +13,7 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 ## [Unreleased]
 
 ### Added
-- MQTT failover (#12), step 1: the failover state machine (`MqttFailover`) and `webMqttServersDistinct`, with host tests. Not wired into the firmware yet.
-- MQTT failover (#12), step 2a: the firmware uses an optional secondary MQTT server (`MQTT2_*` in `config.json`, extra fields in the configuration portal) and switches between the servers with the failover state machine; without a secondary nothing changes. Not yet in the web settings and status page.
+- Two MQTT servers with automatic failover (#12): an optional secondary server (configuration portal and web settings page). The kit publishes to one server at a time, switches when the active one is unreachable (under 60 s), returns to the primary when it is back, and logs every switch. The status page and `/api/status` show the active server and the state of both; credentials are never shown. Without a secondary server nothing changes.
 
 ## [2026.12.10b3] - 2026-12-04
 

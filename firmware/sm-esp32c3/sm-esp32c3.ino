@@ -2022,9 +2022,26 @@ void handleApiStatus() {
   wifi["ip"] = WiFi.localIP().toString();
 
   JsonObject mqtt = doc["mqtt"].to<JsonObject>();
+  uint8_t activeServer = mqttFailover.activeServer();
   mqtt["connected"] = (bool) mqttConnected;
-  mqtt["host"] = app_config.mqtt_remote_host;
-  mqtt["port"] = atoi(app_config.mqtt_remote_port);
+  mqtt["host"] = mqtt_server_host(activeServer);
+  mqtt["port"] = atoi(mqtt_server_port(activeServer));
+  mqtt["active"] = mqtt_role(activeServer);
+  JsonArray servers = mqtt["servers"].to<JsonArray>();
+  for( uint8_t i = 0; i < 2; i++ ) {
+    JsonObject srv = servers.add<JsonObject>();
+    srv["role"] = mqtt_role(i);
+    srv["host"] = mqtt_server_host(i);
+    srv["port"] = atoi(mqtt_server_port(i));
+    MqttServerState st = mqttFailover.serverState(i);
+    srv["state"] = st == MQTTF_CONNECTED ? "connected" : st == MQTTF_CONNECTING ? "connecting" : st == MQTTF_FAILED ? "failed"
+                 : st == MQTTF_STANDBY ? "standby" : "not configured";
+    if( i == activeServer && mqttErrorSeen ) {
+      srv["lastError"] = String("type ") + mqttErrorType + ", code " + mqttErrorCode;
+    } else {
+      srv["lastError"] = nullptr;
+    }
+  }
   uint32_t published = mqttLastPublishMs;
   if( published != 0 ) {
     mqtt["last_publish_s"] = ( millis() - published ) / 1000;
@@ -2151,6 +2168,11 @@ void handleApiSettings() {
   mqtt["port"] = atoi(app_config.mqtt_remote_port);
   mqtt["user"] = app_config.mqtt_username;
   mqtt["password"]["set"] = ( app_config.mqtt_password[0] != '\0' );
+  JsonObject mqtt2 = doc["mqtt2"].to<JsonObject>();
+  mqtt2["host"] = app_config.mqtt2_remote_host;
+  mqtt2["port"] = atoi(app_config.mqtt2_remote_port);
+  mqtt2["user"] = app_config.mqtt2_username;
+  mqtt2["password"]["set"] = ( app_config.mqtt2_password[0] != '\0' );
   doc["p1"]["baud"] = atol(app_config.p1_baudrate);
   doc["tcp"]["port"] = app_config.tcp_port;
   doc["dns"]["primary"] = dnsPrimary;
@@ -2195,7 +2217,68 @@ void handleApiSettingsMqtt() {
     return;
   }
 
+  // Secondary: omitted = unchanged, null or empty host = remove
+  JsonVariant sec = body["secondary"];
+  bool hasSec = !body["secondary"].isUnbound();
+  bool secRemove = false;
+  const char *host2 = "";
+  const char *user2 = "";
+  const char *password2 = "";
+  bool newUser2 = false;
+  long port2 = 0;
+  if( hasSec && sec.isNull() ) {
+    secRemove = true;
+  } else if( hasSec && !sec.is<JsonObject>() ) {
+    webSendError(400, "invalid secondary");
+    return;
+  } else if( hasSec ) {
+    host2 = sec["host"] | "";
+    secRemove = ( host2[0] == '\0' );
+    if( !secRemove ) {
+      newUser2 = sec["user"].is<const char *>();
+      user2 = sec["user"] | "";
+      password2 = sec["password"] | "";
+      if( !webValidMqttHost(host2) ) {
+        webSendError(400, "invalid secondary host");
+        return;
+      }
+      if( !webJsonUint(sec["port"], &port2) || !webValidMqttPort(port2) ) {
+        webSendError(400, "invalid secondary port");
+        return;
+      }
+      if( !webValidMqttUser(user2) ) {
+        webSendError(400, "invalid secondary user");
+        return;
+      }
+      if( !webValidMqttPassword(password2) ) {
+        webSendError(400, "invalid secondary password");
+        return;
+      }
+    }
+  }
+  const char *finalHost2 = secRemove ? "" : ( host2[0] != '\0' ? host2 : app_config.mqtt2_remote_host );
+  long finalPort2 = ( host2[0] != '\0' && !secRemove ) ? port2 : atol(app_config.mqtt2_remote_port);
+  if( finalHost2[0] != '\0' && !webMqttServersDistinct(host, port, finalHost2, finalPort2) ) {
+    webSendError(400, "primary and secondary server are the same");
+    return;
+  }
+
   APP_CONFIG_STRUCT previous = app_config;
+  if( secRemove ) {
+    app_config.mqtt2_username[0] = '\0';
+    app_config.mqtt2_password[0] = '\0';
+    app_config.mqtt2_remote_host[0] = '\0';
+    app_config.mqtt2_remote_port[0] = '\0';
+  } else if( host2[0] != '\0' ) {
+    strlcpy(app_config.mqtt2_remote_host, host2, MQTT_REMOTE_HOST_LENGTH);
+    snprintf(app_config.mqtt2_remote_port, MQTT_REMOTE_PORT_LENGTH, "%ld", port2);
+    if( newUser2 ) {
+      strlcpy(app_config.mqtt2_username, user2, MQTT_USERNAME_LENGTH);
+    }
+    if( password2[0] != '\0' ) {
+      strlcpy(app_config.mqtt2_password, password2, MQTT_PASSWORD_LENGTH);
+    }
+  }
   strlcpy(app_config.mqtt_remote_host, host, MQTT_REMOTE_HOST_LENGTH);
   snprintf(app_config.mqtt_remote_port, MQTT_REMOTE_PORT_LENGTH, "%ld", port);
   if( newUser ) {
@@ -2210,7 +2293,7 @@ void handleApiSettingsMqtt() {
     webSendError(500, "could not save the settings");
     return;
   }
-  smLog(SM_LOG_INFO, "MQTT settings changed, now %s:%s", app_config.mqtt_remote_host, app_config.mqtt_remote_port);
+  smLog(SM_LOG_INFO, "MQTT settings changed");
   mqttErrorSeen = false;
   mqttLastPublishMs = 0;
   mqttFailover.init(mqtt_secondary_configured(), millis());
