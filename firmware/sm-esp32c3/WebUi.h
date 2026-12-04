@@ -89,8 +89,6 @@ td.lv{white-space:nowrap}
 </dl>
 <h3>MQTT</h3>
 <dl>
-<dt>Server</dt><dd id="mserver">-</dd>
-<dt>Connection</dt><dd id="mqtt">-</dd>
 </dl>
 <table id="mtab"><thead><tr><th>Server</th><th>State</th><th>Last error</th></tr></thead><tbody></tbody></table>
 <h3>Meter data</h3>
@@ -283,14 +281,12 @@ function status(){
   $('wchg').classList.toggle('hide',!c);$('wchgt').classList.toggle('hide',!c);
   if(c)txt('wchg',(c.result==='ok'?'succeeded':'failed, back on the old network ('+c.reason+')')+', '+dur(s.uptime_s-c.at_s)+' ago');
   var m=s.mqtt;
-  txt('mserver',(m.host?m.host+':'+m.port:'-')+(m.active?' ('+m.active+')':''));
   var mt=$('mtab').tBodies[0];mt.textContent='';
   (m.servers||[]).forEach(function(x){
    var tr=document.createElement('tr');
    [x.role+(x.host?' '+x.host+':'+x.port:''),x.state,x.lastError||''].forEach(function(v){var td=document.createElement('td');td.textContent=v;tr.appendChild(td)});
    mt.appendChild(tr);
   });
-  txt('mqtt',(m.connected?'connected':'not connected')+', last publish '+(m.last_publish_s===null?'never':dur(m.last_publish_s)+' ago')+(m.last_error?', last error: '+m.last_error:''));
   txt('p1',(s.p1.last_telegram_s===null?'no telegram yet':'last telegram '+dur(s.p1.last_telegram_s)+' ago')+', '+s.p1.baud+' baud');
   txt('meter',s.p1.meter_brand?s.p1.meter_brand+(s.p1.meter_model?' '+s.p1.meter_model:''):'unknown (no telegram yet)');
   txt('tcount',s.p1.telegrams+' since start');
@@ -306,7 +302,7 @@ function status(){
   txt('up',dur(s.uptime_s));
   var t=s.time;
   txt('tsync',(t.synced?'synchronised':'not synchronised')+(t.zone?', zone '+t.zone:'')+', last sync '+(t.last_sync?t.last_sync.replace('T',' '):'never')+(t.last_offset_ms===null?'':' (offset '+t.last_offset_ms+' ms)'));
-  txt('ota',(s.ota.enabled?'automatic updates on':'automatic updates off')+', '+s.ota.state);
+  txt('ota',(s.ota.enabled?'automatic updates on':'automatic updates off')+(/^downloading/.test(s.ota.state)?'':', '+s.ota.state)); // The download progress is shown under the buttons
   txt('och',s.ota.channel+(s.ota.channel==='beta'?' (betas and releases)':' (releases only)'));
   txt('oav',s.ota.latest?(s.ota.available?s.ota.latest+' is available (running '+s.firmware+')':s.ota.latest+' is the newest in this channel, you are up to date'):'not checked yet, use "Check for update now"');
   $('upd').disabled=!s.ota.available||s.ota.busy;
