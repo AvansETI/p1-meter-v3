@@ -298,6 +298,8 @@ function status(){
   else if(sc.result==='found'&&scanWatch){scanWatch=false;setMsg($('scanmsg'),'Meter found at '+s.p1.baud+' baud and saved.',true)}
   else if(sc.result==='none'&&scanWatch){scanWatch=false;setMsg($('scanmsg'),'No meter found at 9600 or 115200 baud. Check the cable and that the P1 port of the meter is enabled.',false)}
   else if(s.p1.connected&&!scanWatch&&$('scanmsg').textContent.indexOf('Searching')===0)$('scanmsg').textContent='';
+  if(fwSeen!==null&&s.firmware!==fwSeen){location.reload();return}
+  fwSeen=s.firmware;
   txt('fw',s.firmware);
   txt('up',dur(s.uptime_s));
   var t=s.time;
@@ -465,8 +467,12 @@ function data(){
 }
 
 function msgOf(form){return form.querySelector('.msg')}
-var scanWatch=false;
-function setMsg(el,t,ok){el.textContent=t;el.className='msg '+(ok?'ok':'err')}
+var scanWatch=false,fwSeen=null;
+// A green message disappears after 60 s; every new message (also a progress update) restarts the timer
+function setMsg(el,t,ok){el.textContent=t;el.className='msg '+(ok?'ok':'err');var n=el._n=(el._n||0)+1;
+ if(ok&&t)setTimeout(function(){if(el._n===n){el.textContent='';el.className='msg'}},60000)}
+// Status poll with a timeout: right after a restart a connection can hang, which would stop the polling for good
+function fetchT(url,ms){var c=new AbortController(),id=setTimeout(function(){c.abort()},ms);return fetch(url,{cache:'no-store',signal:c.signal}).then(function(r){clearTimeout(id);return r},function(e){clearTimeout(id);throw e})}
 function result(el,r,okText){
  if(r.ok){setMsg(el,okText||'Saved.',true);return true}
  var t=r.error||'Failed';
@@ -563,7 +569,7 @@ function init(){
    b.disabled=true;$('chk').disabled=true;
    var tries=0,seenBusy=false;
    (function poll(){
-    fetch('/api/status',{cache:'no-store'}).then(function(r){return r.json()}).then(function(s){
+    fetchT('/api/status',5000).then(function(r){return r.json()}).then(function(s){
      var o=s.ota;
      if(s.firmware!==was){
       $('chk').disabled=false;status();

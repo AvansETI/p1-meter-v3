@@ -12,6 +12,16 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.11b1] - 2026-12-04
+
+### Changed
+- Status page: the MQTT "Server" and "Connection" rows are removed (the table of both servers shows the details) and the Updates row no longer repeats the download progress, which is shown under the buttons.
+- Status page: green status messages (for example "Time synchronised") disappear after one minute.
+- Status page: after a firmware update the page reloads by itself, so the new page is loaded.
+
+### Fixed
+- Status page: after an update the message "The kit is restarting..." could stay forever. The status poll now has a timeout, so it keeps polling and reports the result.
+
 ## [2026.12.10b4] - 2026-12-04
 
 ### Added
