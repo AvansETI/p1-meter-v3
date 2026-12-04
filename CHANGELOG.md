@@ -12,6 +12,9 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Changed
+- WiFi configuration portal: the MQTT server (primary and secondary) and baud rate fields are removed. The portal asks for WiFi and the update settings only; the MQTT servers and the baud rate are set on the Settings page of the web interface, and an existing configuration is kept.
+
 ## [2026.12.11b2] - 2026-12-04
 
 ### Changed

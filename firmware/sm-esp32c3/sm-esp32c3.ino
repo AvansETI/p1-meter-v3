@@ -323,7 +323,6 @@ void mqtt_init(uint8_t server);
 const char *mqtt_role(uint8_t server);
 const char *mqtt_server_host(uint8_t server);
 const char *mqtt_server_port(uint8_t server);
-void validateSecondaryMqtt(void);
 void mqtt_failover_update(void);
 bool mqtt_secondary_configured(void);
 
@@ -554,30 +553,7 @@ Version :      DMK, Initial code
   wifiManager.setSaveConfigCallback(saveConfigCallback);
   shouldSaveConfig = false;
 
-  // Adds some parameters to the default webpage
-  WiFiManagerParameter wmp_text("<br/>MQTT setting:</br>");
-  wifiManager.addParameter(&wmp_text);
-  WiFiManagerParameter custom_mqtt_username("mqtt_username", "Username", app_config.mqtt_username, MQTT_USERNAME_LENGTH);
-  WiFiManagerParameter custom_mqtt_password("mqtt_password", "Password", app_config.mqtt_password, MQTT_PASSWORD_LENGTH);
-  WiFiManagerParameter custom_mqtt_remote_host("mqtt_remote_host", "Host", app_config.mqtt_remote_host, MQTT_REMOTE_HOST_LENGTH);
-  WiFiManagerParameter custom_mqtt_remote_port("mqtt_remote_port", "Port", app_config.mqtt_remote_port, MQTT_REMOTE_PORT_LENGTH);
-  WiFiManagerParameter wmp_text2("<br/>Secondary MQTT server (optional):</br>");
-  WiFiManagerParameter custom_mqtt2_username("mqtt2_username", "Username", app_config.mqtt2_username, MQTT_USERNAME_LENGTH);
-  WiFiManagerParameter custom_mqtt2_password("mqtt2_password", "Password", app_config.mqtt2_password, MQTT_PASSWORD_LENGTH);
-  WiFiManagerParameter custom_mqtt2_remote_host("mqtt2_remote_host", "Host", app_config.mqtt2_remote_host, MQTT_REMOTE_HOST_LENGTH);
-  WiFiManagerParameter custom_mqtt2_remote_port("mqtt2_remote_port", "Port", app_config.mqtt2_remote_port, MQTT_REMOTE_PORT_LENGTH);
-  WiFiManagerParameter custom_p1_baudrate("p1_baudrate", "Baudrate", app_config.p1_baudrate, P1_BAUDRATE_LENGTH);
-
-  wifiManager.addParameter(&custom_mqtt_username);
-  wifiManager.addParameter(&custom_mqtt_password);
-  wifiManager.addParameter(&custom_mqtt_remote_host);
-  wifiManager.addParameter(&custom_mqtt_remote_port);
-  wifiManager.addParameter(&wmp_text2);
-  wifiManager.addParameter(&custom_mqtt2_username);
-  wifiManager.addParameter(&custom_mqtt2_password);
-  wifiManager.addParameter(&custom_mqtt2_remote_host);
-  wifiManager.addParameter(&custom_mqtt2_remote_port);
-  wifiManager.addParameter(&custom_p1_baudrate);
+  // The portal only asks for WiFi and the update settings; MQTT servers and baud rate are set in the web interface
 
   // Automatic updates (V2.2), stored by otaSaveSettings() in the NVS namespace "ota"
   WiFiManagerParameter wmp_ota_text("<br/>Firmware updates:</br>");
@@ -692,16 +668,6 @@ Version :      DMK, Initial code
   // Update config if needed
   //
   if(shouldSaveConfig) {
-    strlcpy(app_config.mqtt_username, custom_mqtt_username.getValue(), MQTT_USERNAME_LENGTH);
-    strlcpy(app_config.mqtt_password, custom_mqtt_password.getValue(), MQTT_PASSWORD_LENGTH);
-    strlcpy(app_config.mqtt_remote_host, custom_mqtt_remote_host.getValue(), MQTT_REMOTE_HOST_LENGTH);
-    strlcpy(app_config.mqtt_remote_port, custom_mqtt_remote_port.getValue(), MQTT_REMOTE_PORT_LENGTH);
-    strlcpy(app_config.mqtt2_username, custom_mqtt2_username.getValue(), MQTT_USERNAME_LENGTH);
-    strlcpy(app_config.mqtt2_password, custom_mqtt2_password.getValue(), MQTT_PASSWORD_LENGTH);
-    strlcpy(app_config.mqtt2_remote_host, custom_mqtt2_remote_host.getValue(), MQTT_REMOTE_HOST_LENGTH);
-    strlcpy(app_config.mqtt2_remote_port, custom_mqtt2_remote_port.getValue(), MQTT_REMOTE_PORT_LENGTH);
-    validateSecondaryMqtt();
-    strlcpy(app_config.p1_baudrate, custom_p1_baudrate.getValue(), P1_BAUDRATE_LENGTH);
     if( !writeAppConfig(&app_config) ) {
       smLog(SM_LOG_ERROR, "Could not save the configuration");
     }
@@ -1078,43 +1044,6 @@ const char *mqtt_server_port(uint8_t server)
 bool mqtt_secondary_configured(void)
 {
   return app_config.mqtt2_remote_host[0] != '\0';
-}
-
-/******************************************************************/
-void validateSecondaryMqtt(void)
-/*
-short:      Check the secondary server of app_config (portal input); an invalid or identical one is cleared
-inputs:
-outputs:
-notes:      An empty host means no secondary. The log never contains the values (password).
-Version :   V2.5
-*******************************************************************/
-{
-  if( app_config.mqtt2_remote_host[0] != '\0' ) {
-    char *end = NULL;
-    long port = strtol(app_config.mqtt2_remote_port, &end, 10);
-    long port1 = atol(app_config.mqtt_remote_port);
-    const char *problem = NULL;
-    if( !webValidMqttHost(app_config.mqtt2_remote_host) ) {
-      problem = "invalid host";
-    } else if( end == app_config.mqtt2_remote_port || *end != '\0' || !webValidMqttPort(port) ) {
-      problem = "invalid port";
-    } else if( !webValidMqttUser(app_config.mqtt2_username) ) {
-      problem = "invalid user";
-    } else if( !webValidMqttPassword(app_config.mqtt2_password) ) {
-      problem = "invalid password";
-    } else if( !webMqttServersDistinct(app_config.mqtt_remote_host, port1, app_config.mqtt2_remote_host, port) ) {
-      problem = "same as the primary server";
-    }
-    if( problem == NULL ) {
-      return;
-    }
-    smLog(SM_LOG_WARNING, "Secondary MQTT server dropped: %s", problem);
-  }
-  app_config.mqtt2_username[0] = '\0';
-  app_config.mqtt2_password[0] = '\0';
-  app_config.mqtt2_remote_host[0] = '\0';
-  app_config.mqtt2_remote_port[0] = '\0';
 }
 
 /******************************************************************/
