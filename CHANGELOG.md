@@ -13,7 +13,7 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 ## [Unreleased]
 
 ### Fixed
-- TCP Listen Server: a client that had gone away stayed in the client list. Data sent by a client is now read and dropped, and TCP keep-alive (about 25 s) detects clients that vanished without closing the connection.
+- TCP Listen Server: a client that had gone away stayed in the client list. Data sent by a client is now read and dropped, and TCP keep-alive (probe after 30 s of silence, gone after about 45 s) detects clients that vanished without closing the connection.
 
 ### Changed
 - Status page: the Network section shows the gateway and the DNS servers in use (`wifi.gateway` and `wifi.dns` in `/api/status`).

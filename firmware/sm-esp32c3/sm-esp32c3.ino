@@ -907,7 +907,7 @@ void tcpKeepAlive(WiFiClient &client)
 short:      Let the TCP stack detect a P1 data client that vanished without closing the connection
 inputs:     client
 outputs:
-notes:      Probe after 10 s of silence, every 5 s, drop after 3 misses (about 25 s). Without a P1
+notes:      Probe after 30 s of silence, every 5 s, drop after 3 misses (about 45 s). Without a P1
             meter nothing is ever written, so a dead client would otherwise stay connected.
 Version :   V2.5
 *******************************************************************/
@@ -916,7 +916,7 @@ Version :   V2.5
   if( fd < 0 ) {
     return;
   }
-  int on = 1, idle = 10, interval = 5, count = 3;
+  int on = 1, idle = 30, interval = 5, count = 3;
   setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof(on));
   setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof(idle));
   setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &interval, sizeof(interval));
