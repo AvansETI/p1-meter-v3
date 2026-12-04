@@ -14,6 +14,7 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ### Added
 - MQTT failover (#12), step 1: the failover state machine (`MqttFailover`) and `webMqttServersDistinct`, with host tests. Not wired into the firmware yet.
+- MQTT failover (#12), step 2a: the firmware uses an optional secondary MQTT server (`MQTT2_*` in `config.json`, extra fields in the configuration portal) and switches between the servers with the failover state machine; without a secondary nothing changes. Not yet in the web settings and status page.
 
 ## [2026.12.10b3] - 2026-12-04
 
