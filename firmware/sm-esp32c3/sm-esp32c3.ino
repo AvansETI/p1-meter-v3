@@ -420,12 +420,16 @@ void configPortalStarted(WiFiManager *wm)
 short:         The configuration portal (access point) starts
 inputs:
 outputs:
-notes:         No 802.11b rates for the access point either: its beacons would otherwise be
-               sent at 1 Mbit/s. Tip: do the first configuration on USB power.
+notes:         The configuration portal is meant for the first configuration on USB power, so it
+               uses the standard rates (802.11b included) and a reduced transmit power of 8.5 dBm:
+               a LOLIN C3 Mini did not show the network "MNEXT EMON Config" at all with OFDM-only
+               beacons at full power (also not with 2026.12.9). The normal settings (no 802.11b,
+               default power) are restored once the kit is connected.
 Version :      V2.0: ESP32-C3 port
 *******************************************************************/
 {
-   esp_wifi_config_11b_rate(WIFI_IF_AP, true);
+   esp_wifi_config_11b_rate(WIFI_IF_AP, false);
+   WiFi.setTxPower(WIFI_POWER_8_5dBm);
 
    // Remember why, for the log of the next start (the log of this one is lost at the restart)
    char why[80];
@@ -635,6 +639,7 @@ Version :      DMK, Initial code
   // Power save (modem sleep) is off: with it on the MQTT connection dropped and DNS/NTP answers came late.
   // The average WiFi current is higher then (see hardware/docs/verification.md).
   WiFi.setSleep(false);
+  WiFi.setTxPower(WIFI_POWER_19_5dBm); // Back to the default after the configuration portal
   esp_wifi_config_11b_rate(WIFI_IF_STA, true);
   smLog(SM_LOG_INFO, "WiFi connected to %s, IP %s, RSSI %d dBm", WiFi.SSID().c_str(),
         WiFi.localIP().toString().c_str(), WiFi.RSSI());

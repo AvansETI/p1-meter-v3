@@ -12,6 +12,11 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.10b2] - 2026-12-04
+
+### Fixed
+- The configuration portal (network "MNEXT EMON Config") was not visible on a LOLIN C3 Mini, also not with 2026.12.9, so a kit without stored WiFi stayed on the blue led. The portal now uses the standard WiFi rates and a transmit power of 8.5 dBm; the normal settings (no 802.11b, default power) apply again once the kit is connected.
+
 ## [2026.12.10b1] - 2026-12-04
 
 Firmware V2.12 (`firmware/sm-esp32c3`, hardware v3.0 and v3.1), first beta of 2026.12.10.
