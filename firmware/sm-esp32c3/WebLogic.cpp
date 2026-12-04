@@ -459,3 +459,16 @@ bool webParseP1Totals(const char *telegram, uint32_t *consWh, uint32_t *prodWh)
   return true;
 }
 
+
+// A meter counts as connected while telegrams keep coming: one was read and the last one is not older
+// than the silence limit
+bool webP1MeterConnected(bool telegramSeen, uint32_t sinceLastMs, uint32_t silenceLimitMs)
+{
+  return telegramSeen && sinceLastMs <= silenceLimitMs;
+}
+
+// Baud rate of a search step: 115200 first, then alternating with 9600
+long webP1ScanBaud(uint8_t step)
+{
+  return ( step % 2 == 0 ) ? 115200 : 9600;
+}

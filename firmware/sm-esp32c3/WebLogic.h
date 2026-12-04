@@ -44,6 +44,15 @@ bool webValidMqttUser(const char *user);    // 0-31 printable characters
 bool webValidMqttPassword(const char *pw);  // 0-31 printable characters
 bool webValidChannel(const char *channel);  // "stable", "beta" or the old name "prerelease"
 
+// Meter search ("Check for meter"): the UART listens at each baud rate of the DSMR specs in turn
+// (9600 baud 7E1 for DSMR 2 and 3, 115200 baud 8N1 for DSMR 4 and 5) until a telegram is read.
+// DSMR 2 and 3 send a telegram every 10 s, so each step listens 20 s. The search starts at 115200 baud
+// and has 4 steps (115200, 9600, 115200, 9600), so the baud rate is changed at most 3 times in 80 s.
+#define WEB_P1_SCAN_STEP_MS  20000UL
+#define WEB_P1_SCAN_STEPS    4
+bool webP1MeterConnected(bool telegramSeen, uint32_t sinceLastMs, uint32_t silenceLimitMs);
+long webP1ScanBaud(uint8_t step);  // 115200 first, then alternating with 9600
+
 // Login rate limit. A failure adds to a global counter. After WEB_LOGIN_FREE_FAILURES failures
 // within WEB_LOGIN_WINDOW_S every attempt is delayed: 30 s, doubling per further failure, up to
 // 600 s. Once delayed, the counter only resets on a success. Times are in seconds.
