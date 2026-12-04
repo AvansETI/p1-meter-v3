@@ -102,3 +102,38 @@ WebWifiPhase webWifiNext(WebWifiPhase phase, WebWifiEvent event);
 size_t webJsonOk(char *buf, size_t size);
 // {"ok":false,"error":"..."} or with "retry_after":n when retryAfterS > 0. The message is escaped.
 size_t webJsonError(char *buf, size_t size, const char *error, uint32_t retryAfterS);
+
+// Meter identification from the first line of a telegram, "/XXXZ\\2Model" (DSMR 2/3, Iskra: "/ISk5\\2ME382-1003")
+// or "/XXXZModel" (DSMR 4/5, Kaifa: "/KFM5KAIFA-METER"). code = the 3 letter manufacturer id,
+// model = the rest of the line without the "\\2" marker. Returns false when the text is no identification line.
+#define WEB_METER_CODE_SIZE   4
+#define WEB_METER_MODEL_SIZE  32
+bool webParseMeterIdent(const char *telegram, char *code, char *model);
+// Brand name for a 3 letter manufacturer id (case-insensitive), or NULL when not known
+const char *webMeterBrand(const char *code);
+
+// Energy per quarter of an hour for the bar charts. Totals are the meter registers in Wh (tariff 1 + 2).
+// A bar is the difference between the first telegram of a quarter and the first telegram of the next one.
+// The quarter in which the kit started, and quarters with missing telegrams or a clock step, are gaps
+// (WEB_QH_GAP). History lives in RAM only: it starts empty after a restart.
+#define WEB_QH_SIZE   96            // 24 hours
+#define WEB_QH_GAP    (-1)
+struct WebQuarterHistory {
+  bool started;                     // At least one telegram seen
+  bool partialFirst;                // The running quarter is the one in which the kit started
+  uint32_t first;                   // Quarter number (unix / 900) of bar 0
+  uint32_t count;                   // Finished bars; the running quarter is first + count
+  uint32_t startCons, startProd;    // Totals at the first telegram of the running quarter
+  int32_t cons[WEB_QH_SIZE];        // Wh per quarter, WEB_QH_GAP = unknown
+  int32_t prod[WEB_QH_SIZE];
+};
+void webQhInit(WebQuarterHistory *q);
+// One telegram: unixS = time of the telegram (0 = clock not synchronised, ignored), totals in Wh
+void webQhUpdate(WebQuarterHistory *q, uint32_t unixS, uint32_t consWh, uint32_t prodWh);
+// Totals of the running quarter so far, WEB_QH_GAP when it is not a complete quarter or nothing is known
+int32_t webQhRunning(const WebQuarterHistory *q, uint32_t nowTotalWh, bool production);
+
+// Total consumption (1-0:1.8.1 + 1-0:1.8.2) and production (1-0:2.8.1 + 1-0:2.8.2) in Wh from a telegram.
+// Returns false when one of the four registers is missing.
+bool webParseP1Totals(const char *telegram, uint32_t *consWh, uint32_t *prodWh);
+

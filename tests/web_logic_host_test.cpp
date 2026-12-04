@@ -232,6 +232,75 @@ static void testWifiChange()
   CHECK(webWifiNext(WEB_WIFI_GIVE_UP, WEB_WIFI_EV_CONNECTED) == WEB_WIFI_GIVE_UP);
 }
 
+static void testMeterIdent()
+{
+  char code[WEB_METER_CODE_SIZE], model[WEB_METER_MODEL_SIZE];
+  CHECK(webParseMeterIdent("/ISk5\\2ME382-1003\r\n\r\n0-0:96.1.1(4B)\r\n", code, model));
+  CHECK(strcmp(code, "ISk") == 0);
+  CHECK(strcmp(model, "ME382-1003") == 0);
+  CHECK(strcmp(webMeterBrand(code), "Iskra") == 0);
+  CHECK(webParseMeterIdent("/KFM5KAIFA-METER\r\n", code, model));
+  CHECK(strcmp(code, "KFM") == 0);
+  CHECK(strcmp(model, "KAIFA-METER") == 0);
+  CHECK(strcmp(webMeterBrand(code), "Kaifa") == 0);
+  CHECK(webParseMeterIdent("/XMX5LGBBFFB231234567\r\n", code, model));
+  CHECK(webMeterBrand(code) == NULL);       // Unknown id: the UI shows the code itself
+  CHECK(strcmp(model, "LGBBFFB231234567") == 0);
+  CHECK(!webParseMeterIdent("ISk5\\2ME382", code, model));
+  CHECK(!webParseMeterIdent("/IS", code, model));
+  CHECK(!webParseMeterIdent("/12k5abc", code, model));
+  CHECK(!webParseMeterIdent(NULL, code, model));
+  CHECK(webMeterBrand("isk") != NULL);
+  CHECK(webMeterBrand("") == NULL);
+}
+
+static void testQuarters()
+{
+  const char *tg = "/ISk5\\2ME382-1003\r\n1-0:1.8.1(60985.361*kWh)\r\n1-0:1.8.2(30173.668*kWh)\r\n"
+                   "1-0:2.8.1(11489.888*kWh)\r\n1-0:2.8.2(25271.330*kWh)\r\n!\r\n";
+  uint32_t c, p;
+  CHECK(webParseP1Totals(tg, &c, &p));
+  CHECK(c == 91159029u);
+  CHECK(p == 36761218u);
+  CHECK(!webParseP1Totals("/ISk5\\2X\r\n1-0:1.8.1(1.000*kWh)\r\n!\r\n", &c, &p));
+  CHECK(webParseP1Totals("1-0:1.8.1(0001.5*kWh)1-0:1.8.2(2*kWh)1-0:2.8.1(0*kWh)1-0:2.8.2(0.25*kWh)", &c, &p));
+  CHECK(c == 3500u && p == 250u);
+
+  WebQuarterHistory q;
+  webQhInit(&q);
+  uint32_t t0 = 900u * 2000 + 100;                 // 100 s into quarter 2000
+  webQhUpdate(&q, 0, 1000, 0);                     // No clock: ignored
+  CHECK(!q.started);
+  webQhUpdate(&q, t0, 1000, 50);
+  CHECK(q.started && q.first == 2000 && q.count == 0);
+  CHECK(webQhRunning(&q, 1100, false) == WEB_QH_GAP);   // Partial first quarter
+  webQhUpdate(&q, t0 + 400, 1100, 50);                  // Same quarter: nothing
+  CHECK(q.count == 0);
+  webQhUpdate(&q, t0 + 800, 1200, 60);                  // Quarter 2001: the first quarter was partial, a gap
+  CHECK(q.count == 1 && q.cons[0] == WEB_QH_GAP);
+  CHECK(webQhRunning(&q, 1250, false) == 50);
+  webQhUpdate(&q, t0 + 900 + 800, 1500, 90);            // Quarter 2002: 300 Wh and 30 Wh
+  CHECK(q.count == 2 && q.cons[1] == 300 && q.prod[1] == 30);
+  webQhUpdate(&q, t0 + 4 * 900 + 800, 2000, 100);       // Quarter 2005: 2002 was complete only to 2003 -> gaps
+  CHECK(q.count == 5);
+  CHECK(q.cons[2] == WEB_QH_GAP && q.cons[3] == WEB_QH_GAP && q.cons[4] == WEB_QH_GAP);
+  webQhUpdate(&q, t0 + 6 * 900, 1900, 100);             // Quarter 2006, but totals went down: gap, no wrap
+  CHECK(q.count == 6 && q.cons[5] == WEB_QH_GAP);
+  webQhUpdate(&q, t0 - 5000, 100, 100);                 // Clock stepped back: start again
+  CHECK(q.count == 0 && q.started);
+  // Window of 96 bars: the oldest drops out
+  webQhInit(&q);
+  uint32_t t = 900u * 5000;
+  webQhUpdate(&q, t, 0, 0);
+  for( int i = 1; i <= 100; i++ ) webQhUpdate(&q, t + 900u * i, 100u * i, 0);
+  CHECK(q.count == WEB_QH_SIZE);
+  CHECK(q.first == 5000 + 100 - WEB_QH_SIZE);
+  CHECK(q.cons[WEB_QH_SIZE - 1] == 100);
+  // A huge forward step does not loop for ever and keeps the window
+  webQhUpdate(&q, t + 900u * 3000000, 99999, 0);
+  CHECK(q.count == WEB_QH_SIZE && q.first + q.count == 5000 + 3000000);
+}
+
 int main()
 {
   testValidation();
@@ -241,6 +310,8 @@ int main()
   testSessions();
   testJson();
   testWifiChange();
+  testMeterIdent();
+  testQuarters();
   if( failed == 0 ) printf("All web logic tests passed\n");
   return failed == 0 ? 0 : 1;
 }

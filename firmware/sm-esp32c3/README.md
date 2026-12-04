@@ -66,9 +66,9 @@ Still to verify on hardware (not done yet):
 | Endpoint | Content |
 |---|---|
 | `GET /` | Dashboard |
-| `GET /data` | Measurement series, DSMR version/timestamp, `firmware_version`, `ota` (`enabled`, `channel`, `last_check`, `state`), `time_synced`, `timestamp` and `unix` (only when synchronised) and `time` (see Time sync) (JSON) |
+| `GET /data` | Measurement series, `sample_unix` (time of each sample), `quarters` (`start`, `delivery`, `return_delivery`: kWh per quarter of an hour, `null` = unknown), DSMR version/timestamp, `firmware_version`, `ota` (`enabled`, `channel`, `last_check`, `state`), `time_synced`, `timestamp` and `unix` (only when synchronised) and `time` (see Time sync) (JSON) |
 | `POST /update/check` | Check for a new firmware now (202 queued, 409 with the reason when not possible); needs the password when one is set and the `X-CSRF` header |
-| `GET /api/status` | Public status: `signature`, `wifi`, `mqtt` (`connected`, `last_publish_s`, `last_error`), `p1` (`last_telegram_s`, `baud`), `tcp` (`port`, `clients`), `firmware`, `uptime_s`, `time`, `ota`, `password_set`, `wifi_change` (`null` or `{result: ok\|failed, reason, at_s}`, `at_s` = uptime) |
+| `GET /api/status` | Public status: `signature`, `wifi`, `mqtt` (`connected`, `last_publish_s`, `last_error`), `p1` (`last_telegram_s`, `baud`, `telegrams`, `meter_brand`, `meter_model`, `dsmr`), `tcp` (`port`, `clients`), `firmware`, `uptime_s`, `time`, `ota`, `password_set`, `wifi_change` (`null` or `{result: ok\|failed, reason, at_s}`, `at_s` = uptime) |
 | `GET /api/session` | `{password_set, logged_in, csrf}`; the `csrf` token goes in the `X-CSRF` header of every POST |
 | `POST /api/login`, `/api/logout` | Start or end a session (`{"password":"..."}`) |
 | `GET /api/settings` | Settings without secrets (passwords only as `"set": true`); login needed when a password is set |
