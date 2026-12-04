@@ -112,6 +112,20 @@ bool webValidMqttPassword(const char *pw)
   return printableText(pw, WEB_MQTT_PASSWORD_MAX, 0);
 }
 
+// Primary and secondary server may not be the same host and port; host names are case-insensitive
+bool webMqttServersDistinct(const char *host1, long port1, const char *host2, long port2)
+{
+  if( port1 != port2 ) return true;
+  if( host1 == NULL || host2 == NULL ) return host1 != host2;
+  for( ; *host1 != '\0' && *host2 != '\0'; host1++, host2++ ) {
+    char a = *host1, b = *host2;
+    if( a >= 'A' && a <= 'Z' ) a = (char) ( a + 'a' - 'A' );
+    if( b >= 'A' && b <= 'Z' ) b = (char) ( b + 'a' - 'A' );
+    if( a != b ) return true;
+  }
+  return *host1 != *host2;
+}
+
 bool webValidChannel(const char *channel)
 {
   return otaChannelValid(channel);

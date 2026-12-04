@@ -12,6 +12,9 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Added
+- MQTT failover (#12), step 1: the failover state machine (`MqttFailover`) and `webMqttServersDistinct`, with host tests. Not wired into the firmware yet.
+
 ## [2026.12.10b3] - 2026-12-04
 
 ### Added
