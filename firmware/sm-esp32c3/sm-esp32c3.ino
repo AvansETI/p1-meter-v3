@@ -257,6 +257,7 @@ void handleDataApi(); // Handle data page/api callback
 void handleNotFound(); // Handle not found page callback
 void handleLoggingApi(); // Handle logging api callback
 void handleUpdateCheck(); // Handle POST /update/check (manual update check)
+void handleUpdateInstall(); // Handle POST /update/install (install the version found by the check)
 void handleApiTimeSync(); // Handle POST /api/time/sync (manual time sync)
 void webApiBegin(); // Register the /api/ routes (web section below)
 
@@ -673,6 +674,7 @@ Version :      DMK, Initial code
   server.on("/", handleRoot);               // Call the 'handleRoot' function when a client requests URI "/"
   server.on("/data", handleDataApi);        // Call the 'handleDataApi' function when a client requests URI "/data"
   server.on("/logging", handleLoggingApi);  // Event log as JSON, optional ?level=debug|info|warning|error (minimum)
+  server.on("/update/install", HTTP_POST, handleUpdateInstall); // Install the version the check found
   server.on("/update/check", HTTP_POST, handleUpdateCheck); // Check for a new firmware now (not the 5 min minimum)
   webApiBegin();
   server.onNotFound(handleNotFound);        // When a client requests an unknown URI (i.e. something other than "/"), call function "handleNotFound"
@@ -1666,6 +1668,16 @@ void handleUpdateCheck() {
   const char *message = "";
   bool queued = otaRequestManualCheck(&message);
   server.send(queued ? 202 : 409, "text/json", String("{\"ok\":") + ( queued ? "true" : "false" ) +
+              ",\"message\":\"" + message + "\"}");
+}
+
+void handleUpdateInstall() {
+  if( !webCheckPost() || !webRequireAuth() ) {
+    return;
+  }
+  const char *message = "";
+  bool started = otaRequestInstall(&message);
+  server.send(started ? 202 : 409, "text/json", String("{\"ok\":") + ( started ? "true" : "false" ) +
               ",\"message\":\"" + message + "\"}");
 }
 

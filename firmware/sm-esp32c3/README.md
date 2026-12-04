@@ -67,7 +67,7 @@ Still to verify on hardware (not done yet):
 |---|---|
 | `GET /` | Dashboard |
 | `GET /data` | Measurement series, `sample_unix` (time of each sample), `quarters` (`start`, `delivery`, `return_delivery`: kWh per quarter of an hour, `null` = unknown), DSMR version/timestamp, `firmware_version`, `ota` (`enabled`, `channel`, `last_check`, `state`), `time_synced`, `timestamp` and `unix` (only when synchronised) and `time` (see Time sync) (JSON) |
-| `POST /update/check` | Check for a new firmware now (202 queued, 409 with the reason when not possible); needs the password when one is set and the `X-CSRF` header |
+| `POST /update/check` | Look in the selected channel for a newer firmware and report its version, without installing (202 queued, 409 with the reason when not possible); `POST /update/install` installs the version that check found (409 when none is known); needs the password when one is set and the `X-CSRF` header |
 | `GET /api/status` | Public status: `signature`, `wifi`, `mqtt` (`connected`, `last_publish_s`, `last_error`), `p1` (`last_telegram_s`, `baud`, `telegrams`, `meter_brand`, `meter_model`, `dsmr`), `tcp` (`port`, `clients`), `firmware`, `uptime_s`, `time`, `ota`, `password_set`, `wifi_change` (`null` or `{result: ok\|failed, reason, at_s}`, `at_s` = uptime) |
 | `GET /api/session` | `{password_set, logged_in, csrf}`; the `csrf` token goes in the `X-CSRF` header of every POST |
 | `POST /api/login`, `/api/logout` | Start or end a session (`{"password":"..."}`) |
@@ -227,7 +227,7 @@ default of `build.sh`) never update themselves; set `VERSION=YEAR.MONTH.N` to te
   (`stable` or `beta`; the old name `prerelease` is read as `beta`), stored in NVS namespace `ota`,
   separate from WiFi and MQTT.
   With automatic updates off nothing is checked, also not at start-up. The dashboard footer
-  shows the version, the channel and the update state; its button (`POST /update/check`) checks right now
+  shows the version, the channel and the update state; its check button (`POST /update/check`) only looks in the selected channel and shows the newest version (`ota.latest`, `ota.available` in `/api/status`); the install button (`POST /update/install`) is enabled only when that check found a newer version and installs it. The check
   but skips only the 24 h interval, not the other rules.
 - **Accepted:** hardware revision (`HW_REVISION`, default `v3.0`, override with
   `-DHW_REVISION=\"v3.1\"`) listed in the manifest, version newer than the running one, running

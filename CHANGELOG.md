@@ -20,8 +20,11 @@ the release is cut. A beta is older than its release: `2026.12.1b13` < `2026.12.
   (workflow **Approve beta**, environment `acceptance`) and the tag points at the same commit as that beta. The
   release notes name the approved beta, the date and the approver. A beta updates `beta.json` only.
 - Data tab shows the update channel next to the firmware version.
+- Status page: the update channel, the newest version in that channel, and an "Install" button (`POST /update/install`) that is only enabled when a check found a newer version.
+- Status page: "Sync time now" now reports whether the synchronisation succeeded (time and offset), or that it was not confirmed within 20 s.
 
 ### Changed
+- "Check for update now" only looks in the selected channel and shows the version found; it no longer installs by itself (the automatic check still does).
 - The update channel `prerelease` is now `beta`; kits that stored `prerelease` keep working. The site publishes
   `beta.json` and, for kits that are not updated yet, an identical `prerelease.json`. On the `stable` channel a
   beta in the manifest is refused.

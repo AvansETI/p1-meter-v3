@@ -44,7 +44,7 @@ Status: proposed. Depends on #6 (release pipeline, manifest, Ed25519 signature) 
 
 - WiFiManager portal: checkbox "Automatic updates" (default on) and channel select `stable` / `beta` (a stored `prerelease` is read as `beta`); stored in NVS `ota` (`enabled`, `channel`), separate from the WiFi/MQTT keys so OTA never touches them.
 - Auto-update disabled: no check at all, including at boot. The manual trigger still works.
-- Local web interface: "Check for update now" button (`POST /update/check`) that bypasses the 24 h interval but not the signature, hardware, version or 5 min minimum rules; "Install" confirms when a newer version is found.
+- Local web interface: "Check for update now" button (`POST /update/check`) that bypasses the 24 h interval but not the signature, hardware, version or 5 min minimum rules; the button only looks in the selected channel and shows the newest version found. A separate "Install" button (`POST /update/install`, with a confirmation) is enabled only when that check found a newer version (`ota.available`), and installs exactly that one; the automatic check still installs by itself. The status page shows the channel, the newest version in it and, after "Sync time now", whether the sync succeeded.
 
 ## Observability
 

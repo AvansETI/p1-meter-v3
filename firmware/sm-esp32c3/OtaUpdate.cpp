@@ -70,7 +70,13 @@ static uint8_t rolledBackCount = 0;   // Times this version was rolled back
 static uint32_t rolledBackTs = 0;     // Unix time of the rollback, 0 = not known yet
 static bool checkManual = false;      // The running check was started with the button
 
+// Result of the last check of the selected channel: the newest version in it ("" = not known) and
+// whether it is an update for this kit. The check button only fills these; the update button installs.
+static char latestVersion[16] = "";
+static bool updateAvailable = false;
+
 static bool manualPending = false;
+static bool installPending = false;
 static uint64_t nextCheckMs = 0;
 static uint64_t nextTryMs = 0;
 static uint32_t lastCheckS = 0;
@@ -241,7 +247,12 @@ const char *otaChannel()
 void otaSaveSettings(bool enabled, const char *channel)
 {
   settingEnabled = enabled;
-  strlcpy(settingChannel, otaChannelCanonical(channel), sizeof(settingChannel));
+  const char *canonical = otaChannelCanonical(channel);
+  if( strcmp(canonical, settingChannel) != 0 ) { // The last check was of another channel
+    latestVersion[0] = '\0';
+    updateAvailable = false;
+  }
+  strlcpy(settingChannel, canonical, sizeof(settingChannel));
   prefs.putBool("enabled", settingEnabled);
   prefs.putString("channel", settingChannel);
 }
@@ -510,6 +521,10 @@ static void runCheck(uint32_t budgetMs)
   prefs.putUChar("fail_n", 0);
   scheduleNextCheck(); // success: back to the normal schedule
 
+  bool versionKnown = ( result == OTA_MANIFEST_NEWER || result == OTA_MANIFEST_NOT_NEWER ||
+                        result == OTA_MANIFEST_BELOW_MIN_UPGRADE || result == OTA_MANIFEST_ROLLED_BACK );
+  strlcpy(latestVersion, versionKnown ? m.version : "", sizeof(latestVersion));
+  updateAvailable = ( result == OTA_MANIFEST_NEWER );
   if( result != OTA_MANIFEST_NEWER ) {
     setState("%s", otaManifestResultName(result));
     otaLog(result == OTA_MANIFEST_BELOW_MIN_UPGRADE ? OTA_LOG_WARNING : OTA_LOG_INFO,
@@ -519,6 +534,12 @@ static void runCheck(uint32_t budgetMs)
   }
 
   manifest = m;
+  if( checkManual ) { // The check button only looks; the update button installs
+    setState("update %s available", manifest.version);
+    otaLog(OTA_LOG_INFO, "OTA update %s available (%s channel), waiting for the update button", manifest.version, settingChannel);
+    state = OTA_IDLE;
+    return;
+  }
   setState("update %s found", manifest.version);
   nextTryMs = 0;
   state = OTA_WAIT_START;
@@ -578,6 +599,34 @@ bool otaRequestManualCheck(const char **message)
   manualPending = true;
   setState("check queued");
   *message = "check queued";
+  return true;
+}
+
+bool otaRequestInstall(const char **message)
+{
+  if( state != OTA_IDLE || manualPending ) {
+    *message = "busy";
+    return false;
+  }
+  if( !updateAvailable || manifest.version[0] == '\0' ) {
+    *message = "no update known; check for an update first";
+    return false;
+  }
+  if( WiFi.status() != WL_CONNECTED ) {
+    *message = "no WiFi";
+    return false;
+  }
+  const char *reason = NULL;
+  if( !gateOk(true, &reason) ) {
+    *message = reason;
+    otaLog(OTA_LOG_INFO, "OTA install skip(%s)", reason);
+    return false;
+  }
+  otaLog(OTA_LOG_INFO, "OTA install %s requested", manifest.version);
+  setState("update %s found", manifest.version);
+  nextTryMs = 0;
+  state = OTA_WAIT_START;
+  *message = "update started";
   return true;
 }
 
@@ -944,6 +993,12 @@ String otaStatusJson()
   json += settingChannel;
   json += "\",\"last_check\":";
   json += lastCheckS;
+  json += ",\"latest\":\"";
+  json += latestVersion;
+  json += "\",\"available\":";
+  json += updateAvailable ? "true" : "false";
+  json += ",\"busy\":";
+  json += ( state != OTA_IDLE || manualPending ) ? "true" : "false";
   json += ",\"state\":\"";
   for( const char *c = stateText; *c != '\0'; c++ ) {
     if( *c == '"' || *c == '\\' ) {
