@@ -306,7 +306,7 @@ function status(){
   txt('tsync',(t.synced?'synchronised':'not synchronised')+(t.zone?', zone '+t.zone:'')+', last sync '+(t.last_sync?t.last_sync.replace('T',' '):'never')+(t.last_offset_ms===null?'':' (offset '+t.last_offset_ms+' ms)'));
   txt('ota',(s.ota.enabled?'automatic updates on':'automatic updates off')+(/^downloading/.test(s.ota.state)?'':', '+s.ota.state)); // The download progress is shown under the buttons
   txt('och',s.ota.channel+(s.ota.channel==='beta'?' (betas and releases)':' (releases only)'));
-  txt('oav',s.ota.latest?(s.ota.available?s.ota.latest+' is available (running '+s.firmware+')':s.ota.latest+' is the newest in this channel, you are up to date'):'not checked yet, use "Check for update now"');
+  txt('oav',s.ota.latest?(s.ota.available?s.ota.latest+' is available (running '+s.firmware+')':upToDate(s.ota)):'not checked yet, use "Check for update now"');
   $('upd').disabled=!s.ota.available||s.ota.busy;
   $('upd').textContent=s.ota.available?'Install '+s.ota.latest:'Install update';
   var was=sess.password_set;
@@ -468,6 +468,9 @@ function data(){
 
 function msgOf(form){return form.querySelector('.msg')}
 var scanWatch=false,fwSeen=null;
+// Text for 'no update': on the beta channel a plain release as newest means there is no newer beta
+function upToDate(o){if(o.channel==='beta'&&!/b[0-9]+$/.test(o.latest))return 'No new beta available; '+o.latest+' (release) is the newest in the beta channel, you are up to date';
+ return o.latest+' is the newest in the '+o.channel+' channel, you are up to date'}
 // A green message disappears after 60 s; every new message (also a progress update) restarts the timer
 function setMsg(el,t,ok){el.textContent=t;el.className='msg '+(ok?'ok':'err');var n=el._n=(el._n||0)+1;
  if(ok&&t)setTimeout(function(){if(el._n===n){el.textContent='';el.className='msg'}},60000)}
@@ -549,7 +552,7 @@ function init(){
        if(/^failed/.test(o.state))setMsg(el,'Check failed: '+o.state.replace(/^failed: ?/,'')+'.',false);
        else if(!o.latest)setMsg(el,'Checked: '+o.state+'.',false);
        else if(o.available)setMsg(el,'Check succeeded: '+o.latest+' is available in the '+o.channel+' channel.',true);
-       else setMsg(el,'Check succeeded: '+o.latest+' is the newest in the '+o.channel+' channel, you are up to date.',true);
+       else setMsg(el,'Check succeeded: '+upToDate(o)+'.',true);
       }else if(++tries>=12){
        b.disabled=false;status();
        setMsg(el,'No result yet. The kit keeps trying; see the Logging tab.',false);
