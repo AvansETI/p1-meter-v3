@@ -33,6 +33,61 @@ static void testVersions()
   CHECK(cmp("2027.1.0", "2026.12.99") > 0);
 }
 
+static void testBetaVersions()
+{
+  OtaVersion v;
+  CHECK(otaParseVersion("2026.12.1b13", &v) && v.n == 1 && v.beta == 13 && otaVersionIsBeta(v));
+  CHECK(otaParseVersion("2026.12.1", &v) && v.beta == 0 && !otaVersionIsBeta(v));
+  CHECK(!otaParseVersion("2026.12.1b0", &v));
+  CHECK(!otaParseVersion("2026.12.1b01", &v));
+  CHECK(!otaParseVersion("2026.12.1b", &v));
+  CHECK(!otaParseVersion("2026.12.1b1x", &v));
+  CHECK(!otaParseVersion("2026.12.1B1", &v));
+  CHECK(!otaParseVersion("2026.12.1-b1", &v));
+  CHECK(!otaParseVersion("2026.12.1b1b2", &v));
+  CHECK(!otaParseVersion("2026.12.1b70000", &v));
+  CHECK(!otaParseVersion("2026.12b1", &v));
+  CHECK(cmp("2026.12.1b9", "2026.12.1b10") < 0); // integers, not strings
+  CHECK(cmp("2026.12.1b12", "2026.12.1b13") < 0);
+  CHECK(cmp("2026.12.0", "2026.12.1b1") < 0);
+  CHECK(cmp("2026.12.1b13", "2026.12.1") < 0);
+  CHECK(cmp("2026.12.1", "2026.12.2b1") < 0);
+  CHECK(cmp("2026.12.2b1", "2026.12.1") > 0);
+  CHECK(cmp("2026.12.1b3", "2026.12.1b3") == 0);
+  CHECK(otaChannelValid("stable") && otaChannelValid("beta") && otaChannelValid("prerelease"));
+  CHECK(!otaChannelValid("") && !otaChannelValid(NULL) && !otaChannelValid("Beta"));
+  CHECK(strcmp(otaChannelCanonical("prerelease"), "beta") == 0);
+  CHECK(strcmp(otaChannelCanonical("beta"), "beta") == 0);
+  CHECK(strcmp(otaChannelCanonical("stable"), "stable") == 0);
+  CHECK(strcmp(otaChannelCanonical("junk"), "stable") == 0);
+  CHECK(strcmp(otaChannelCanonical(NULL), "stable") == 0);
+}
+
+static void testBetaManifest()
+{
+  // Beta channel: newest of beta and final
+  CHECK(otaManifestDecide("2026.12.1b12", "2026.12.1b13", true, "", NULL) == OTA_MANIFEST_NEWER);
+  CHECK(otaManifestDecide("2026.12.1b13", "2026.12.1", true, "", NULL) == OTA_MANIFEST_NEWER);
+  CHECK(otaManifestDecide("2026.12.0", "2026.12.1b1", true, "", NULL) == OTA_MANIFEST_NEWER);
+  // A kit on the final release does not move to an older beta of that release
+  CHECK(otaManifestDecide("2026.12.1", "2026.12.1b13", true, "", NULL) == OTA_MANIFEST_NOT_NEWER);
+  CHECK(otaManifestDecide("2026.12.1b13", "2026.12.1b13", true, "", NULL) == OTA_MANIFEST_NOT_NEWER);
+  // Stable channel: a beta is ignored, the final release is installed
+  CHECK(otaManifestDecide("2026.12.0", "2026.12.1b1", true, "", NULL, false) == OTA_MANIFEST_BETA_ON_STABLE);
+  CHECK(otaManifestDecide("2026.12.0", "2026.12.1", true, "", NULL, false) == OTA_MANIFEST_NEWER);
+  // min_upgrade_from and rolled_back_version use the same ordering
+  CHECK(otaManifestDecide("2026.12.1b2", "2026.12.1b5", true, "2026.12.1b3", NULL) == OTA_MANIFEST_BELOW_MIN_UPGRADE);
+  CHECK(otaManifestDecide("2026.12.1b3", "2026.12.1b5", true, "2026.12.1b3", NULL) == OTA_MANIFEST_NEWER);
+  CHECK(otaManifestDecide("2026.12.0", "2026.12.1b5", true, "", "2026.12.1b5") == OTA_MANIFEST_ROLLED_BACK);
+  CHECK(otaManifestDecide("2026.12.0", "2026.12.1b4", true, "", "2026.12.1b5") == OTA_MANIFEST_ROLLED_BACK);
+  // A rolled back beta does not block the next beta or the final release
+  CHECK(otaManifestDecide("2026.12.0", "2026.12.1b6", true, "", "2026.12.1b5") == OTA_MANIFEST_NEWER);
+  CHECK(otaManifestDecide("2026.12.0", "2026.12.1", true, "", "2026.12.1b5") == OTA_MANIFEST_NEWER);
+  // Invalid beta strings in the manifest
+  CHECK(otaManifestDecide("2026.12.0", "2026.12.1b0", true, "", NULL) == OTA_MANIFEST_BAD_VERSION);
+  CHECK(otaManifestDecide("2026.12.0", "2026.12.1b01", true, "", NULL) == OTA_MANIFEST_BAD_VERSION);
+}
+
 static void testBackoff()
 {
   CHECK(otaBackoffSeconds(0) == 300);
@@ -156,6 +211,8 @@ static void testRollbackBlock()
 int main()
 {
   testVersions();
+  testBetaVersions();
+  testBetaManifest();
   testBackoff();
   testGate();
   testManifest();

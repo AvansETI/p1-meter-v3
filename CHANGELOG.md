@@ -4,8 +4,28 @@ All notable changes to the firmware are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions are `YEAR.MONTH.N` (calendar month of the release, `N` counts up within a month);
 the git tag has the same name without a `v`.
+A beta of an upcoming release is `YEAR.MONTH.NbM` (for example `2026.12.1b13`) and has its own top entry
+(`## [2026.12.1b13] - date`) with only what changed since the previous beta. The entry of the release itself
+(`## [2026.12.1]`) lists everything since the previous release, so move the entries of the betas into it when
+the release is cut. A beta is older than its release: `2026.12.1b13` < `2026.12.1`.
 
 ## [Unreleased]
+
+### Added
+- OTAP regime with numbered beta versions (#24). A beta is `YEAR.MONTH.NbM` (for example `2026.12.1b13`),
+  published as a GitHub pre-release, signed like a release. `OtaVersion` parses and compares betas
+  (`2026.12.1b9` < `2026.12.1b10` < `2026.12.1` < `2026.12.2b1`). A rolled back beta blocks that beta and older
+  ones, not the next beta.
+- Release workflow: a final release is only built and signed when the newest beta of that release was approved
+  (workflow **Approve beta**, environment `acceptance`) and the tag points at the same commit as that beta. The
+  release notes name the approved beta, the date and the approver. A beta updates `beta.json` only.
+- Data tab shows the update channel next to the firmware version.
+
+### Changed
+- The update channel `prerelease` is now `beta`; kits that stored `prerelease` keep working. The site publishes
+  `beta.json` and, for kits that are not updated yet, an identical `prerelease.json`. On the `stable` channel a
+  beta in the manifest is refused.
+- The web interface warns that a beta is a test version that has not been approved yet.
 
 ## [2026.12.9] - 2026-12-04
 

@@ -153,11 +153,6 @@ static void scheduleNextCheck()
   nextCheckMs = uptimeMs() + (uint64_t) otaNextDelaySeconds(failures, esp_random()) * 1000ULL;
 }
 
-static bool channelValid(const char *channel)
-{
-  return channel != NULL && ( strcmp(channel, "stable") == 0 || strcmp(channel, "prerelease") == 0 );
-}
-
 /******************************************************************/
 void otaInit(OtaLogFn log)
 /*
@@ -172,7 +167,8 @@ notes:      The version of a rolled back image is the NVS value pending_ver, wri
 
   settingEnabled = prefs.getBool("enabled", true);
   String channel = prefs.getString("channel", "stable");
-  strlcpy(settingChannel, channelValid(channel.c_str()) ? channel.c_str() : "stable", sizeof(settingChannel));
+  // Kits that stored the old name "prerelease" keep working: it is read as "beta"
+  strlcpy(settingChannel, otaChannelCanonical(channel.c_str()), sizeof(settingChannel));
   failures = prefs.getUChar("fail_n", 0);
   lastCheckS = prefs.getUInt("last_check", 0);
   prefs.getString("rolled_back_ver", rolledBackVersion, sizeof(rolledBackVersion));
@@ -245,7 +241,7 @@ const char *otaChannel()
 void otaSaveSettings(bool enabled, const char *channel)
 {
   settingEnabled = enabled;
-  strlcpy(settingChannel, channelValid(channel) ? channel : "stable", sizeof(settingChannel));
+  strlcpy(settingChannel, otaChannelCanonical(channel), sizeof(settingChannel));
   prefs.putBool("enabled", settingEnabled);
   prefs.putString("channel", settingChannel);
 }
@@ -429,7 +425,8 @@ static bool parseManifest(const String &body, OtaManifest *m, char *err, size_t 
   // The button always installs the newest version, also one that was rolled back before
   bool blocked = !checkManual && otaRollbackBlocked(rolledBackVersion[0] != '\0', rolledBackCount, rolledBackTs, unixNow());
   *result = otaManifestDecide(FW_VERSION, version, otaHardwareListed(hw, hwCount, HW_REVISION),
-                              minUpgrade, blocked ? rolledBackVersion : NULL);
+                              minUpgrade, blocked ? rolledBackVersion : NULL,
+                              strcmp(settingChannel, "beta") == 0);
   strlcpy(m->version, version, sizeof(m->version));
   if( *result != OTA_MANIFEST_NEWER ) return true;
 

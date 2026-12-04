@@ -1,0 +1,46 @@
+name: Approve beta
+
+# Acceptance: the owner approves ONE specific beta (a release candidate) after the acceptance period.
+# The run waits for a reviewer of the environment `acceptance` (Settings > Environments, required
+# reviewers = the owner). The approval is the asset APPROVED.json on the pre-release of that beta, with
+# the commit it applies to. The release workflow (job gate) accepts a final tag only on that commit.
+on:
+  workflow_dispatch:
+    inputs:
+      beta:
+        description: "Beta tag to approve, for example 2026.12.1b13"
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  approve:
+    runs-on: ubuntu-24.04
+    environment: acceptance
+    permissions:
+      contents: write
+      actions: read
+    env:
+      BETA: ${{ inputs.beta }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+    steps:
+      - name: Record the approval
+        run: |
+          set -euo pipefail
+          [[ "$BETA" =~ ^[0-9]{4}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)b[1-9][0-9]*$ ]] || { echo "'$BETA' is not a beta tag YEAR.MONTH.NbM"; exit 1; }
+          release=${BETA%b*}
+          [ "$(gh release view "$BETA" --json isPrerelease --jq .isPrerelease)" = true ] || { echo "$BETA is not a published pre-release"; exit 1; }
+          # Only the newest beta of a release can be approved: a fix is a new beta
+          newest=$(gh release list --exclude-drafts --limit 200 --json tagName --jq '.[].tagName' \
+                   | sed -n "s/^${release//./\\.}b\([1-9][0-9]*\)$/\1/p" | sort -n | tail -n 1)
+          [ "${BETA##*b}" = "$newest" ] || { echo "$BETA is not the newest beta of $release (b$newest is)"; exit 1; }
+          sha=$(gh api "repos/$GH_REPO/commits/$BETA" --jq .sha)
+          approver=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/approvals" --jq '[.[].user.login] | join(",")')
+          [ -n "$approver" ] || approver=$GITHUB_ACTOR
+          jq -n --arg tag "$BETA" --arg commit "$sha" --arg by "$approver" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{tag: $tag, commit: $commit, approved_by: $by, approved_at: $at}' > APPROVED.json
+          cat APPROVED.json
+          gh release upload "$BETA" APPROVED.json --clobber

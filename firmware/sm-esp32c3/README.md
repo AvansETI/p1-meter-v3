@@ -211,8 +211,9 @@ credentials in nvs stay).
 ## Automatic updates (OTA)
 
 The firmware updates itself from signed releases on GitHub Pages
-(`https://avanseti.github.io/p1-meter-v3/stable.json` or `prerelease.json`). Design:
-`docs/design/2026-12-02-ota-updates.md`.
+(`https://avanseti.github.io/p1-meter-v3/stable.json` or `beta.json`). Design:
+`docs/design/2026-12-02-ota-updates.md`; version scheme, channels and promotion: see
+"Versions, channels and promotion" below.
 
 **Kits flashed with V2.0 have no OTA client and must be reflashed once** over USB or the web
 flasher. The first OTA-capable release is the baseline. Builds with version `dev` (the
@@ -223,9 +224,10 @@ default of `build.sh`) never update themselves; set `VERSION=YEAR.MONTH.N` to te
   happens within 5 min of the previous one (also not after resets), after a failure the wait
   grows as min(2^n × 5 min, 24 h), and not within 24 h after a brown-out reset.
 - **Settings:** the configuration portal has "Automatic updates" (default on) and the channel
-  (`stable` or `prerelease`), stored in NVS namespace `ota`, separate from WiFi and MQTT.
+  (`stable` or `beta`; the old name `prerelease` is read as `beta`), stored in NVS namespace `ota`,
+  separate from WiFi and MQTT.
   With automatic updates off nothing is checked, also not at start-up. The dashboard footer
-  shows the version and the update state; its button (`POST /update/check`) checks right now
+  shows the version, the channel and the update state; its button (`POST /update/check`) checks right now
   but skips only the 24 h interval, not the other rules.
 - **Accepted:** hardware revision (`HW_REVISION`, default `v3.0`, override with
   `-DHW_REVISION=\"v3.1\"`) listed in the manifest, version newer than the running one, running
@@ -239,6 +241,38 @@ default of `build.sh`) never update themselves; set `VERSION=YEAR.MONTH.N` to te
 - **Rollback:** the new image cancels the rollback only with WiFi and (a P1 telegram or MQTT)
   within 5 min; otherwise, or after a crash, the old image returns and that version is not
   tried again until a newer one is released (NVS `rolled_back_ver`).
+
+### Versions, channels and promotion
+
+An OTAP regime: a release goes through numbered beta builds on test kits before everyone gets it.
+
+- **Release:** `YEAR.MONTH.N` (for example `2026.12.1`). **Beta:** `YEAR.MONTH.NbM`, beta `M` (1, 2, 3, ...)
+  of the upcoming release `YEAR.MONTH.N` (for example `2026.12.1b13`; no leading zeros).
+- **Order:** `2026.12.0` < `2026.12.1b1` < `2026.12.1b13` < `2026.12.1` < `2026.12.2b1`. A beta is always older
+  than its own release, so a kit on a beta moves to the release when it is published.
+- **Channels:** a kit on `stable` installs releases only; a kit on `beta` installs the newest version of
+  either kind. `stable.json` is the newest release, `beta.json` the newest of all. `prerelease.json` is a
+  copy of `beta.json` for kits from before the beta channel.
+- **Stages:** Development (local build, USB) → Test (betas as GitHub pre-releases, channel `beta`) →
+  Acceptance (the last beta, a release candidate, runs on the owner's kits for the agreed period) →
+  Production (the release, channels `stable` and `beta`).
+
+Promotion needs an explicit approval of one beta; a release tag is refused without it:
+
+1. Tag and push the beta (`git tag 2026.12.1b1 && git push origin 2026.12.1b1`); the top entry of
+   `CHANGELOG.md` is `## [2026.12.1b1] - date`. The workflow builds, signs and publishes a pre-release and
+   `beta.json`; `stable.json` is not touched.
+2. After the acceptance period the owner runs Actions → **Approve beta** with the beta tag. The run waits
+   for a reviewer of the environment `acceptance`; the approval, who gave it and the commit are stored as
+   `APPROVED.json` on that pre-release. Only the newest beta of a release can be approved.
+3. Tag the **same commit** as the approved beta with the release version (`git tag 2026.12.1 <commit>`) and
+   push it. The job `gate` of the release workflow stops before building or signing with
+   "no approved beta for 2026.12.1" or "commit differs from approved beta 2026.12.1b13". A fix after the
+   approval is a new beta (`b14`) that has to be approved again. The notes of the release say
+   `Promoted from 2026.12.1b13, approved on <date> by <approver>`.
+
+One-time repository setup: environment `acceptance` with the owner as required reviewer, and the environment
+`release` (signing key) restricted to tags `20??.*.*`, which includes betas.
 
 Events appear in `/logging` as `OTA ...` (check start/skip, manifest, download progress, sha256,
 signature, reboot, valid, rollback, failure).
@@ -272,11 +306,11 @@ such as `@VERSION@` are replaced with `sed`) and deploys it with `actions/deploy
 |---|---|
 | `/` | Web flasher page |
 | `/manifest.json` | esp-web-tools manifest: merged image, chip family ESP32-C3, offset 0 |
-| `/stable.json`, `/prerelease.json` | OTA manifest of the newest stable / any release (the release `manifest.json` with absolute https URLs: version, hardware revisions, `min_upgrade_from`, files with `sha256` and size, signature) |
+| `/stable.json`, `/beta.json` (`/prerelease.json` is a copy) | OTA manifest of the newest release / the newest of any kind (beta or release) (the release `manifest.json` with absolute https URLs: version, hardware revisions, `min_upgrade_from`, files with `sha256` and size, signature) |
 | `/firmware/<version>/` | `sm-esp32c3.app.bin`, `sm-esp32c3.merged.bin`, `SHA256SUMS`, `manifest.json`, `release-notes.md` |
 | `/licenses/` | `LICENSE`, `NOTICE`, `THIRD-PARTY-LICENSES.md`, `LGPL-2.1.txt`, `components.txt`, `SOURCE.txt` |
 
-Only the latest stable release is on the site. `.github/workflows/ci.yml` runs a secret scan
+The latest stable release and the newest beta (when newer than the stable release) are on the site. `.github/workflows/ci.yml` runs a secret scan
 (gitleaks) and a compile check on every push and pull request.
 
 ### Cut a release
@@ -285,6 +319,8 @@ Only the latest stable release is on the site. `.github/workflows/ci.yml` runs a
    `## [YYYY.M.N] - YYYY-MM-DD` (`N` starts at 0 each month).
 2. Check that `THIRD-PARTY-LICENSES.md` lists the versions pinned in the workflow.
 3. Tag the commit as `YYYY.M.N` (no `v`) and push the tag: `git tag 2026.12.0 && git push origin 2026.12.0`.
+   A release (not the first of a kind, see "Versions, channels and promotion") needs an approved beta of the
+   same release on the same commit; the tag has the version of that beta without `bM`.
 
 The workflow fails when the tag, the top CHANGELOG version and the version compiled into the
 firmware (`FW_VERSION`, shown in the start-up log and in `GET /data` as `firmware_version`)

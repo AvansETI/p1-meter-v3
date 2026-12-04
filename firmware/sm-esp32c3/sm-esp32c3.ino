@@ -544,8 +544,8 @@ Version :      DMK, Initial code
   wifiManager.addParameter(&wmp_ota_text);
   WiFiManagerParameter custom_ota_enabled("ota_enabled", "Automatic updates (on or off)", otaEnabled() ? "on" : "off", 4,
                                           "pattern=\"on|off\"");
-  WiFiManagerParameter custom_ota_channel("ota_channel", "Update channel: stable or prerelease", otaChannel(), 12,
-                                          "pattern=\"stable|prerelease\"");
+  WiFiManagerParameter custom_ota_channel("ota_channel", "Update channel: stable or beta", otaChannel(), 12,
+                                          "pattern=\"stable|beta|prerelease\"");
   wifiManager.addParameter(&custom_ota_enabled);
   wifiManager.addParameter(&custom_ota_channel);
 
@@ -2153,7 +2153,7 @@ void handleApiSettingsUpdates() {
   }
   const char *channel = body["channel"] | "";
   if( !webValidChannel(channel) ) {
-    webSendError(400, "channel must be stable or prerelease");
+    webSendError(400, "channel must be stable or beta");
     return;
   }
   bool enabled = body["enabled"].as<bool>();
