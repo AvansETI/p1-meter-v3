@@ -556,24 +556,7 @@ Version :      DMK, Initial code
   wifiManager.setSaveConfigCallback(saveConfigCallback);
   shouldSaveConfig = false;
 
-  // The portal only asks for WiFi and the update settings; MQTT servers and baud rate are set in the web interface
-
-  // Automatic updates (V2.2), stored by otaSaveSettings() in the NVS namespace "ota"
-  WiFiManagerParameter wmp_ota_text("<br/>Firmware updates:</br>");
-  wifiManager.addParameter(&wmp_ota_text);
-  WiFiManagerParameter custom_ota_enabled("ota_enabled", "Automatic updates (on or off)", otaEnabled() ? "on" : "off", 4,
-                                          "pattern=\"on|off\"");
-  WiFiManagerParameter custom_ota_channel("ota_channel", "Update channel: stable or beta", otaChannel(), 12,
-                                          "pattern=\"stable|beta|prerelease\"");
-  wifiManager.addParameter(&custom_ota_enabled);
-  wifiManager.addParameter(&custom_ota_channel);
-
-  // Add the unit ID to the webpage
-  char fd_str[128]="<p>Your EMON ID: <b>";
-  strcat(fd_str, app_config.mqtt_id);
-  strcat(fd_str, "</b> Make a SCREENSHOT - you will need this info later!</p>");
-  WiFiManagerParameter mqqt_topic_text(fd_str);
-  wifiManager.addParameter(&mqqt_topic_text);
+  // The portal only asks for the WiFi network; MQTT servers, baud rate and update settings are set in the web interface
 
   // No 802.11b rates, also while connecting and for the configuration portal (see below)
   WiFi.onEvent([](arduino_event_id_t event, arduino_event_info_t info) {
@@ -674,7 +657,6 @@ Version :      DMK, Initial code
     if( !writeAppConfig(&app_config) ) {
       smLog(SM_LOG_ERROR, "Could not save the configuration");
     }
-    otaSaveSettings(strcmp(custom_ota_enabled.getValue(), "off") != 0, custom_ota_channel.getValue());
   }
 
   // Update check before MQTT starts (hard 5 s budget, nothing at all when auto-update is off)

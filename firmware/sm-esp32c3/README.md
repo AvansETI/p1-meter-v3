@@ -224,9 +224,9 @@ default of `build.sh`) never update themselves; set `VERSION=YEAR.MONTH.N` to te
   NTP, otherwise the check is skipped), then every 24 h plus a random 0-6 h. A check never
   happens within 5 min of the previous one (also not after resets), after a failure the wait
   grows as min(2^n × 5 min, 24 h), and not within 24 h after a brown-out reset.
-- **Settings:** the configuration portal has "Automatic updates" (default on) and the channel
+- **Settings:** the Settings page of the web interface has "Automatic updates" (default on) and the channel
   (`stable` or `beta`; the old name `prerelease` is read as `beta`), stored in NVS namespace `ota`,
-  separate from WiFi and MQTT.
+  separate from WiFi and MQTT. The configuration portal only asks for the WiFi network.
   With automatic updates off nothing is checked, also not at start-up. The dashboard footer
   shows the version, the channel and the update state; its check button (`POST /update/check`) only looks in the selected channel and shows the newest version (`ota.latest`, `ota.available` in `/api/status`); the install button (`POST /update/install`) is enabled only when that check found a newer version and installs it. The check
   but skips only the 24 h interval, not the other rules.
