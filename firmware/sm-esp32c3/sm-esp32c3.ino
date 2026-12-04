@@ -227,12 +227,11 @@ static uint32_t initBlinkStartMs = 0, initBlinkWrittenMs = 0;
 void initBlinkBegin();
 void initBlinkUpdate();
 
-// DNS servers: default 8.8.8.8 and 1.1.1.1 instead of the ones from DHCP, because the router resolver was
-// slow or failing in the first minutes after start-up (NTP and MQTT could not resolve/connect). Changeable
-// on the settings page (NVS namespace "net"); both empty = use the DHCP ones. Local host names are not
-// resolved by public DNS servers (mDNS is not affected).
-#define DNS_DEFAULT_PRIMARY   "8.8.8.8"
-#define DNS_DEFAULT_SECONDARY "1.1.1.1"
+// DNS servers: empty by default = use the ones from DHCP. Changeable on the settings page (NVS namespace
+// "net"); a value saved there always wins. Local host names are not resolved by public DNS servers (mDNS is
+// not affected).
+#define DNS_DEFAULT_PRIMARY   ""
+#define DNS_DEFAULT_SECONDARY ""
 static char dnsPrimary[16] = DNS_DEFAULT_PRIMARY;
 static char dnsSecondary[16] = DNS_DEFAULT_SECONDARY;
 void loadDnsSettings();
@@ -1508,7 +1507,7 @@ short:      DNS servers from NVS; a missing key is the default, an empty value m
 /******************************************************************/
 void applyFixedDns(bool logIt)
 /*
-short:      Use the configured DNS servers (default 8.8.8.8 and 1.1.1.1)
+short:      Use the configured DNS servers; nothing is overridden when the primary is empty (DHCP)
 notes:      DHCP (also a lease renewal) puts the router's DNS back; loop() checks that now and then.
             Nothing to do when no server is configured (DHCP DNS is used).
 *******************************************************************/

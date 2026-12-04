@@ -205,9 +205,9 @@ td.lv{white-space:nowrap}
 
 <h3>DNS servers</h3>
 <form id="fDns">
-<label for="dns1">Primary (default 8.8.8.8)</label><input id="dns1" type="text" maxlength="15" placeholder="8.8.8.8" autocomplete="off">
-<label for="dns2">Secondary (default 1.1.1.1)</label><input id="dns2" type="text" maxlength="15" placeholder="1.1.1.1" autocomplete="off">
-<div class="msg">Leave both empty to use the DNS server of your router (DHCP; applies after a reconnect or reboot). Public DNS servers do not know local names.</div>
+<label for="dns1">Primary</label><input id="dns1" type="text" maxlength="15" placeholder="from DHCP" autocomplete="off">
+<label for="dns2">Secondary</label><input id="dns2" type="text" maxlength="15" placeholder="from DHCP" autocomplete="off">
+<div class="msg">Empty uses the DNS servers from DHCP (usually your router; a change applies after a reconnect or reboot). Public DNS servers do not know local names.</div>
 <button type="submit">Save DNS</button>
 <div class="msg"></div>
 </form>
