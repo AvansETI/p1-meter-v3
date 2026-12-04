@@ -266,7 +266,8 @@ Promotion needs an explicit approval of one beta; a release tag is refused witho
    for a reviewer of the environment `acceptance`; the approval, who gave it and the commit are stored as
    `APPROVED.json` on that pre-release. Only the newest beta of a release can be approved.
 3. Tag the **same commit** as the approved beta with the release version (`git tag 2026.12.1 <commit>`) and
-   push it. The job `gate` of the release workflow stops before building or signing with
+   push it. The CHANGELOG is not touched (the top entry stays the approved beta; the release notes are the entries
+   of all betas of that release). The job `gate` of the release workflow stops before building or signing with
    "no approved beta for 2026.12.1" or "commit differs from approved beta 2026.12.1b13". A fix after the
    approval is a new beta (`b14`) that has to be approved again. The notes of the release say
    `Promoted from 2026.12.1b13, approved on <date> by <approver>`.
@@ -315,12 +316,15 @@ The latest stable release and the newest beta (when newer than the stable releas
 
 ### Cut a release
 
+New versions always go out as a beta first, see [`docs/releasing.md`](../../docs/releasing.md) for the full
+procedure (beta, acceptance, approval, release).
+
 1. Move the entries of `[Unreleased]` in `CHANGELOG.md` to a new top section
-   `## [YYYY.M.N] - YYYY-MM-DD` (`N` starts at 0 each month).
+   `## [YYYY.M.NbM] - YYYY-MM-DD` (`N` starts at 0 each month, `M` counts the betas of that release).
 2. Check that `THIRD-PARTY-LICENSES.md` lists the versions pinned in the workflow.
-3. Tag the commit as `YYYY.M.N` (no `v`) and push the tag: `git tag 2026.12.0 && git push origin 2026.12.0`.
-   A release (not the first of a kind, see "Versions, channels and promotion") needs an approved beta of the
-   same release on the same commit; the tag has the version of that beta without `bM`.
+3. Tag the commit as `YYYY.M.NbM` (no `v`) and push the tag: `git tag 2026.12.1b1 && git push origin 2026.12.1b1`.
+   A release `YYYY.M.N` is only accepted on the commit of an approved beta of the same release (see "Versions,
+   channels and promotion"); its top CHANGELOG entry is that beta.
 
 The workflow fails when the tag, the top CHANGELOG version and the version compiled into the
 firmware (`FW_VERSION`, shown in the start-up log and in `GET /data` as `firmware_version`)

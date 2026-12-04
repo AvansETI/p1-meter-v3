@@ -135,6 +135,7 @@ environment on a separate approve workflow that writes a record on the beta. Cho
 
 ### Pipeline
 
+- CHANGELOG: a release has no entry of its own. It is tagged on the commit of its approved beta, so the top entry must be that beta (`needs.gate.outputs.approved_beta`); the release notes are the entries of all betas of the release, down to the previous release entry. A beta needs its own entry on top.
 - Tag regex `^[0-9]{4}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)(b[1-9][0-9]*)?$`; the trigger glob already matches betas. The
   CHANGELOG top entry must be the exact tag (`## [2026.12.1b13]`). A beta release is created with `--prerelease`,
   a final one with `--latest`.
