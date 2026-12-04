@@ -12,7 +12,10 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.11b3] - 2026-12-04
+
 ### Fixed
+- A kit on a beta can go back to the previous stable release over the air with the buttons on the status page (#50).
 - TCP Listen Server: a client that had gone away stayed in the client list. Data sent by a client is now read and dropped, and TCP keep-alive (probe after 30 s of silence, gone after about 45 s) detects clients that vanished without closing the connection.
 
 ### Changed
