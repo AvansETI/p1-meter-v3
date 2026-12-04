@@ -74,6 +74,7 @@ static bool checkManual = false;      // The running check was started with the 
 // whether it is an update for this kit. The check button only fills these; the update button installs.
 static char latestVersion[16] = "";
 static bool updateAvailable = false;
+static bool updateBack = false;       // The available version is older: back from a beta to the stable release
 
 static bool manualPending = false;
 static bool installPending = false;
@@ -251,6 +252,7 @@ void otaSaveSettings(bool enabled, const char *channel)
   if( strcmp(canonical, settingChannel) != 0 ) { // The last check was of another channel
     latestVersion[0] = '\0';
     updateAvailable = false;
+    updateBack = false;
   }
   strlcpy(settingChannel, canonical, sizeof(settingChannel));
   prefs.putBool("enabled", settingEnabled);
@@ -437,7 +439,7 @@ static bool parseManifest(const String &body, OtaManifest *m, char *err, size_t 
   bool blocked = !checkManual && otaRollbackBlocked(rolledBackVersion[0] != '\0', rolledBackCount, rolledBackTs, unixNow());
   *result = otaManifestDecide(FW_VERSION, version, otaHardwareListed(hw, hwCount, HW_REVISION),
                               minUpgrade, blocked ? rolledBackVersion : NULL,
-                              strcmp(settingChannel, "beta") == 0);
+                              strcmp(settingChannel, "beta") == 0, checkManual);
   strlcpy(m->version, version, sizeof(m->version));
   if( *result != OTA_MANIFEST_NEWER ) return true;
 
@@ -521,11 +523,12 @@ static void runCheck(uint32_t budgetMs)
   prefs.putUChar("fail_n", 0);
   scheduleNextCheck(); // success: back to the normal schedule
 
-  bool versionKnown = ( result == OTA_MANIFEST_NEWER || result == OTA_MANIFEST_NOT_NEWER ||
+  bool versionKnown = ( result == OTA_MANIFEST_NEWER || result == OTA_MANIFEST_BACK_FROM_BETA || result == OTA_MANIFEST_NOT_NEWER ||
                         result == OTA_MANIFEST_BELOW_MIN_UPGRADE || result == OTA_MANIFEST_ROLLED_BACK );
   strlcpy(latestVersion, versionKnown ? m.version : "", sizeof(latestVersion));
-  updateAvailable = ( result == OTA_MANIFEST_NEWER );
-  if( result != OTA_MANIFEST_NEWER ) {
+  updateAvailable = ( result == OTA_MANIFEST_NEWER || result == OTA_MANIFEST_BACK_FROM_BETA );
+  updateBack = ( result == OTA_MANIFEST_BACK_FROM_BETA );
+  if( !updateAvailable ) {
     setState("%s", otaManifestResultName(result));
     otaLog(result == OTA_MANIFEST_BELOW_MIN_UPGRADE ? OTA_LOG_WARNING : OTA_LOG_INFO,
            "OTA no update: %s", otaManifestResultName(result));
@@ -535,8 +538,14 @@ static void runCheck(uint32_t budgetMs)
 
   manifest = m;
   if( checkManual ) { // The check button only looks; the update button installs
-    setState("update %s available", manifest.version);
-    otaLog(OTA_LOG_INFO, "OTA update %s available (%s channel), waiting for the update button", manifest.version, settingChannel);
+    if( updateBack ) {
+      setState("%s available (back from beta %s)", manifest.version, FW_VERSION);
+      otaLog(OTA_LOG_INFO, "OTA %s available, back from beta %s (%s channel), waiting for the update button",
+             manifest.version, FW_VERSION, settingChannel);
+    } else {
+      setState("update %s available", manifest.version);
+      otaLog(OTA_LOG_INFO, "OTA update %s available (%s channel), waiting for the update button", manifest.version, settingChannel);
+    }
     state = OTA_IDLE;
     return;
   }
@@ -997,6 +1006,8 @@ String otaStatusJson()
   json += latestVersion;
   json += "\",\"available\":";
   json += updateAvailable ? "true" : "false";
+  json += ",\"back_from_beta\":";
+  json += ( updateAvailable && updateBack ) ? "true" : "false";
   json += ",\"busy\":";
   json += ( state != OTA_IDLE || manualPending ) ? "true" : "false";
   json += ",\"state\":\"";

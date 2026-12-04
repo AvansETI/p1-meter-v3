@@ -208,11 +208,39 @@ static void testRollbackBlock()
   CHECK(otaManifestDecide("2026.12.4", "2026.12.5", true, "", NULL) == OTA_MANIFEST_NEWER);
 }
 
+static void testBackFromBeta()
+{
+  const char *b = "2026.12.10b2";
+  // Manual check, stable channel, beta running: the older stable release is available (back from beta)
+  CHECK(otaManifestDecide(b, "2026.12.9", true, "", NULL, false, true) == OTA_MANIFEST_BACK_FROM_BETA);
+  // The automatic check never goes back
+  CHECK(otaManifestDecide(b, "2026.12.9", true, "", NULL, false, false) == OTA_MANIFEST_NOT_NEWER);
+  // A stable release newer than the beta is a normal update, manual or not
+  CHECK(otaManifestDecide(b, "2026.12.10", true, "", NULL, false, false) == OTA_MANIFEST_NEWER);
+  CHECK(otaManifestDecide(b, "2026.12.10", true, "", NULL, false, true) == OTA_MANIFEST_NEWER);
+  // A stable release never goes back to an older stable release
+  CHECK(otaManifestDecide("2026.12.10", "2026.12.9", true, "", NULL, false, true) == OTA_MANIFEST_NOT_NEWER);
+  CHECK(otaManifestDecide("2026.12.10", "2026.12.10", true, "", NULL, false, true) == OTA_MANIFEST_NOT_NEWER);
+  // Beta channel: a beta is not moved back (beta.json is newer or equal)
+  CHECK(otaManifestDecide(b, "2026.12.10b2", true, "", NULL, true, true) == OTA_MANIFEST_NOT_NEWER);
+  CHECK(otaManifestDecide(b, "2026.12.9", true, "", NULL, true, true) == OTA_MANIFEST_NOT_NEWER);
+  // A beta is never installed on the stable channel, also not as a way back
+  CHECK(otaManifestDecide("2026.12.10b2", "2026.12.10b1", true, "", NULL, false, true) == OTA_MANIFEST_BETA_ON_STABLE);
+  // The other checks still apply
+  CHECK(otaManifestDecide(b, "2026.12.9", false, "", NULL, false, true) == OTA_MANIFEST_WRONG_HARDWARE);
+  CHECK(otaManifestDecide(b, "2026.12.9", true, "2026.12.10b3", NULL, false, true) == OTA_MANIFEST_BELOW_MIN_UPGRADE);
+  CHECK(otaManifestDecide(b, "2026.12.9", true, "2026.12.5", NULL, false, true) == OTA_MANIFEST_BACK_FROM_BETA);
+  // A version that was rolled back earlier does not block a manual install
+  CHECK(otaManifestDecide(b, "2026.12.9", true, "", "2026.12.9", false, true) == OTA_MANIFEST_BACK_FROM_BETA);
+  CHECK(strcmp(otaManifestResultName(OTA_MANIFEST_BACK_FROM_BETA), "back from beta") == 0);
+}
+
 int main()
 {
   testVersions();
   testBetaVersions();
   testBetaManifest();
+  testBackFromBeta();
   testBackoff();
   testGate();
   testManifest();
