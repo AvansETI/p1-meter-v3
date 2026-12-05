@@ -126,7 +126,8 @@ static void testGate()
   CHECK(otaGate(true, false, now, now - 10, 0, false, 0, true) == OTA_GATE_OK);
   CHECK(otaGate(true, false, now, now - 10, 5, false, 0, true) == OTA_GATE_OK);
   CHECK(otaGate(true, true, now, now - 10, 0, false, 0, true) == OTA_GATE_PENDING_VERIFY);
-  CHECK(otaGate(true, false, now, now - 10, 0, true, now - 3600, true) == OTA_GATE_BROWNOUT);
+  CHECK(otaGate(true, false, now, now - 10, 0, true, now - 3600, true) == OTA_GATE_OK); // manual ignores the brown-out block
+  CHECK(otaGate(true, true, now, now - 10, 0, true, now - 3600, true) == OTA_GATE_PENDING_VERIFY);
   CHECK(otaGate(true, true, now, 0, 0, false, 0) == OTA_GATE_PENDING_VERIFY);
   CHECK(otaGate(true, true, now, now - 86400, 0, false, 0) == OTA_GATE_PENDING_VERIFY);
   CHECK(otaGate(false, true, now, 0, 0, false, 0) == OTA_GATE_DISABLED);
