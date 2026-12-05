@@ -9,7 +9,7 @@ Status: proposed. Depends on #6 (release pipeline, manifest, Ed25519 signature) 
 | Update source | GitHub Pages, one manifest per channel: `https://avanseti.github.io/p1-meter-v3/stable.json` and `beta.json` (`prerelease.json` stays as a copy of `stable.json` for fielded kits (they cannot parse betas); small change in the #6 pages job). Binary and signature URLs come from the manifest. |
 | TLS | Pinned root CA bundle (ISRG Root X1, GTS Root R1) compiled into the firmware, via `esp_crt_bundle`-style custom bundle (~3 KB). No unverified HTTPS, no `setInsecure()`. |
 | Signature | Ed25519 over `sm-esp32c3.app.bin`; public key `release-signing.pub` compiled in. SHA-256 from the manifest is checked as well. |
-| Power | No update after a brown-out or power-on reset within the last 24 h; throttled download (below). |
+| Power | No automatic update after a brown-out or power-on reset within the last 24 h; the buttons "Check for update now" and "Install update" always work (#71); throttled download (below). |
 | Persistence | NVS namespace `ota` (the OTA slots themselves use `otadata`). |
 
 ## Flow

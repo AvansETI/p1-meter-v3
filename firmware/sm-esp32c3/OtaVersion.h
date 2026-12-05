@@ -150,10 +150,10 @@ inline OtaGate otaGate(bool enabled, bool pending_verify, uint32_t now_s, uint32
 {
   if( !enabled ) return OTA_GATE_DISABLED;
   if( pending_verify ) return OTA_GATE_PENDING_VERIFY;
+  if( manual ) return OTA_GATE_OK; // the buttons always work, also within 24 h after a brown-out
   if( brownout_flag && !(brownout_s != 0 && now_s >= brownout_s && now_s - brownout_s >= OTA_BROWNOUT_BLOCK_S) ) {
     return OTA_GATE_BROWNOUT;
   }
-  if( manual ) return OTA_GATE_OK;
   uint32_t since = ( last_check_s != 0 && now_s >= last_check_s ) ? now_s - last_check_s : 0;
   if( last_check_s != 0 && since < OTA_MIN_CHECK_INTERVAL_S ) return OTA_GATE_TOO_SOON;
   if( failures > 0 && last_check_s != 0 && since < otaBackoffSeconds(failures) ) return OTA_GATE_BACKOFF;
