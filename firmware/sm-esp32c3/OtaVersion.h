@@ -132,7 +132,7 @@ inline const char *otaGateName(OtaGate g)
     case OTA_GATE_OK:       return "ok";
     case OTA_GATE_DISABLED: return "auto-update off";
     case OTA_GATE_PENDING_VERIFY: return "new image not verified yet";
-    case OTA_GATE_BROWNOUT: return "brown-out in last 24 h";
+    case OTA_GATE_BROWNOUT: return "brown-out in last 24 h, check the power supply";
     case OTA_GATE_TOO_SOON: return "less than 5 min since last check";
     case OTA_GATE_BACKOFF:  return "backoff after failure";
   }
