@@ -12,7 +12,10 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.11b5] - 2026-12-05
+
 ### Changed
+- The update block after a brown-out says to check the power supply (#68).
 - DNS servers are empty by default, so the kit uses the ones from DHCP. Values saved on the settings page are kept (#66).
 
 ## [2026.12.11b4] - 2026-12-04
