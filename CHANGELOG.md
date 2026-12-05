@@ -12,6 +12,9 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Added
+- A new kit (no baud rate set) searches for the meter by itself, 30 s after start-up and then every 10 minutes until a telegram is read; the baud rate is then saved. "Not set (search automatically)" is a choice in Settings. Kits that already have a baud rate are unchanged (#58).
+
 ## [2026.12.11b5] - 2026-12-05
 
 ### Changed

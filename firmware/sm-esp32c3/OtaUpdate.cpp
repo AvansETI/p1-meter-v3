@@ -589,6 +589,11 @@ void otaBootCheck()
   runCheck(OTA_CHECK_BUDGET_MS > spent ? OTA_CHECK_BUDGET_MS - spent : 0);
 }
 
+bool otaIsIdle()
+{
+  return state == OTA_IDLE && !manualPending;
+}
+
 bool otaRequestManualCheck(const char **message)
 {
   if( state != OTA_IDLE || manualPending ) {

@@ -191,7 +191,7 @@ td.lv{white-space:nowrap}
 <h3>P1 port</h3>
 <form id="fP1">
 <label for="pbaud">Baud rate</label>
-<select id="pbaud"><option value="115200">115200 (DSMR 4/5)</option><option value="9600">9600 (DSMR 2/3, 7E1)</option></select>
+<select id="pbaud"><option value="0">Not set (search automatically)</option><option value="115200">115200 (DSMR 4/5)</option><option value="9600">9600 (DSMR 2/3, 7E1)</option></select>
 <button type="submit">Save P1</button>
 <div class="msg"></div>
 </form>
@@ -295,7 +295,7 @@ function status(){
    [x.role+(x.host?' '+x.host+':'+x.port:''),x.state,x.lastError||''].forEach(function(v){var td=document.createElement('td');td.textContent=v;tr.appendChild(td)});
    mt.appendChild(tr);
   });
-  txt('p1',(s.p1.last_telegram_s===null?'no telegram yet':'last telegram '+dur(s.p1.last_telegram_s)+' ago')+', '+s.p1.baud+' baud');
+  txt('p1',(s.p1.last_telegram_s===null?'no telegram yet':'last telegram '+dur(s.p1.last_telegram_s)+' ago')+', '+(s.p1.baud_set||s.p1.last_telegram_s!==null?s.p1.baud+' baud':'no meter found yet, searching'));
   txt('meter',s.p1.meter_brand?s.p1.meter_brand+(s.p1.meter_model?' '+s.p1.meter_model:''):'unknown (no telegram yet)');
   txt('tcount',s.p1.telegrams+' since start');
   txt('dsmr',s.p1.dsmr?'DSMR '+(s.p1.dsmr.length===2?s.p1.dsmr.charAt(0)+'.'+s.p1.dsmr.charAt(1):s.p1.dsmr):(s.p1.telegrams>0?'not reported by the meter (DSMR 3.0 or older)':'unknown (no telegram yet)'));
@@ -305,7 +305,7 @@ function status(){
   if(!(s.tcp.list||[]).length){var tr=document.createElement('tr'),td=document.createElement('td');td.textContent='No client connected';tr.appendChild(td);ct.appendChild(tr)}
   var sc=s.p1.scan;
   $('scan').disabled=s.p1.connected||sc.active;
-  if(sc.active)setMsg($('scanmsg'),'Searching... listening at '+sc.baud+' baud ('+(sc.baud==9600?'DSMR 2 and 3':'DSMR 4 and 5')+'), step '+sc.step+' of '+sc.steps,true);
+  if(sc.active)setMsg($('scanmsg'),(sc.auto?'Searching automatically (no baud rate set)... listening':'Searching... listening')+' at '+sc.baud+' baud ('+(sc.baud==9600?'DSMR 2 and 3':'DSMR 4 and 5')+'), step '+sc.step+' of '+sc.steps,true);
   else if(sc.result==='found'&&scanWatch){scanWatch=false;setMsg($('scanmsg'),'Meter found at '+s.p1.baud+' baud and saved.',true)}
   else if(sc.result==='none'&&scanWatch){scanWatch=false;setMsg($('scanmsg'),'No meter found at 9600 or 115200 baud. Check the cable and that the P1 port of the meter is enabled.',false)}
   else if(s.p1.connected&&!scanWatch&&$('scanmsg').textContent.indexOf('Searching')===0)$('scanmsg').textContent='';
