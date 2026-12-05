@@ -63,7 +63,7 @@ bool webValidTcpPort(long port)
 
 bool webValidBaud(long baud)
 {
-  return baud == 115200 || baud == 9600;
+  return baud == 115200 || baud == 9600 || baud == 0;
 }
 
 bool webValidSsid(const char *ssid)
@@ -479,6 +479,14 @@ bool webParseP1Totals(const char *telegram, uint32_t *consWh, uint32_t *prodWh)
 bool webP1MeterConnected(bool telegramSeen, uint32_t sinceLastMs, uint32_t silenceLimitMs)
 {
   return telegramSeen && sinceLastMs <= silenceLimitMs;
+}
+
+bool webP1AutoScanDue(bool baudEmpty, bool wifiConnected, bool inPortal, bool otaIdle, bool scanActive,
+                      bool meterConnected, uint32_t uptimeMs, bool hadRun, uint32_t sinceLastRunMs)
+{
+  if( !baudEmpty || !wifiConnected || inPortal || !otaIdle || scanActive || meterConnected ) return false;
+  if( uptimeMs < WEB_P1_AUTOSCAN_DELAY_MS ) return false;
+  return !hadRun || sinceLastRunMs >= WEB_P1_AUTOSCAN_RETRY_MS;
 }
 
 // Baud rate of a search step: 115200 first, then alternating with 9600

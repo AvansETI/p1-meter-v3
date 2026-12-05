@@ -34,7 +34,7 @@ bool webParseUint(const char *text, long *value);
 
 bool webValidDnsAddress(const char *text);   // dotted IPv4, not 0.0.0.0 or 255.255.255.255
 bool webValidTcpPort(long port);            // 1024-65535, not 80
-bool webValidBaud(long baud);               // 115200 (DSMR 4/5) or 9600 (DSMR 2/3)
+bool webValidBaud(long baud);               // 115200 (DSMR 4/5), 9600 (DSMR 2/3) or 0 (not set, search automatically)
 bool webValidSsid(const char *ssid);        // 1-32 characters
 bool webValidWifiPassword(const char *pw);  // 8-63 characters, or empty for an open network
 bool webValidPassword(const char *pw);      // Web password, 8-64 characters
@@ -53,6 +53,14 @@ bool webValidChannel(const char *channel);  // "stable", "beta" or the old name 
 #define WEB_P1_SCAN_STEPS    4
 bool webP1MeterConnected(bool telegramSeen, uint32_t sinceLastMs, uint32_t silenceLimitMs);
 long webP1ScanBaud(uint8_t step);  // 115200 first, then alternating with 9600
+
+// Automatic meter search (docs/design/2026-12-05-auto-meter-search.md, issue #58): while no baud rate is set
+// the same search starts by itself, WEB_P1_AUTOSCAN_DELAY_MS after start-up and then every
+// WEB_P1_AUTOSCAN_RETRY_MS after the start of a run that found nothing.
+#define WEB_P1_AUTOSCAN_DELAY_MS  30000UL
+#define WEB_P1_AUTOSCAN_RETRY_MS  600000UL
+bool webP1AutoScanDue(bool baudEmpty, bool wifiConnected, bool inPortal, bool otaIdle, bool scanActive,
+                      bool meterConnected, uint32_t uptimeMs, bool hadRun, uint32_t sinceLastRunMs);
 
 // Login rate limit. A failure adds to a global counter. After WEB_LOGIN_FREE_FAILURES failures
 // within WEB_LOGIN_WINDOW_S every attempt is delayed: 30 s, doubling per further failure, up to

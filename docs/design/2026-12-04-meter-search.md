@@ -48,3 +48,5 @@ Host tests (`tests/web_logic_host_test.cpp`): baud order, step count and total t
 limit, over the limit). On a kit (the acceptance criteria of #48): meter at 9600 with the kit at 115200 and the reverse;
 nothing connected (after 80 s "no meter found", configured rate restored, button enabled); button disabled with a
 meter connected; the 409 answers.
+
+The search also starts by itself for a kit without a baud rate: see `2026-12-05-auto-meter-search.md` (#58).

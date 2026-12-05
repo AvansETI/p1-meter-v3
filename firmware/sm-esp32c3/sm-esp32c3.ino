@@ -302,6 +302,9 @@ uint8_t p1ScanStep = 0;                             // Index of the baud rate be
 uint32_t p1ScanStepMs = 0;                          // When this step started
 long p1ScanBaud = 0;                                // Baud rate being tried
 char p1ScanResult[8] = "";                          // "found" or "none" of the last search, "" = no search yet
+bool p1ScanAuto = false;                            // The running search is the automatic one (no baud rate set)
+bool p1AutoScanRan = false;                         // An automatic run has started since the baud rate was emptied
+uint32_t p1AutoScanStartMs = 0;                     // Start of the last automatic run
 uint32_t p1TelegramCount = 0;                       // Telegrams received since start
 char p1MeterCode[WEB_METER_CODE_SIZE] = "";         // Manufacturer id from the identification line, e.g. "ISk"
 char p1MeterModel[WEB_METER_MODEL_SIZE] = "";       // e.g. "ME382-1003"
@@ -545,7 +548,7 @@ Version :      DMK, Initial code
     strcpy(app_config.mqtt_password, MQTT_PASSWORD);
     strcpy(app_config.mqtt_remote_host, MQTT_REMOTE_HOST);
     strcpy(app_config.mqtt_remote_port, MQTT_REMOTE_PORT);
-    strcpy(app_config.p1_baudrate, "115200");
+    app_config.p1_baudrate[0] = '\0'; // Not set: the meter search finds the baud rate (#58)
     app_config.tcp_port = TCP_PORT_DEFAULT;
     writeAppConfig(&app_config);
   }
@@ -711,7 +714,7 @@ Version :      DMK, Initial code
   Serial.printf("\tIP address      : %s\n", WiFi.localIP().toString().c_str());
 
   Serial.printf("DSMR settings\n");
-  Serial.printf("\tP1 Baudrate     : %s baud\n", app_config.p1_baudrate);
+  Serial.printf("\tP1 Baudrate     : %ld baud%s\n", p1EffectiveBaud(), app_config.p1_baudrate[0] == '\0' ? " (not set)" : "");
 
   // Setup mDNS Service
   if ( MDNS.begin("diy_smartmeter") ) {
@@ -831,6 +834,7 @@ Version :      DMK, Initial code
     p1TelegramSeen = true;
     p1TelegramCount++;
     if( p1ScanActive ) p1ScanFound();
+    else if( app_config.p1_baudrate[0] == '\0' ) p1SaveDefaultBaud();
     webParseMeterIdent(p1_buf, p1MeterCode, p1MeterModel);
     otaNotifyTelegram();
     p1_time = timeSyncUnix();
@@ -853,10 +857,11 @@ Version :      DMK, Initial code
   }
 
   p1ScanStepper();
+  p1AutoScanStepper();
 
   // Warn once when the meter stops sending
   if( !p1Silent && millis() - p1LastTelegramMs > P1_SILENCE_WARNING_MS ) {
-    smLog(SM_LOG_WARNING, "No P1 telegram for %d s (cable, baudrate %s?)", P1_SILENCE_WARNING_MS / 1000, app_config.p1_baudrate);
+    smLog(SM_LOG_WARNING, "No P1 telegram for %d s (cable, baudrate %ld?)", P1_SILENCE_WARNING_MS / 1000, p1EffectiveBaud());
     p1Silent = true;
   }
 
@@ -1321,6 +1326,13 @@ Version :      DMK, Initial code
 /******************************************************************/
 
 /*******************************************************************/
+// Configured baud rate; 115200 while it is not set
+long p1EffectiveBaud()
+{
+  return app_config.p1_baudrate[0] == '\0' ? 115200 : atol(app_config.p1_baudrate);
+}
+
+/*******************************************************************/
 void p1_uart_begin_baud(long baud)
 /*
 short:      (Re)start UART1 for the P1 port with this baud rate (9600 = 7E1, otherwise 8N1)
@@ -1349,7 +1361,7 @@ notes:      DSMR V2 uses 9600 baud 7E1, otherwise 115200 baud 8N1. The data line
 Version :   V2.4: moved out of setup() so the baud rate can change without a reboot
 *******************************************************************/
 {
-  p1_uart_begin_baud(atol(app_config.p1_baudrate));
+  p1_uart_begin_baud(p1EffectiveBaud());
 }
 
 /*******************************************************************/
@@ -2026,11 +2038,13 @@ void handleApiStatus() {
   } else {
     p1Status["last_telegram_s"] = nullptr;
   }
-  p1Status["baud"] = atol(app_config.p1_baudrate);
+  p1Status["baud"] = p1EffectiveBaud();
+  p1Status["baud_set"] = ( app_config.p1_baudrate[0] != '\0' );
   p1Status["telegrams"] = p1TelegramCount;
   p1Status["connected"] = webP1MeterConnected(p1TelegramSeen, millis() - p1LastTelegramMs, P1_SILENCE_WARNING_MS);
   JsonObject scan = p1Status["scan"].to<JsonObject>();
   scan["active"] = p1ScanActive;
+  scan["auto"] = p1ScanActive && p1ScanAuto;
   scan["baud"] = p1ScanActive ? p1ScanBaud : 0;
   scan["step"] = p1ScanActive ? p1ScanStep + 1 : 0;
   scan["steps"] = WEB_P1_SCAN_STEPS;
@@ -2143,7 +2157,7 @@ void handleApiSettings() {
   mqtt2["port"] = atoi(app_config.mqtt2_remote_port);
   mqtt2["user"] = app_config.mqtt2_username;
   mqtt2["password"]["set"] = ( app_config.mqtt2_password[0] != '\0' );
-  doc["p1"]["baud"] = atol(app_config.p1_baudrate);
+  doc["p1"]["baud"] = app_config.p1_baudrate[0] == '\0' ? 0 : p1EffectiveBaud();
   doc["tcp"]["port"] = app_config.tcp_port;
   doc["dns"]["primary"] = dnsPrimary;
   doc["dns"]["secondary"] = dnsSecondary;
@@ -2329,7 +2343,7 @@ void p1ScanFound()
 {
   p1ScanActive = false;
   strlcpy(p1ScanResult, "found", sizeof(p1ScanResult));
-  if( p1ScanBaud != atol(app_config.p1_baudrate) ) {
+  if( app_config.p1_baudrate[0] == '\0' || p1ScanBaud != p1EffectiveBaud() ) {
     APP_CONFIG_STRUCT previous = app_config;
     snprintf(app_config.p1_baudrate, P1_BAUDRATE_LENGTH, "%ld", p1ScanBaud);
     if( !writeAppConfig(&app_config) ) {
@@ -2340,6 +2354,19 @@ void p1ScanFound()
   }
   p1Silent = false;
   smLog(SM_LOG_INFO, "Meter found at %ld baud (%s), saved", p1ScanBaud, p1ScanBaud == 9600 ? "7E1" : "8N1");
+}
+
+// A telegram was read at the default rate while no baud rate was set, outside a search
+void p1SaveDefaultBaud()
+{
+  APP_CONFIG_STRUCT previous = app_config;
+  strlcpy(app_config.p1_baudrate, "115200", P1_BAUDRATE_LENGTH);
+  if( !writeAppConfig(&app_config) ) {
+    app_config = previous;
+    smLog(SM_LOG_ERROR, "Meter read at 115200 baud but the setting could not be saved");
+    return;
+  }
+  smLog(SM_LOG_INFO, "Meter read at 115200 baud (8N1), saved");
 }
 
 // Every loop: next step or the end of the search
@@ -2357,8 +2384,41 @@ void p1ScanStepper()
   p1_msg_state = P1_MSG_S0;
   p1_reset();
   p1LastTelegramMs = millis();
-  smLog(SM_LOG_WARNING, "Meter search: no telegram at 9600 or 115200 baud, back to %s baud (cable, meter without P1 port, P1 port not enabled?)",
-        app_config.p1_baudrate);
+  if( p1ScanAuto ) {
+    smLog(SM_LOG_WARNING, "Automatic meter search: none, next try in %lu min", WEB_P1_AUTOSCAN_RETRY_MS / 60000UL);
+    return;
+  }
+  smLog(SM_LOG_WARNING, "Meter search: no telegram at 9600 or 115200 baud, back to %ld baud (cable, meter without P1 port, P1 port not enabled?)",
+        p1EffectiveBaud());
+}
+
+// Every loop: start the automatic search while no baud rate is set, or stop it when OTA starts
+void p1AutoScanStepper()
+{
+  if( app_config.p1_baudrate[0] != '\0' ) return;
+  bool otaIdle = otaIsIdle();
+  if( p1ScanActive ) {
+    if( p1ScanAuto && !otaIdle ) {
+      p1ScanActive = false;
+      Serial1.end();
+      p1_uart_begin();
+      p1_msg_state = P1_MSG_S0;
+      p1_reset();
+      p1LastTelegramMs = millis();
+      smLog(SM_LOG_INFO, "Automatic meter search stopped (update started)");
+    }
+    return;
+  }
+  if( !webP1AutoScanDue(true, WiFi.status() == WL_CONNECTED, (WiFi.getMode() & WIFI_AP) != 0, otaIdle, p1ScanActive,
+                        webP1MeterConnected(p1TelegramSeen, millis() - p1LastTelegramMs, P1_SILENCE_WARNING_MS),
+                        millis(), p1AutoScanRan, millis() - p1AutoScanStartMs) ) return;
+  p1AutoScanRan = true;
+  p1AutoScanStartMs = millis();
+  p1ScanAuto = true;
+  p1ScanActive = true;
+  p1ScanResult[0] = '\0';
+  smLog(SM_LOG_INFO, "Automatic meter search started (no baud rate set)");
+  p1ScanApply(0);
 }
 
 void handleApiP1Scan() {
@@ -2373,6 +2433,7 @@ void handleApiP1Scan() {
     webSendError(409, "a meter is connected");
     return;
   }
+  p1ScanAuto = false;
   p1ScanActive = true;
   p1ScanResult[0] = '\0';
   smLog(SM_LOG_INFO, "Meter search started");
@@ -2389,8 +2450,9 @@ void handleApiSettingsP1() {
     return;
   }
   long baud = 0;
-  if( !webJsonUint(body["baud"], &baud) || !webValidBaud(baud) ) {
-    webSendError(400, "baud must be 115200 or 9600");
+  bool baudNull = body["baud"].isNull();
+  if( (!baudNull && !webJsonUint(body["baud"], &baud)) || !webValidBaud(baud) ) {
+    webSendError(400, "baud must be 115200, 9600 or 0 (not set)");
     return;
   }
   if( p1ScanActive ) {
@@ -2399,7 +2461,11 @@ void handleApiSettingsP1() {
   }
 
   APP_CONFIG_STRUCT previous = app_config;
-  snprintf(app_config.p1_baudrate, P1_BAUDRATE_LENGTH, "%ld", baud);
+  if( baud == 0 ) {
+    app_config.p1_baudrate[0] = '\0';
+  } else {
+    snprintf(app_config.p1_baudrate, P1_BAUDRATE_LENGTH, "%ld", baud);
+  }
   if( !writeAppConfig(&app_config) ) {
     app_config = previous;
     smLog(SM_LOG_ERROR, "Could not save the configuration");
@@ -2412,7 +2478,12 @@ void handleApiSettingsP1() {
   p1_reset();
   p1LastTelegramMs = millis();
   p1Silent = false;
-  smLog(SM_LOG_INFO, "P1 baud rate changed to %ld (%s)", baud, baud == 9600 ? "7E1" : "8N1");
+  if( baud == 0 ) {
+    p1AutoScanRan = false;
+    smLog(SM_LOG_INFO, "P1 baud rate not set, searching automatically");
+  } else {
+    smLog(SM_LOG_INFO, "P1 baud rate changed to %ld (%s)", baud, baud == 9600 ? "7E1" : "8N1");
+  }
   webSendOk();
 }
 

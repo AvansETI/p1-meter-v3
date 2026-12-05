@@ -33,7 +33,8 @@ static void testValidation()
   CHECK(webValidBaud(115200));
   CHECK(webValidBaud(9600));
   CHECK(!webValidBaud(19200));
-  CHECK(!webValidBaud(0));
+  CHECK(webValidBaud(0)); // not set
+  CHECK(!webValidBaud(-1));
 
   CHECK(!webValidSsid(""));
   CHECK(webValidSsid("a"));
@@ -322,6 +323,22 @@ static void testMeterScan()
   CHECK(WEB_P1_SCAN_STEPS * WEB_P1_SCAN_STEP_MS == 80000UL);
 }
 
+static void testAutoScan()
+{
+  const uint32_t d = WEB_P1_AUTOSCAN_DELAY_MS, r = WEB_P1_AUTOSCAN_RETRY_MS;
+  // baudEmpty, wifi, portal, otaIdle, scanActive, meterConnected, uptime, hadRun, sinceLastRun
+  CHECK(webP1AutoScanDue(true, true, false, true, false, false, d, false, 0));
+  CHECK(!webP1AutoScanDue(true, true, false, true, false, false, d - 1, false, 0));
+  CHECK(!webP1AutoScanDue(false, true, false, true, false, false, d, false, 0));
+  CHECK(!webP1AutoScanDue(true, false, false, true, false, false, d, false, 0));
+  CHECK(!webP1AutoScanDue(true, true, true, true, false, false, d, false, 0));
+  CHECK(!webP1AutoScanDue(true, true, false, false, false, false, d, false, 0));
+  CHECK(!webP1AutoScanDue(true, true, false, true, true, false, d, false, 0));
+  CHECK(!webP1AutoScanDue(true, true, false, true, false, true, d, false, 0));
+  CHECK(!webP1AutoScanDue(true, true, false, true, false, false, d + r, true, r - 1));
+  CHECK(webP1AutoScanDue(true, true, false, true, false, false, d + r, true, r));
+}
+
 int main()
 {
   testValidation();
@@ -334,6 +351,7 @@ int main()
   testMeterIdent();
   testQuarters();
   testMeterScan();
+  testAutoScan();
   testMqttServersDistinct();
   if( failed == 0 ) printf("All web logic tests passed\n");
   return failed == 0 ? 0 : 1;
