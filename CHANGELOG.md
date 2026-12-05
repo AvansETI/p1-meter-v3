@@ -15,6 +15,7 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 ## [2026.12.11b5] - 2026-12-05
 
 ### Changed
+- "Check for update now" and "Install update" always work, also within 24 h after a brown-out; only the automatic check stays blocked (#71).
 - The update block after a brown-out says to check the power supply (#68).
 - DNS servers are empty by default, so the kit uses the ones from DHCP. Values saved on the settings page are kept (#66).
 
