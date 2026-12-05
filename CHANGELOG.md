@@ -12,10 +12,10 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.11b5] - 2026-12-05
+
 ### Added
 - A new kit (no baud rate set) searches for the meter by itself, 30 s after start-up and then every 10 minutes until a telegram is read; the baud rate is then saved. "Not set (search automatically)" is a choice in Settings. Kits that already have a baud rate are unchanged (#58).
-
-## [2026.12.11b5] - 2026-12-05
 
 ### Changed
 - "Check for update now" and "Install update" always work, also within 24 h after a brown-out; only the automatic check stays blocked (#71).
