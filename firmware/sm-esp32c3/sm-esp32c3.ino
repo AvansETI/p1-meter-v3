@@ -108,6 +108,11 @@
 
 // Failover between two MQTT servers (#12)
 #include "MqttFailover.h"
+
+// MQTT over TLS (#76)
+#include "MqttTls.h"
+#include "esp_crt_bundle.h"
+#include "mbedtls/ssl.h"
 #include "WebUi.h"
 
 // Release version (YEAR.MONTH.N), set by the release build with -DFW_VERSION
@@ -203,6 +208,12 @@ typedef struct {
    char     mqtt2_password[MQTT_PASSWORD_LENGTH];
    char     mqtt2_remote_host[MQTT_REMOTE_HOST_LENGTH];
    char     mqtt2_remote_port[MQTT_REMOTE_PORT_LENGTH];
+   bool     mqtt_tls;                                 // MQTT over TLS (#76)
+   bool     mqtt_tls_fallback;                        // Plain MQTT on mqtt_plain_port when TLS cannot be established
+   char     mqtt_plain_port[MQTT_REMOTE_PORT_LENGTH];
+   bool     mqtt2_tls;
+   bool     mqtt2_tls_fallback;
+   char     mqtt2_plain_port[MQTT_REMOTE_PORT_LENGTH];
    char     p1_baudrate[P1_BAUDRATE_LENGTH];
    uint16_t tcp_port;  // Key TCP_PORT of the config file, missing = TCP_PORT_DEFAULT
 } APP_CONFIG_STRUCT;
@@ -220,6 +231,11 @@ uint32_t p1_time = 0; // Unix time (UTC, s) at which p1_buf was received, 0 = ti
 #define MQTT_CLIENT_BUFFER_SIZE (2 * P1_MAX_DATAGRAM_SIZE + 256)
 esp_mqtt_client_handle_t mqttClient = NULL;
 MqttFailover mqttFailover; // Which server the client uses, fed from loop() and mqtt_heartbeat()
+MqttTlsPolicy mqttTlsPolicy[2]; // TLS mode per server (#76), fed from loop() only
+static bool mqttWaitingForTime = false; // The client is not created until the time is synchronised (TLS)
+static int mqttCertLogged[2] = {0, 0};        // Verify flags of the last logged certificate warning per server
+static bool mqttWaitLogged[2] = {false, false}; // "Waiting for time synchronisation" is logged once
+static const char *mqttTransportText[2] = {"no TLS connection", "no TLS connection"}; // Reason of the last TLS failure
 // Status led while initialising (see initBlinkBegin())
 #define INIT_BLINK_MAX_MS 120000UL
 static bool initBlinkActive = false, initBlinkOn = false;
@@ -246,6 +262,9 @@ volatile bool mqttConnected = false; // Set from the MQTT event handler (own tas
 volatile uint8_t mqttEventFlags = 0;
 volatile int mqttErrorType = 0;
 volatile int mqttErrorCode = 0; // Connection refused code or last ESP / TLS error
+volatile int mqttErrorEspErr = 0;     // esp_tls_last_esp_err of the last error
+volatile int mqttErrorTlsErr = 0;     // esp_tls_stack_err
+volatile int mqttErrorVerifyFlags = 0; // esp_tls_cert_verify_flags (MBEDTLS_X509_BADCERT_*)
 volatile bool mqttErrorSeen = false;   // An MQTT error happened since start-up (for /api/status)
 volatile uint32_t mqttLastPublishMs = 0; // millis() of the last queued publish, 0 = none yet
 
@@ -330,6 +349,10 @@ const char *mqtt_server_host(uint8_t server);
 const char *mqtt_server_port(uint8_t server);
 void mqtt_failover_update(void);
 bool mqtt_secondary_configured(void);
+void mqtt_policy_begin(void);
+const char *mqtt_server_plain_port(uint8_t server);
+int mqtt_server_port_in_use(uint8_t server);
+const char *mqtt_tls_warning(uint8_t server);
 
 /* Define FSM (states, events) */
 typedef enum { EV_P1_AVAILABLE, EV_IDLE } ENUM_EVENT;
@@ -548,6 +571,12 @@ Version :      DMK, Initial code
     strcpy(app_config.mqtt_password, MQTT_PASSWORD);
     strcpy(app_config.mqtt_remote_host, MQTT_REMOTE_HOST);
     strcpy(app_config.mqtt_remote_port, MQTT_REMOTE_PORT);
+    app_config.mqtt_tls = MQTT_REMOTE_TLS;
+    app_config.mqtt_tls_fallback = MQTT_TLS_FALLBACK_DEFAULT;
+    strcpy(app_config.mqtt_plain_port, MQTT_PLAIN_PORT_DEFAULT);
+    app_config.mqtt2_tls = false;
+    app_config.mqtt2_tls_fallback = MQTT_TLS_FALLBACK_DEFAULT;
+    strcpy(app_config.mqtt2_plain_port, MQTT_PLAIN_PORT_DEFAULT);
     app_config.p1_baudrate[0] = '\0'; // Not set: the meter search finds the baud rate (#58)
     app_config.tcp_port = TCP_PORT_DEFAULT;
     writeAppConfig(&app_config);
@@ -665,6 +694,7 @@ Version :      DMK, Initial code
   otaBootCheck();
 
   mqttFailover.init(mqtt_secondary_configured(), millis());
+  mqtt_policy_begin();
   mqtt_init(mqttFailover.activeServer());
 
   // Setup TCP/IP server
@@ -704,10 +734,14 @@ Version :      DMK, Initial code
   Serial.printf("\tmqtt_topic      : %s\n", mqtt_topic);
   Serial.printf("\tmqtt_remote_host: %s\n", app_config.mqtt_remote_host);
   Serial.printf("\tmqtt_remote_port: %s\n", app_config.mqtt_remote_port);
+  Serial.printf("\tmqtt_tls        : %s (fallback %s, plain port %s)\n", app_config.mqtt_tls ? "on" : "off",
+                app_config.mqtt_tls_fallback ? "on" : "off", app_config.mqtt_plain_port);
   if( mqtt_secondary_configured() ) {
     Serial.printf("\tmqtt2_username  : %s\n", app_config.mqtt2_username);
     Serial.printf("\tmqtt2_remote_host: %s\n", app_config.mqtt2_remote_host);
     Serial.printf("\tmqtt2_remote_port: %s\n", app_config.mqtt2_remote_port);
+    Serial.printf("\tmqtt2_tls       : %s (fallback %s, plain port %s)\n", app_config.mqtt2_tls ? "on" : "off",
+                  app_config.mqtt2_tls_fallback ? "on" : "off", app_config.mqtt2_plain_port);
   } else {
     Serial.printf("\tmqtt2 (secondary): none\n");
   }
@@ -1011,6 +1045,9 @@ Version :   V2.1
         mqttErrorCode = ( event->error_handle->error_type == MQTT_ERROR_TYPE_CONNECTION_REFUSED )
                         ? event->error_handle->connect_return_code
                         : event->error_handle->esp_tls_last_esp_err;
+        mqttErrorEspErr = event->error_handle->esp_tls_last_esp_err;
+        mqttErrorTlsErr = event->error_handle->esp_tls_stack_err;
+        mqttErrorVerifyFlags = event->error_handle->esp_tls_cert_verify_flags;
         mqttErrorSeen = true;
         mqttEventFlags |= MQTT_EV_ERROR;
       }
@@ -1037,28 +1074,54 @@ Version :   V2.1
   }
   mqttEventFlags &= ~flags;
 
-  const char *role = mqtt_role(mqttFailover.activeServer());
-  const char *host = mqtt_server_host(mqttFailover.activeServer());
-  const char *port = mqtt_server_port(mqttFailover.activeServer());
+  uint8_t srv = mqttFailover.activeServer();
+  MqttTlsPolicy &policy = mqttTlsPolicy[srv];
+  const char *role = mqtt_role(srv);
+  const char *host = mqtt_server_host(srv);
+  const char *port = mqtt_server_port(srv);
   uint32_t now = millis();
 
   if( flags & MQTT_EV_ERROR ) {
+    int verify = mqttErrorVerifyFlags;
+    const char *text = mqttErrorText(mqttErrorType, mqttErrorEspErr, mqttErrorTlsErr, verify);
     mqttFailover.onError(mqttErrorCode);
-    smLog(SM_LOG_ERROR, "MQTT %s %s:%s error type %d, code %d, retry in %d s", role, host, port,
-          mqttErrorType, mqttErrorCode, (int) (mqttFailover.reconnectTimeoutMs() / 1000));
+    if( mqttIsCertificateWarning(verify) ) {
+      // A certificate problem is a warning, logged when the reason changes and not on every reconnect
+      policy.onTlsCertificateFailure(verify, now);
+      if( verify != mqttCertLogged[srv] ) {
+        mqttCertLogged[srv] = verify;
+        smLog(SM_LOG_WARNING, "MQTT %s %s:%s certificate problem: %s, the connection is encrypted but the server is not verified",
+              role, host, port, text);
+      }
+    } else {
+      if( mqttErrorType == MQTT_ERROR_TYPE_TCP_TRANSPORT ) {
+        policy.onTlsTransportFailure(now);
+        mqttTransportText[srv] = text[0] != '\0' ? text : "no TLS connection";
+      }
+      smLog(SM_LOG_ERROR, "MQTT %s %s:%s error type %d, code %d%s%s, retry in %d s", role, host, port,
+            mqttErrorType, mqttErrorCode, text[0] != '\0' ? ": " : "", text,
+            (int) (mqttFailover.reconnectTimeoutMs() / 1000));
+    }
   }
   if( flags & MQTT_EV_DISCONNECTED ) {
     mqttFailover.onDisconnected(now);
+    policy.onDisconnected(now);
     smLog(SM_LOG_WARNING, "MQTT disconnected from %s %s:%s", role, host, port);
     smartLedFlash(RED); // Added to see when MQTT is not connected (#26)
   }
   if( flags & MQTT_EV_CONNECTED ) {
     bool probe = mqttFailover.isProbing();
+    bool tlsProbe = policy.isProbing();
     mqttFailover.onConnected(now);
+    policy.onConnected(now);
     if( probe ) {
       smLog(SM_LOG_INFO, "MQTT primary reachable again, switching back");
     }
     smLog(SM_LOG_INFO, "MQTT connected to %s %s:%s", role, host, port);
+    if( policy.mode == MQTTT_STRICT && ( tlsProbe || mqttCertLogged[srv] != 0 ) ) {
+      mqttCertLogged[srv] = 0;
+      smLog(SM_LOG_INFO, "MQTT %s %s:%s back to TLS with a verified certificate", role, host, port);
+    }
   }
 }
 
@@ -1083,6 +1146,149 @@ bool mqtt_secondary_configured(void)
   return app_config.mqtt2_remote_host[0] != '\0';
 }
 
+const char *mqtt_server_plain_port(uint8_t server)
+{
+  return server == 0 ? app_config.mqtt_plain_port : app_config.mqtt2_plain_port;
+}
+
+static bool mqtt_server_tls(uint8_t server)
+{
+  return server == 0 ? app_config.mqtt_tls : app_config.mqtt2_tls;
+}
+
+static bool mqtt_server_tls_fallback(uint8_t server)
+{
+  return server == 0 ? app_config.mqtt_tls_fallback : app_config.mqtt2_tls_fallback;
+}
+
+// Mode shown for a server: during a strict probe the mode it returns to
+static MqttTlsMode mqtt_shown_mode(uint8_t server)
+{
+  const MqttTlsPolicy &p = mqttTlsPolicy[server];
+  return p.probing ? p.baseMode : p.mode;
+}
+
+// Port the current mode connects to: TLS port, or the plain port after a fallback
+int mqtt_server_port_in_use(uint8_t server)
+{
+  if( mqtt_shown_mode(server) == MQTTT_PLAIN_FALLBACK ) {
+    return atoi(mqtt_server_plain_port(server));
+  }
+  return atoi(mqtt_server_port(server));
+}
+
+const char *mqtt_tls_warning(uint8_t server)
+{
+  const MqttTlsPolicy &p = mqttTlsPolicy[server];
+  MqttTlsMode shown = mqtt_shown_mode(server);
+  if( shown == MQTTT_LENIENT ) {
+    const char *text = mqttErrorText(0, 0, 0, p.getVerifyFlags());
+    return text[0] != '\0' ? text : "certificate not verified";
+  }
+  if( shown == MQTTT_PLAIN_FALLBACK ) {
+    return p.getReason() == MQTTT_REASON_TIME_LIMIT ? "no time synchronisation" : mqttTransportText[server];
+  }
+  return "";
+}
+
+/******************************************************************/
+void mqtt_policy_begin(void)
+/*
+short:      Start the TLS policy of both servers from the configuration (start-up and settings change)
+inputs:
+outputs:
+notes:      The mode is kept in RAM only
+Version :   V2.6 (#76)
+*******************************************************************/
+{
+  uint32_t now = millis();
+  for( uint8_t i = 0; i < 2; i++ ) {
+    mqttTlsPolicy[i].begin(mqtt_server_tls(i), mqtt_server_tls_fallback(i), now);
+    mqttCertLogged[i] = 0;
+    mqttWaitLogged[i] = false;
+    mqttTransportText[i] = "no TLS connection";
+  }
+  mqttWaitingForTime = false;
+}
+
+// A server that becomes active again keeps its mode (lenient, plain) but its timers start now
+static void mqtt_policy_resume(uint8_t server)
+{
+  MqttTlsPolicy &p = mqttTlsPolicy[server];
+  uint32_t now = millis();
+  if( p.probing ) {
+    p.probing = false;
+    p.mode = p.baseMode;
+  }
+  p.connected = false;
+  p.transportError = false;
+  p.pendingReconnect = false;
+  p.noConnSince = now;
+  p.waitSince = now;
+  if( p.mode == MQTTT_LENIENT || p.mode == MQTTT_PLAIN_FALLBACK ) {
+    p.nextProbeAt = now + MQTT_PROBE_DELAY_1_MS;
+    p.probeIndex = 0;
+  }
+}
+
+/******************************************************************/
+static void mqtt_tls_update(void)
+/*
+short:      Let the TLS policy of the active server decide and recreate the client in the mode it asks for
+inputs:
+outputs:
+notes:      Called from loop() before the failover state machine. The policy handles the modes of one
+            server first; failover only gets a failure when the policy has no more modes.
+Version :   V2.6 (#76)
+*******************************************************************/
+{
+  static bool wasSynced = false;
+  uint32_t now = millis();
+  bool synced = timeSynced();
+  uint8_t srv = mqttFailover.activeServer();
+  MqttTlsPolicy &p = mqttTlsPolicy[srv];
+
+  if( synced && !wasSynced ) {
+    p.onTimeSynced(now);
+  }
+  wasSynced = synced;
+
+  MqttTlsMode before = p.mode;
+  MqttTlsDecision d = p.update(now, synced);
+  const char *role = mqtt_role(srv);
+
+  if( d.waitingForTime ) {
+    if( !mqttWaitLogged[srv] ) {
+      mqttWaitLogged[srv] = true;
+      smLog(SM_LOG_WARNING, "MQTT %s waiting for time synchronisation (TLS), the client starts when the time is known", role);
+    }
+  } else {
+    mqttWaitLogged[srv] = false;
+  }
+
+  if( d.action == MQTTT_RECONNECT ) {
+    if( d.mode == MQTTT_PLAIN_FALLBACK && before != MQTTT_PLAIN_FALLBACK ) {
+      smLog(SM_LOG_WARNING, "MQTT %s %s: TLS failed (%s), falling back to plain MQTT on port %s, TLS is retried later", role,
+            mqtt_server_host(srv), mqtt_tls_warning(srv), mqtt_server_plain_port(srv));
+    }
+    // The client is replaced, so failover gets no disconnect event: start its timer again
+    mqttFailover.onDisconnected(now);
+    mqttFailover.noConnSince = now;
+    mqtt_init(srv);
+  } else if( mqttWaitingForTime && !d.waitingForTime ) {
+    mqtt_init(srv);
+  }
+
+  // Failover is held while the policy still has a mode to try
+  bool moreModes = p.tlsWanted && p.fallbackEnabled && !p.serverFailed() && !mqttConnected &&
+                   ( p.mode == MQTTT_STRICT || p.mode == MQTTT_LENIENT ) && !p.isProbing() && p.transportError;
+  if( moreModes || ( d.waitingForTime && !p.serverFailed() ) ) {
+    mqttFailover.noConnSince = now;
+  } else if( d.waitingForTime ) {
+    mqttFailover.noConnSince = now - MQTT_FAIL_AFTER_MS; // Time limit reached and no fallback: a server failure
+  }
+}
+
 /******************************************************************/
 void mqtt_failover_update(void)
 /*
@@ -1093,6 +1299,7 @@ notes:      Called from loop(); one log entry per switch with the reason
 Version :   V2.5
 *******************************************************************/
 {
+  mqtt_tls_update();
   MqttFailoverDecision d = mqttFailover.update(millis());
   if( d.action == MQTTF_NONE ) {
     return;
@@ -1120,7 +1327,18 @@ Version :   V2.5
     default:
       break;
   }
+  mqtt_policy_resume(to);
   mqtt_init(to);
+}
+
+// Lenient TLS: the certificate chain is checked against the bundle, but a failure does not end the handshake
+static esp_err_t mqtt_lenient_bundle_attach(void *conf)
+{
+  esp_err_t err = esp_crt_bundle_attach(conf);
+  if( err == ESP_OK ) {
+    mbedtls_ssl_conf_authmode((mbedtls_ssl_config *) conf, MBEDTLS_SSL_VERIFY_OPTIONAL);
+  }
+  return err;
 }
 
 /******************************************************************/
@@ -1133,6 +1351,7 @@ notes:      An existing client is stopped and destroyed first. The client copies
             strings of the configuration.
 Version :   V2.1: ESP-IDF MQTT client, reconnects every MQTT_RETRY_TIMEOUT ms (#26)
             V2.5: server index and timeouts from the failover state machine (#12)
+            V2.6: transport from the TLS policy; no client while TLS waits for the time (#76)
 *******************************************************************/
 {
   if( mqttClient != NULL ) {
@@ -1143,11 +1362,29 @@ Version :   V2.1: ESP-IDF MQTT client, reconnects every MQTT_RETRY_TIMEOUT ms (#
   mqttConnected = false;
   mqttEventFlags = 0;
 
+  MqttTlsPolicy &policy = mqttTlsPolicy[server];
+  policy.connected = false;
+  if( policy.isWaitingForTime(timeSynced()) ) {
+    mqttWaitingForTime = true;
+    return;
+  }
+  mqttWaitingForTime = false;
+
   esp_mqtt_client_config_t cfg = {};
   bool second = ( server == 1 );
+  bool tls = ( policy.mode == MQTTT_STRICT || policy.mode == MQTTT_LENIENT );
   cfg.broker.address.hostname = second ? app_config.mqtt2_remote_host : app_config.mqtt_remote_host;
-  cfg.broker.address.port = atoi(second ? app_config.mqtt2_remote_port : app_config.mqtt_remote_port);
-  cfg.broker.address.transport = MQTT_TRANSPORT_OVER_TCP;
+  if( policy.mode == MQTTT_PLAIN_FALLBACK ) {
+    cfg.broker.address.port = atoi(mqtt_server_plain_port(server));
+  } else {
+    cfg.broker.address.port = atoi(mqtt_server_port(server));
+  }
+  if( tls ) {
+    cfg.broker.address.transport = MQTT_TRANSPORT_OVER_SSL;
+    cfg.broker.verification.crt_bundle_attach = ( policy.mode == MQTTT_STRICT ) ? esp_crt_bundle_attach : mqtt_lenient_bundle_attach;
+  } else {
+    cfg.broker.address.transport = MQTT_TRANSPORT_OVER_TCP;
+  }
   cfg.credentials.username = second ? app_config.mqtt2_username : app_config.mqtt_username;
   cfg.credentials.client_id = app_config.mqtt_id;
   cfg.credentials.authentication.password = second ? app_config.mqtt2_password : app_config.mqtt_password;
@@ -1209,6 +1446,54 @@ Version :   DMK, Initial code
 /******************************************************************/
 
 /******************************************************************/
+static void readMqttTlsConfig(APP_CONFIG_STRUCT *app_config, JsonDocument &doc)
+/*
+short:         TLS settings of both servers; a config without MQTT_TLS comes from older firmware and is migrated
+inputs:
+outputs:
+notes:         The migrated config is written first and logged after a successful write. On a write error
+               the old config stays in flash, RAM keeps the old behaviour (no TLS, old ports) and the
+               migration is tried again at the next start (#76).
+Version :      V2.6
+*******************************************************************/
+{
+  bool keyPresent = !doc["MQTT_TLS"].isNull();
+  app_config->mqtt_tls = doc["MQTT_TLS"] | false;
+  app_config->mqtt2_tls = doc["MQTT2_TLS"] | false;
+  app_config->mqtt_tls_fallback = doc["MQTT_TLS_FALLBACK"] | MQTT_TLS_FALLBACK_DEFAULT;
+  app_config->mqtt2_tls_fallback = doc["MQTT2_TLS_FALLBACK"] | MQTT_TLS_FALLBACK_DEFAULT;
+  strlcpy(app_config->mqtt_plain_port, doc["MQTT_PLAIN_PORT"] | MQTT_PLAIN_PORT_DEFAULT, MQTT_REMOTE_PORT_LENGTH);
+  strlcpy(app_config->mqtt2_plain_port, doc["MQTT2_PLAIN_PORT"] | MQTT_PLAIN_PORT_DEFAULT, MQTT_REMOTE_PORT_LENGTH);
+  if( keyPresent ) {
+    return;
+  }
+
+  APP_CONFIG_STRUCT old = *app_config;
+  MqttTlsServerConfig m1 = mqttTlsMigrate(true, app_config->mqtt_remote_host, app_config->mqtt_remote_port, false);
+  MqttTlsServerConfig m2 = mqttTlsMigrate(false, app_config->mqtt2_remote_host, app_config->mqtt2_remote_port, false);
+  app_config->mqtt_tls = m1.tls;
+  app_config->mqtt2_tls = m2.tls;
+  snprintf(app_config->mqtt_plain_port, MQTT_REMOTE_PORT_LENGTH, "%d", m1.plainPort);
+  snprintf(app_config->mqtt2_plain_port, MQTT_REMOTE_PORT_LENGTH, "%d", m2.plainPort);
+  if( m1.tls ) {
+    snprintf(app_config->mqtt_remote_port, MQTT_REMOTE_PORT_LENGTH, "%d", m1.port);
+  }
+  if( m2.tls ) {
+    snprintf(app_config->mqtt2_remote_port, MQTT_REMOTE_PORT_LENGTH, "%d", m2.port);
+  }
+  if( writeAppConfig(app_config) ) {
+    smLog(SM_LOG_INFO, "Configuration migrated for MQTT over TLS: primary %s%s%s",
+          m1.tls ? "TLS on, port " : "TLS off, port ", app_config->mqtt_remote_port,
+          mqtt_secondary_configured() ? ", secondary TLS off" : "");
+  } else {
+    *app_config = old;
+    app_config->mqtt_tls = false;
+    app_config->mqtt2_tls = false;
+    smLog(SM_LOG_ERROR, "Could not save the migrated configuration, trying again at the next start");
+  }
+}
+
+/******************************************************************/
 bool readAppConfig(APP_CONFIG_STRUCT *app_config)
 /*
 short:         loop(), runs forever executing FSM
@@ -1251,6 +1536,7 @@ Version :      DMK, Initial code
              strlcpy(app_config->p1_baudrate, doc["P1_BAUDRATE"] | "115200", P1_BAUDRATE_LENGTH);
              long port = doc["TCP_PORT"] | (long) TCP_PORT_DEFAULT; // Missing in configs of older firmware
              app_config->tcp_port = webValidTcpPort(port) ? (uint16_t) port : TCP_PORT_DEFAULT;
+             readMqttTlsConfig(app_config, doc);
              retval = true;
           } else {
              smLog(SM_LOG_ERROR, "Config file is invalid (%s), defaults used", error.c_str());
@@ -1275,7 +1561,9 @@ Version :      DMK, Initial code
 {
   bool retval = false;
 
-  deleteAppConfig(); // Delete config file if exists
+  if( !mountLittleFs() ) {
+    return false;
+  }
 
   JsonDocument doc;
   doc["MQTT_USERNAME"] = app_config->mqtt_username;
@@ -1286,14 +1574,26 @@ Version :      DMK, Initial code
   doc["MQTT2_PASSWORD"] = app_config->mqtt2_password;
   doc["MQTT2_HOST"] = app_config->mqtt2_remote_host;
   doc["MQTT2_PORT"] = app_config->mqtt2_remote_port;
+  doc["MQTT_TLS"] = app_config->mqtt_tls;
+  doc["MQTT_TLS_FALLBACK"] = app_config->mqtt_tls_fallback;
+  doc["MQTT_PLAIN_PORT"] = app_config->mqtt_plain_port;
+  doc["MQTT2_TLS"] = app_config->mqtt2_tls;
+  doc["MQTT2_TLS_FALLBACK"] = app_config->mqtt2_tls_fallback;
+  doc["MQTT2_PLAIN_PORT"] = app_config->mqtt2_plain_port;
   doc["P1_BAUDRATE"]= app_config->p1_baudrate;
   doc["TCP_PORT"] = app_config->tcp_port;
 
-  File configFile = LittleFS.open("/config.json","w");
+  // Written to a temporary file first: a failed write must not destroy the old config (migration, #76)
+  File configFile = LittleFS.open("/config.tmp","w");
   if( configFile ) {
-     serializeJson(doc, configFile);
+     size_t written = serializeJson(doc, configFile);
      configFile.close();
-     retval = true;
+     if( written == measureJson(doc) ) {
+        retval = LittleFS.rename("/config.tmp", "/config.json");
+     }
+     if( !retval ) {
+        LittleFS.remove("/config.tmp");
+     }
   }
   return retval;
 }
@@ -2003,14 +2303,18 @@ void handleApiStatus() {
   uint8_t activeServer = mqttFailover.activeServer();
   mqtt["connected"] = (bool) mqttConnected;
   mqtt["host"] = mqtt_server_host(activeServer);
-  mqtt["port"] = atoi(mqtt_server_port(activeServer));
+  mqtt["port"] = mqtt_server_port_in_use(activeServer);
+  mqtt["tls"] = mqttTlsPolicy[activeServer].stateName(timeSynced());
+  mqtt["tls_warning"] = mqtt_tls_warning(activeServer);
   mqtt["active"] = mqtt_role(activeServer);
   JsonArray servers = mqtt["servers"].to<JsonArray>();
   for( uint8_t i = 0; i < 2; i++ ) {
     JsonObject srv = servers.add<JsonObject>();
     srv["role"] = mqtt_role(i);
     srv["host"] = mqtt_server_host(i);
-    srv["port"] = atoi(mqtt_server_port(i));
+    srv["port"] = mqtt_server_port_in_use(i);
+    srv["tls"] = mqttTlsPolicy[i].stateName(timeSynced());
+    srv["tls_warning"] = mqtt_tls_warning(i);
     MqttServerState st = mqttFailover.serverState(i);
     srv["state"] = st == MQTTF_CONNECTED ? "connected" : st == MQTTF_CONNECTING ? "connecting" : st == MQTTF_FAILED ? "failed"
                  : st == MQTTF_STANDBY ? "standby" : "not configured";
@@ -2152,11 +2456,17 @@ void handleApiSettings() {
   mqtt["port"] = atoi(app_config.mqtt_remote_port);
   mqtt["user"] = app_config.mqtt_username;
   mqtt["password"]["set"] = ( app_config.mqtt_password[0] != '\0' );
+  mqtt["tls"] = app_config.mqtt_tls;
+  mqtt["tls_fallback"] = app_config.mqtt_tls_fallback;
+  mqtt["plain_port"] = atoi(app_config.mqtt_plain_port);
   JsonObject mqtt2 = doc["mqtt2"].to<JsonObject>();
   mqtt2["host"] = app_config.mqtt2_remote_host;
   mqtt2["port"] = atoi(app_config.mqtt2_remote_port);
   mqtt2["user"] = app_config.mqtt2_username;
   mqtt2["password"]["set"] = ( app_config.mqtt2_password[0] != '\0' );
+  mqtt2["tls"] = app_config.mqtt2_tls;
+  mqtt2["tls_fallback"] = app_config.mqtt2_tls_fallback;
+  mqtt2["plain_port"] = atoi(app_config.mqtt2_plain_port);
   doc["p1"]["baud"] = app_config.p1_baudrate[0] == '\0' ? 0 : p1EffectiveBaud();
   doc["tcp"]["port"] = app_config.tcp_port;
   doc["dns"]["primary"] = dnsPrimary;
@@ -2169,6 +2479,24 @@ void handleApiSettings() {
   String json;
   serializeJson(doc, json);
   webSendJson(200, json);
+}
+
+// Optional tls, tls_fallback and plain_port of one server; missing = unchanged, wrong type or port = false
+static bool webTlsSettings(JsonVariant obj, bool *tls, bool *fallback, long *plainPort) {
+  if( !obj["tls"].isUnbound() ) {
+    if( !obj["tls"].is<bool>() ) return false;
+    *tls = obj["tls"].as<bool>();
+  }
+  if( !obj["tls_fallback"].isUnbound() ) {
+    if( !obj["tls_fallback"].is<bool>() ) return false;
+    *fallback = obj["tls_fallback"].as<bool>();
+  }
+  if( !obj["plain_port"].isUnbound() ) {
+    long value = 0;
+    if( !webJsonUint(obj["plain_port"], &value) || !webValidMqttPort(value) ) return false;
+    *plainPort = value;
+  }
+  return true;
 }
 
 void handleApiSettingsMqtt() {
@@ -2188,6 +2516,15 @@ void handleApiSettingsMqtt() {
   if( !webJsonUint(body["port"], &port) || !webValidMqttPort(port) ) {
     webSendError(400, "invalid port");
     return;
+  }
+  bool newTls = app_config.mqtt_tls, newFallback = app_config.mqtt_tls_fallback;
+  long plainPort = atol(app_config.mqtt_plain_port);
+  if( !webTlsSettings(body, &newTls, &newFallback, &plainPort) ) {
+    webSendError(400, "invalid TLS setting");
+    return;
+  }
+  if( newTls != app_config.mqtt_tls && port == atol(app_config.mqtt_remote_port) ) {
+    port = mqttPortForTlsToggle(app_config.mqtt_tls, newTls, (int) port); // Port not changed by the client: default of the old mode follows
   }
   bool newUser = body["user"].is<const char *>();
   const char *user = body["user"] | "";
@@ -2210,6 +2547,8 @@ void handleApiSettingsMqtt() {
   const char *password2 = "";
   bool newUser2 = false;
   long port2 = 0;
+  bool newTls2 = app_config.mqtt2_tls, newFallback2 = app_config.mqtt2_tls_fallback;
+  long plainPort2 = atol(app_config.mqtt2_plain_port);
   if( hasSec && sec.isNull() ) {
     secRemove = true;
   } else if( hasSec && !sec.is<JsonObject>() ) {
@@ -2229,6 +2568,13 @@ void handleApiSettingsMqtt() {
       if( !webJsonUint(sec["port"], &port2) || !webValidMqttPort(port2) ) {
         webSendError(400, "invalid secondary port");
         return;
+      }
+      if( !webTlsSettings(sec, &newTls2, &newFallback2, &plainPort2) ) {
+        webSendError(400, "invalid secondary TLS setting");
+        return;
+      }
+      if( newTls2 != app_config.mqtt2_tls && port2 == atol(app_config.mqtt2_remote_port) ) {
+        port2 = mqttPortForTlsToggle(app_config.mqtt2_tls, newTls2, (int) port2);
       }
       if( !webValidMqttUser(user2) ) {
         webSendError(400, "invalid secondary user");
@@ -2253,9 +2599,15 @@ void handleApiSettingsMqtt() {
     app_config.mqtt2_password[0] = '\0';
     app_config.mqtt2_remote_host[0] = '\0';
     app_config.mqtt2_remote_port[0] = '\0';
+    app_config.mqtt2_tls = false;
+    app_config.mqtt2_tls_fallback = MQTT_TLS_FALLBACK_DEFAULT;
+    strcpy(app_config.mqtt2_plain_port, MQTT_PLAIN_PORT_DEFAULT);
   } else if( host2[0] != '\0' ) {
     strlcpy(app_config.mqtt2_remote_host, host2, MQTT_REMOTE_HOST_LENGTH);
     snprintf(app_config.mqtt2_remote_port, MQTT_REMOTE_PORT_LENGTH, "%ld", port2);
+    app_config.mqtt2_tls = newTls2;
+    app_config.mqtt2_tls_fallback = newFallback2;
+    snprintf(app_config.mqtt2_plain_port, MQTT_REMOTE_PORT_LENGTH, "%ld", plainPort2);
     if( newUser2 ) {
       strlcpy(app_config.mqtt2_username, user2, MQTT_USERNAME_LENGTH);
     }
@@ -2265,6 +2617,9 @@ void handleApiSettingsMqtt() {
   }
   strlcpy(app_config.mqtt_remote_host, host, MQTT_REMOTE_HOST_LENGTH);
   snprintf(app_config.mqtt_remote_port, MQTT_REMOTE_PORT_LENGTH, "%ld", port);
+  app_config.mqtt_tls = newTls;
+  app_config.mqtt_tls_fallback = newFallback;
+  snprintf(app_config.mqtt_plain_port, MQTT_REMOTE_PORT_LENGTH, "%ld", plainPort);
   if( newUser ) {
     strlcpy(app_config.mqtt_username, user, MQTT_USERNAME_LENGTH);
   }
@@ -2281,6 +2636,7 @@ void handleApiSettingsMqtt() {
   mqttErrorSeen = false;
   mqttLastPublishMs = 0;
   mqttFailover.init(mqtt_secondary_configured(), millis());
+  mqtt_policy_begin();
   mqtt_init(mqttFailover.activeServer());
   webSendOk();
 }

@@ -12,6 +12,12 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Added
+- MQTT over TLS per server (setting "Encrypt (TLS)", default on, port 8883). The certificate is checked; a certificate problem is a warning and the kit stays connected, with the reason in the status and the log. With "Fall back to plain MQTT if TLS fails" (default on, plain port 1883) the kit uses plain MQTT when TLS cannot be made and retries TLS later. The status page and `/api/status` show the TLS state and the port in use (#76).
+
+### Changed
+- The default MQTT port is 8883 (TLS). An existing configuration of the default host `mqtt.sendlab.nl` (port 11883 or 1883) is migrated to TLS on port 8883 once; other hosts and the secondary server stay unencrypted. With TLS on the kit waits for the network time before it connects (at most 10 minutes, then plain when the fallback is on). Downgrade: an older firmware reads port 8883 and connects without TLS, so set the port again or reset the settings (#76).
+
 ## [2026.12.11b5] - 2026-12-05
 
 ### Added
