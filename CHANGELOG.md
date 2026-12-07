@@ -15,7 +15,7 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 ## [2026.12.12b2] - 2026-12-07
 
 ### Changed
-- Start-up on a weak supply (USB only, no buffer capacitor, hardware v3.0 on a DSMR 2.x meter that gives no power): the WiFi transmit power is 11 dBm instead of 19.5 dBm, also while connecting, and the WiFi start waits 1.5 s after the start-up led. A brown-out is still logged at the next start.
+- Start-up on a weak supply (USB only, no buffer capacitor, hardware v3.0 on a DSMR 2.x meter that gives no power): the WiFi transmit power is 11 dBm instead of 19.5 dBm, also while connecting, and the WiFi start waits 1.5 s after the start-up led. A brown-out is still logged at the next start. (#80).
 
 ## [2026.12.12b1] - 2026-12-07
 
