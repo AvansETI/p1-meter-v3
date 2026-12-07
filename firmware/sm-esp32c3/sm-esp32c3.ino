@@ -494,6 +494,11 @@ Version :      V2.0: ESP32-C3 port
 }
 
 #define STARTUP_DELAY_MS    2000UL
+
+// Start-up on a weak supply (USB only, no buffer capacitor, meter attached): wait a moment so the
+// supply settles and keep the WiFi transmit power low. A brown-out is logged at the next start.
+#define WIFI_START_DELAY_MS 1500UL
+#define WIFI_TX_POWER       WIFI_POWER_11dBm
 #define STARTUP_LED_COLORS  256
 
 static void startupDelayWithLed()
@@ -593,7 +598,9 @@ Version :      DMK, Initial code
   WiFi.onEvent([](arduino_event_id_t event, arduino_event_info_t info) {
     if( event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED ) wifiLastReason = info.wifi_sta_disconnected.reason;
   });
+  delay(WIFI_START_DELAY_MS);
   WiFi.mode(WIFI_STA);
+  WiFi.setTxPower(WIFI_TX_POWER);
   esp_wifi_config_11b_rate(WIFI_IF_STA, true);
   wifiManager.setAPCallback(configPortalStarted);
   // A failed connection is retried before the portal opens (a router may still hold the old association
@@ -666,7 +673,7 @@ Version :      DMK, Initial code
   // Power save (modem sleep) is off: with it on the MQTT connection dropped and DNS/NTP answers came late.
   // The average WiFi current is higher then (see hardware/docs/verification.md).
   WiFi.setSleep(false);
-  WiFi.setTxPower(WIFI_POWER_19_5dBm); // Back to the default after the configuration portal
+  WiFi.setTxPower(WIFI_TX_POWER); // Back from the configuration portal power (8.5 dBm)
   esp_wifi_config_11b_rate(WIFI_IF_STA, true);
   smLog(SM_LOG_INFO, "WiFi connected to %s, IP %s, RSSI %d dBm", WiFi.SSID().c_str(),
         WiFi.localIP().toString().c_str(), WiFi.RSSI());
