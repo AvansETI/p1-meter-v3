@@ -12,6 +12,8 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.12b1] - 2026-12-07
+
 ### Added
 - MQTT over TLS per server (setting "Encrypt (TLS)", default on, port 8883). The certificate is checked; a certificate problem is a warning and the kit stays connected, with the reason in the status and the log. With "Fall back to plain MQTT if TLS fails" (default on, plain port 1883) the kit uses plain MQTT when TLS cannot be made and retries TLS later. The status page and `/api/status` show the TLS state and the port in use (#76).
 
