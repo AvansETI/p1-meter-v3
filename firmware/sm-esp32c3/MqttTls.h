@@ -102,6 +102,7 @@ struct MqttTlsPolicy {
   MqttTlsReason getReason() const { return reason; }
   int getVerifyFlags() const { return verifyFlags; }
   bool isProbing() const { return probing; }
+  bool isWaitingForTime(bool timeSynced) const { return isWaiting(timeSynced); }
   // tls_verified, tls_unverified, plain, plain_fallback or waiting_time
   const char *stateName(bool timeSynced) const;
 

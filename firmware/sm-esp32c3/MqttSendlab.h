@@ -21,11 +21,19 @@
   THE SOFTWARE.
 */
 
+#include "MqttTls.h"
+
+#define MQTT_STR_(x) #x
+#define MQTT_STR(x) MQTT_STR_(x)
+
 // Remote configuration
 #define MQTT_USERNAME "smartmeter"
 #define MQTT_PASSWORD "se_smartmeter"
 #define MQTT_REMOTE_HOST "mqtt.sendlab.nl"
-#define MQTT_REMOTE_PORT "11883"
+#define MQTT_REMOTE_PORT MQTT_STR(MQTT_TLS_DEFAULT_PORT) // TLS port (#76)
+#define MQTT_REMOTE_TLS true
+#define MQTT_TLS_FALLBACK_DEFAULT true
+#define MQTT_PLAIN_PORT_DEFAULT MQTT_STR(MQTT_TLS_PLAIN_DEFAULT_PORT)
 #define MQTT_TOPIC "smartmeter/raw"
 #define MQTT_MSGBUF_SIZE 2048
 #define MQTT_RETRY_TIMEOUT 60000

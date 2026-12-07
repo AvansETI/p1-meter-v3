@@ -69,11 +69,11 @@ Still to verify on hardware (not done yet):
 | `GET /data` | Measurement series, `sample_unix` (time of each sample), `quarters` (`start`, `delivery`, `return_delivery`: kWh per quarter of an hour, `null` = unknown), DSMR version/timestamp, `firmware_version`, `ota` (`enabled`, `channel`, `last_check`, `state`), `time_synced`, `timestamp` and `unix` (only when synchronised) and `time` (see Time sync) (JSON) |
 | `POST /api/p1/scan` | Search for a meter: the UART listens at 9600 and 115200 baud in turn until a telegram is read, then saves that baud rate (202 started, 409 when a meter is connected or a search runs); progress in `p1.scan` of `/api/status` |
 | `POST /update/check` | Look in the selected channel for a newer firmware and report its version, without installing (202 queued, 409 with the reason when not possible); `POST /update/install` installs the version that check found (409 when none is known); needs the password when one is set and the `X-CSRF` header |
-| `GET /api/status` | Public status: `signature`, `wifi`, `mqtt` (`connected`, `last_publish_s`, `last_error`), `p1` (`last_telegram_s`, `baud`, `telegrams`, `meter_brand`, `meter_model`, `dsmr`), `tcp` (`port`, `clients`), `firmware`, `uptime_s`, `time`, `ota`, `password_set`, `wifi_change` (`null` or `{result: ok\|failed, reason, at_s}`, `at_s` = uptime) |
+| `GET /api/status` | Public status: `signature`, `wifi`, `mqtt` (`connected`, `port` in use, `tls`: `tls_verified`, `tls_unverified`, `plain`, `plain_fallback` or `waiting_time`, `tls_warning`, `servers` with the same `tls` fields, `last_publish_s`, `last_error`), `p1` (`last_telegram_s`, `baud`, `telegrams`, `meter_brand`, `meter_model`, `dsmr`), `tcp` (`port`, `clients`), `firmware`, `uptime_s`, `time`, `ota`, `password_set`, `wifi_change` (`null` or `{result: ok\|failed, reason, at_s}`, `at_s` = uptime) |
 | `GET /api/session` | `{password_set, logged_in, csrf}`; the `csrf` token goes in the `X-CSRF` header of every POST |
 | `POST /api/login`, `/api/logout` | Start or end a session (`{"password":"..."}`) |
-| `GET /api/settings` | Settings without secrets (passwords only as `"set": true`); login needed when a password is set |
-| `POST /api/settings/mqtt`, `/p1`, `/tcp`, `/updates` | `{host,port,user,password}` (empty or missing password keeps the stored one), `{baud}` (115200 or 9600), `{port}` (1024-65535, not 80), `{enabled,channel}` |
+| `GET /api/settings` | Settings without secrets (passwords only as `"set": true`; per MQTT server also `tls`, `tls_fallback`, `plain_port`); login needed when a password is set |
+| `POST /api/settings/mqtt`, `/p1`, `/tcp`, `/updates` | `{host,port,tls,tls_fallback,plain_port,user,password,secondary}` (`tls`, `tls_fallback` and `plain_port` are optional, missing = unchanged, also in `secondary`; empty or missing password keeps the stored one), `{baud}` (115200 or 9600), `{port}` (1024-65535, not 80), `{enabled,channel}` |
 | `POST /api/settings/wifi` | `{ssid,password}` (SSID 1-32 characters, password 8-63 or empty for an open network); answers `202 {"ok":true,"applying":true}` at once, see WiFi change below (409 while a change runs) |
 | `POST /api/password` | `{"new":"..."}` sets, `{"current":"...","new":"..."}` changes, `{"current":"...","remove":true}` removes the password |
 | `GET /logging` | Event log (JSON), oldest first; optional `?level=debug\|info\|warning\|error` as minimum level (400 on an unknown level); also `timestamp` (only when synchronised) and `time_synced`; every entry has its own local `timestamp` (worked out from its uptime, so also entries from before the first sync get a time once synchronised) |
@@ -143,6 +143,36 @@ matching HTTP code (400 invalid input, 401 login needed, 403 CSRF/Origin, 429 lo
 - **Forgotten password: factory reset** (hold the button 5 s). It erases the WiFi settings, the
   config and the NVS namespaces `web`, `ota` and `time`; the kit is back at the default (no password).
 - Host test: `g++ -std=c++17 -Ifirmware/sm-esp32c3 tests/web_logic_host_test.cpp firmware/sm-esp32c3/WebLogic.cpp -o /tmp/web_logic_test && /tmp/web_logic_test`.
+
+## MQTT over TLS
+
+Each MQTT server has its own setting **Encrypt (TLS)** (`MQTT_TLS` / `MQTT2_TLS` in `config.json`). A new or reset kit
+connects to `mqtt.sendlab.nl` on port **8883** with TLS on. The certificate chain is checked against the
+certificate bundle of the ESP32 core and the host name is checked too.
+
+- **Certificate problem = warning.** When the certificate is expired or not yet valid, the host name does not match or
+  the server is not trusted, the kit logs a warning with the reason and stays connected: the connection is encrypted
+  but the server is not verified (a man in the middle could read the login). The status shows "certificate not
+  verified" in the warning colour. The kit tries a verified connection again after 5 min, 10 min and then every 15 min.
+- **Fall back to plain MQTT.** With *Fall back to plain MQTT if TLS fails* (default on, `MQTT_TLS_FALLBACK`) the kit
+  uses the **plain port** (default 1883, `MQTT_PLAIN_PORT`) when no TLS connection can be made for 45 s (no TLS
+  listener, handshake or TCP error). A refused login is not a TLS failure. Plain MQTT is a warning in the status, and
+  TLS is retried like above. Only when plain also fails is the server failed and the secondary tried (#12). With
+  the fallback off the kit never sends plain on a TLS server. The mode is kept in RAM, so a restart starts with TLS.
+- **Clock needed.** With TLS on the kit starts the MQTT client only when the time is synchronised; the status shows
+  "Waiting for time synchronisation (TLS)". After 10 minutes without time this counts as a TLS failure: with the
+  fallback on the kit goes to plain, otherwise it keeps waiting.
+- **Port.** Switching TLS in the settings changes the port only when it is the default of the old mode (8883 to 1883
+  when TLS goes off, 1883 or 11883 to 8883 when it goes on).
+- **Migration.** A `config.json` without `MQTT_TLS` (older firmware) is migrated once, only for the default host:
+  primary `mqtt.sendlab.nl` on port 11883 or 1883 gets TLS on and port 8883 (the old port becomes the plain port).
+  A custom host, another port and the secondary server stay as they are with TLS off; the status shows that the
+  connection is not encrypted. The migrated config is written first; on a write error the old config stays and the
+  migration is tried again at the next start.
+- **Downgrade.** An older firmware ignores `MQTT_TLS` but reads port 8883 and connects without TLS, which fails. After
+  a downgrade set the port again (for example 11883) or reset the settings.
+
+Design: `docs/design/2026-12-07-mqtt-tls.md`. Host test: `g++ -std=c++17 -Wall -Wextra -Ifirmware/sm-esp32c3 tests/mqtt_tls_host_test.cpp firmware/sm-esp32c3/MqttTls.cpp firmware/sm-esp32c3/MqttFailover.cpp -o /tmp/mqtt_tls_test && /tmp/mqtt_tls_test`.
 
 ## Time sync
 

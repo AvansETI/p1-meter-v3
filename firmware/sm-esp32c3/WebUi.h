@@ -91,6 +91,7 @@ td.lv{white-space:nowrap}
 </dl>
 <h3>MQTT</h3>
 <dl>
+<dt>Encryption</dt><dd id="mtlss">-</dd>
 </dl>
 <table id="mtab"><thead><tr><th>Server</th><th>State</th><th>Last error</th></tr></thead><tbody></tbody></table>
 <h3>Meter data</h3>
@@ -173,6 +174,12 @@ td.lv{white-space:nowrap}
 <form id="fMqtt">
 <label for="mhost">Host</label><input id="mhost" type="text" maxlength="63" autocomplete="off">
 <label for="mport">Port</label><input id="mport" type="number" min="1" max="65535">
+<label><input id="mtls" type="checkbox">Encrypt (TLS)</label>
+<div class="cap">The kit then needs the network time first and publishes nothing until it is known.</div>
+<div id="mtlsw" class="hide">
+<label><input id="mfb" type="checkbox">Fall back to plain MQTT if TLS fails</label>
+<label for="mplain">Plain port</label><input id="mplain" type="number" min="1" max="65535">
+</div>
 <label for="muser">User</label><input id="muser" type="text" maxlength="63" autocomplete="off">
 <label for="mpw">Password</label><input id="mpw" type="password" maxlength="63" autocomplete="new-password">
 <div class="cap" id="mpwnote"></div>
@@ -180,6 +187,11 @@ td.lv{white-space:nowrap}
 <div class="cap">Used when the primary server is not reachable. The kit goes back to the primary when it works again.</div>
 <label for="m2host">Host</label><input id="m2host" type="text" maxlength="127" autocomplete="off">
 <label for="m2port">Port</label><input id="m2port" type="number" min="1" max="65535">
+<label><input id="m2tls" type="checkbox">Encrypt (TLS)</label>
+<div id="m2tlsw" class="hide">
+<label><input id="m2fb" type="checkbox">Fall back to plain MQTT if TLS fails</label>
+<label for="m2plain">Plain port</label><input id="m2plain" type="number" min="1" max="65535">
+</div>
 <label for="m2user">User</label><input id="m2user" type="text" maxlength="31" autocomplete="off">
 <label for="m2pw">Password</label><input id="m2pw" type="password" maxlength="31" autocomplete="new-password">
 <div class="cap" id="m2pwnote"></div>
@@ -242,6 +254,21 @@ var $=function(i){return document.getElementById(i)};
 var csrf='',sess={password_set:false,logged_in:false},clockBase=null,clockAt=0,tzShift=0;
 $('uch').addEventListener('change',function(){$('betaw').hidden=this.value!='beta'});
 function txt(id,t){$(id).textContent=t}
+function tlsLine(m){
+  if(!m.tls)return;
+  var w=m.tls_warning?' ('+m.tls_warning+')':'',p=', port '+m.port,t;
+  if(m.tls==='tls_verified')t='TLS active, verified'+p;
+  else if(m.tls==='tls_unverified')t='TLS active, certificate not verified'+w+p;
+  else if(m.tls==='plain_fallback')t='Not encrypted (fallback'+(m.tls_warning?': '+m.tls_warning:'')+')'+p+', TLS retried later';
+  else if(m.tls==='waiting_time')t='Waiting for time synchronisation (TLS)';
+  else t='Not encrypted (TLS off)'+p;
+  txt('mtlss',t);$('mtlss').className=m.tls==='tls_verified'?'':'lv-warning';
+}
+function tlsToggle(on,port,wrap){
+  var p=parseInt(port.value,10);
+  if(on){if(p===1883||p===11883)port.value=8883}else if(p===8883)port.value=1883;
+  wrap.classList.toggle('hide',!on);
+}
 function num(v,u){return v===null||v===undefined?'-':v+(u||'')}
 function dur(s){
  if(s===null||s===undefined)return '-';
@@ -289,10 +316,11 @@ function status(){
   $('wchg').classList.toggle('hide',!c);$('wchgt').classList.toggle('hide',!c);
   if(c)txt('wchg',(c.result==='ok'?'succeeded':'failed, back on the old network ('+c.reason+')')+', '+dur(s.uptime_s-c.at_s)+' ago');
   var m=s.mqtt;
+  tlsLine(m);
   var mt=$('mtab').tBodies[0];mt.textContent='';
   (m.servers||[]).forEach(function(x){
    var tr=document.createElement('tr');
-   [x.role+(x.host?' '+x.host+':'+x.port:''),x.state,x.lastError||''].forEach(function(v){var td=document.createElement('td');td.textContent=v;tr.appendChild(td)});
+   [x.role+(x.host?' '+x.host+':'+x.port:''),x.state+(x.host&&x.tls&&x.tls!=='tls_verified'?', '+x.tls.replace('_',' '):''),x.lastError||''].forEach(function(v){var td=document.createElement('td');td.textContent=v;tr.appendChild(td)});
    mt.appendChild(tr);
   });
   txt('p1',(s.p1.last_telegram_s===null?'no telegram yet':'last telegram '+dur(s.p1.last_telegram_s)+' ago')+', '+(s.p1.baud_set||s.p1.last_telegram_s!==null?s.p1.baud+' baud':'no meter found yet, searching'));
@@ -533,9 +561,13 @@ function loadSettings(){
   if(!s.mqtt)return;
   $('wssid').value=s.wifi.ssid;
   $('mhost').value=s.mqtt.host;$('mport').value=s.mqtt.port;$('muser').value=s.mqtt.user;
+  $('mtls').checked=!!s.mqtt.tls;$('mfb').checked=s.mqtt.tls_fallback!==false;$('mplain').value=s.mqtt.plain_port||1883;
+  $('mtlsw').classList.toggle('hide',!s.mqtt.tls);
   txt('mpwnote',s.mqtt.password.set?'A password is stored; leave empty to keep it.':'No password stored.');
   var m2=s.mqtt2||{host:'',port:0,user:'',password:{set:false}};
   $('m2host').value=m2.host;$('m2port').value=m2.host?m2.port:'';$('m2user').value=m2.user;
+  $('m2tls').checked=m2.host?!!m2.tls:true;$('m2fb').checked=m2.tls_fallback!==false;$('m2plain').value=m2.plain_port||1883;
+  $('m2tlsw').classList.toggle('hide',!$('m2tls').checked);
   txt('m2pwnote',m2.host?(m2.password.set?'A password is stored; leave empty to keep it.':'No password stored.'):'');
   $('pbaud').value=String(s.p1.baud);
   $('tport').value=s.tcp.port;$('dns1').value=s.dns.primary;$('dns2').value=s.dns.secondary;
@@ -668,12 +700,19 @@ function init(){
   e.preventDefault();
   post(this,'/api/settings/wifi',{ssid:$('wssid').value,password:$('wpw').value},'Applying. The kit tries the new network for up to 20 s and goes back to the old one if that fails. Reconnect at http://diy_smartmeter.local or the new IP address; the result is shown under Status.',function(){$('wpw').value=''});
  };
+ $('mtls').onchange=function(){tlsToggle(this.checked,$('mport'),$('mtlsw'))};
+ $('m2tls').onchange=function(){tlsToggle(this.checked,$('m2port'),$('m2tlsw'))};
+ function mqttBody(sec){
+  var b={host:$('mhost').value,port:parseInt($('mport').value,10),tls:$('mtls').checked,tls_fallback:$('mfb').checked,plain_port:parseInt($('mplain').value,10),user:$('muser').value,password:$('mpw').value};
+  b.secondary=sec?{host:$('m2host').value,port:parseInt($('m2port').value,10),tls:$('m2tls').checked,tls_fallback:$('m2fb').checked,plain_port:parseInt($('m2plain').value,10),user:$('m2user').value,password:$('m2pw').value}:null;
+  return b;
+ }
  $('fMqtt').onsubmit=function(e){
   e.preventDefault();
-  post(this,'/api/settings/mqtt',{host:$('mhost').value,port:parseInt($('mport').value,10),user:$('muser').value,password:$('mpw').value,secondary:{host:$('m2host').value,port:parseInt($('m2port').value,10),user:$('m2user').value,password:$('m2pw').value}},'Saved.',function(){$('mpw').value='';$('m2pw').value='';loadSettings()});
+  post(this,'/api/settings/mqtt',mqttBody(true),'Saved.',function(){$('mpw').value='';$('m2pw').value='';loadSettings()});
  };
  $('m2rem').onclick=function(){
-  post($('fMqtt'),'/api/settings/mqtt',{host:$('mhost').value,port:parseInt($('mport').value,10),user:$('muser').value,password:$('mpw').value,secondary:null},'Secondary server removed.',function(){$('mpw').value='';$('m2pw').value='';loadSettings()});
+  post($('fMqtt'),'/api/settings/mqtt',mqttBody(false),'Secondary server removed.',function(){$('mpw').value='';$('m2pw').value='';loadSettings()});
  };
  $('fP1').onsubmit=function(e){
   e.preventDefault();
