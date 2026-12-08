@@ -92,8 +92,9 @@ td.lv{white-space:nowrap}
 <h3>MQTT</h3>
 <dl>
 <dt>Encryption</dt><dd id="mtlss">-</dd>
+<dt>Next publish</dt><dd id="mnext">-</dd>
 </dl>
-<table id="mtab"><thead><tr><th>Server</th><th>State</th><th>Last error</th></tr></thead><tbody></tbody></table>
+<table id="mtab"><thead><tr><th>Server</th><th>State</th><th>Last status</th></tr></thead><tbody></tbody></table>
 <h3>Meter data</h3>
 <dl>
 <dt>P1</dt><dd id="p1">-</dd>
@@ -252,7 +253,7 @@ td.lv{white-space:nowrap}
 (function(){
 'use strict';
 var $=function(i){return document.getElementById(i)};
-var csrf='',sess={password_set:false,logged_in:false},clockBase=null,clockAt=0,tzShift=0;
+var csrf='',sess={password_set:false,logged_in:false},clockBase=null,clockAt=0,tzShift=0,nextAt=null,tgAt=null,tgBaudSet=false;
 $('uch').addEventListener('change',function(){$('betaw').hidden=this.value!='beta'});
 function txt(id,t){$(id).textContent=t}
 function tlsLine(m){
@@ -318,16 +319,18 @@ function status(){
   if(c)txt('wchg',(c.result==='ok'?'succeeded':'failed, back on the old network ('+c.reason+')')+', '+dur(s.uptime_s-c.at_s)+' ago');
   var m=s.mqtt;
   tlsLine(m);
+  tgAt=s.p1.last_telegram_s===null?null:Date.now()-s.p1.last_telegram_s*1000;tgBaudSet=s.p1.baud_set;
   var mt=$('mtab').tBodies[0];mt.textContent='';
   (m.servers||[]).forEach(function(x){
    var tr=document.createElement('tr');
    [x.role+(x.host?' '+x.host+':'+x.port:''),x.state+(x.host&&x.tls&&x.tls!=='tls_verified'?', '+x.tls.replace('_',' '):''),x.lastError||''].forEach(function(v){var td=document.createElement('td');td.textContent=v;tr.appendChild(td)});
    mt.appendChild(tr);
   });
-  txt('p1',(s.p1.last_telegram_s===null?'no telegram yet':'last telegram '+dur(s.p1.last_telegram_s)+' ago')+', '+(s.p1.baud_set||s.p1.last_telegram_s!==null?s.p1.baud+' baud':'no meter found yet, searching'));
   txt('meter',s.p1.meter_brand?s.p1.meter_brand+(s.p1.meter_model?' '+s.p1.meter_model:''):'unknown (no telegram yet)');
   txt('tcount',s.p1.telegrams+' since start');
-  txt('dsmr',s.p1.dsmr?'DSMR '+(s.p1.dsmr.length===2?s.p1.dsmr.charAt(0)+'.'+s.p1.dsmr.charAt(1):s.p1.dsmr):(s.p1.telegrams>0?'not reported by the meter (DSMR 3.0 or older)':'unknown (no telegram yet)'));
+  txt('dsmr',(s.p1.dsmr?'DSMR '+(s.p1.dsmr.length===2?s.p1.dsmr.charAt(0)+'.'+s.p1.dsmr.charAt(1):s.p1.dsmr):(s.p1.telegrams>0?'not reported by the meter (DSMR 3.0 or older)':'unknown (no telegram yet)'))+(s.p1.baud_set||s.p1.last_telegram_s!==null?', '+s.p1.baud+' baud':''));
+  p1Line();
+  nextAt=m.next_publish_s===null||m.next_publish_s===undefined?null:Date.now()+m.next_publish_s*1000;showNext();
   txt('tcp',String(s.tcp.port));
   var ct=$('ctab').tBodies[0];ct.textContent='';
   (s.tcp.list||[]).forEach(function(ip){var tr=document.createElement('tr'),td=document.createElement('td');td.textContent=ip;tr.appendChild(td);ct.appendChild(tr)});
@@ -356,6 +359,16 @@ function status(){
  }).catch(function(){$('offline').classList.remove('hide')});
 }
 
+function p1Line(){
+ if(tgAt===null){txt('p1','no telegram yet'+(tgBaudSet?'':', no meter found yet, searching'));return}
+ if(clockBase===null){txt('p1','last telegram '+dur(Math.floor((Date.now()-tgAt)/1000))+' ago');return}
+ var t=new Date((clockBase+Math.floor((tgAt-clockAt)/1000))*1000+tzShift*60000);
+ txt('p1',t.getUTCFullYear()+'-'+pad(t.getUTCMonth()+1)+'-'+pad(t.getUTCDate())+' '+pad(t.getUTCHours())+':'+pad(t.getUTCMinutes())+':'+pad(t.getUTCSeconds()));
+}
+function showNext(){
+ if(nextAt===null){txt('mnext','-');return}
+ txt('mnext',Math.max(0,Math.ceil((nextAt-Date.now())/1000))+' s');
+}
 function showClock(){
  if(clockBase===null){txt('clock','not synchronised');return}
  var t=new Date((clockBase+Math.floor((Date.now()-clockAt)/1000))*1000+tzShift*60000);
@@ -528,6 +541,7 @@ function data(){
   if(curTab==='dashboard')CH.forEach(function(c){draw(c,d)});
   if(curTab==='data')showData(d);
   showClock();
+  p1Line();
  }).catch(function(){});
 }
 
@@ -767,6 +781,7 @@ function init(){
  setInterval(status,5000);
  setInterval(data,10000);
  setInterval(showClock,1000);
+ setInterval(showNext,1000);
  window.addEventListener('resize',function(){if(lastData&&curTab==='dashboard')CH.forEach(function(c){draw(c,lastData)})});
 }
 init();
