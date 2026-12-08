@@ -210,6 +210,15 @@ td.lv{white-space:nowrap}
 <div class="msg"></div>
 </form>
 
+<h3>Remote log</h3>
+<form id="fLog">
+<label for="llevel">Send events to the server from level</label>
+<select id="llevel"><option value="warning">Warning and error (default)</option><option value="error">Error only</option><option value="info">Info (for support)</option><option value="debug">Debug (for support)</option></select>
+<div class="cap">The event log is sent over MQTT so it can be read remotely by the EMON ID. It never contains passwords, the WiFi name or IP addresses. Info and debug are meant to be on temporarily.</div>
+<button type="submit">Save log level</button>
+<div class="msg"></div>
+</form>
+
 <h3>TCP data port</h3>
 <form id="fTcp">
 <label for="tport">Port (1024-65535, not 80)</label><input id="tport" type="number" min="1024" max="65535">
@@ -593,6 +602,7 @@ function loadSettings(){
   $('m2tlsw').classList.toggle('hide',!$('m2tls').checked);
   txt('m2pwnote',m2.host?(m2.password.set?'A password is stored; leave empty to keep it.':'No password stored.'):'');
   $('pbaud').value=String(s.p1.baud);
+  $('llevel').value=s.log?s.log.level:'warning';
   $('tport').value=s.tcp.port;$('dns1').value=s.dns.primary;$('dns2').value=s.dns.secondary;
   $('uen').checked=s.updates.enabled;$('uch').value=s.updates.channel;$('betaw').hidden=$('uch').value!='beta';
  }).catch(function(){});
@@ -740,6 +750,10 @@ function init(){
  $('fP1').onsubmit=function(e){
   e.preventDefault();
   post(this,'/api/settings/p1',{baud:parseInt($('pbaud').value,10)},'Saved.',status);
+ };
+ $('fLog').onsubmit=function(e){
+  e.preventDefault();
+  post(this,'/api/settings/log',{level:$('llevel').value},'Saved. Applies immediately.',status);
  };
  $('fTcp').onsubmit=function(e){
   e.preventDefault();
