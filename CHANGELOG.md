@@ -12,6 +12,9 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Fixed
+- Settings: the "Remote log" level was never saved or shown correctly (duplicate element id with the log viewer's level filter), so the remote log stayed on warning and only the start-up message reached MQTT. Removed the temporary diagnostic log line of b7 (#91).
+
 ## [2026.12.12b7] - 2026-12-08
 
 ### Added

@@ -3358,13 +3358,9 @@ Version :   V2.5
     char payload[REMOTE_LOG_PAYLOAD_MAX];
     size_t length = remoteLogBuildPayload(payload, sizeof(payload), app_config.mqtt_id, entry->level, entry->message,
                                           entry->uptime_ms, entry->unix_time, FW_VERSION);
-    int enqueued = -99;
     if( length > 0 ) {
-      enqueued = esp_mqtt_client_enqueue(mqttClient, mqtt_topic, payload, length, 0, 0, true);
+      esp_mqtt_client_enqueue(mqttClient, mqtt_topic, payload, length, 0, 0, true);
     }
-    // Temporary diagnostic (#91): local only, never published, no message text
-    smLogLocal(SM_LOG_DEBUG, "Remote log #%lu: level %d, length %u, enqueue %d", (unsigned long) smLogPublished,
-               (int) entry->level, (unsigned) length, enqueued);
     smLogPublished++;
     return; // One message per pass of loop()
   }
