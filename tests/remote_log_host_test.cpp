@@ -111,13 +111,81 @@ static void testSourceHasNoSecretsInRemoteLog(const char *path)
   CHECK(calls > 20);
 }
 
+// WiFi name markers (#96): the name stays in the local text, published text gets the placeholder
+static void testSsidRedaction()
+{
+  char msg[96];
+  uint8_t start, len;
+  char out[160];
+
+  snprintf(msg, sizeof(msg), "WiFi connected to " REMOTE_LOG_SSID_BEGIN "Homenet-IoT" REMOTE_LOG_SSID_END ", IP 192.168.100.64, RSSI -40 dBm");
+  remoteLogExtractSsid(msg, &start, &len);
+  CHECK(strcmp(msg, "WiFi connected to Homenet-IoT, IP 192.168.100.64, RSSI -40 dBm") == 0);
+  CHECK(start == 18 && len == 11);
+  remoteLogRedactSsid(msg, start, len, out, sizeof(out));
+  CHECK(strcmp(out, "WiFi connected to <wifi ssid>, IP 192.168.100.64, RSSI -40 dBm") == 0);
+  CHECK(san(out) == "WiFi connected to <wifi ssid>, IP <ip>, RSSI -40 dBm");
+
+  // No markers: unchanged
+  snprintf(msg, sizeof(msg), "Time synchronised");
+  remoteLogExtractSsid(msg, &start, &len);
+  CHECK(len == 0 && strcmp(msg, "Time synchronised") == 0);
+  remoteLogRedactSsid(msg, start, len, out, sizeof(out));
+  CHECK(strcmp(out, "Time synchronised") == 0);
+
+  // Empty name: nothing to redact, markers are gone
+  snprintf(msg, sizeof(msg), "stored WiFi yes (" REMOTE_LOG_SSID_BEGIN REMOTE_LOG_SSID_END ")");
+  remoteLogExtractSsid(msg, &start, &len);
+  CHECK(len == 0 && strcmp(msg, "stored WiFi yes ()") == 0);
+
+  // Message cut off before the end marker: the rest is the name
+  snprintf(msg, sizeof(msg), "stored WiFi yes (" REMOTE_LOG_SSID_BEGIN "Homenet-I");
+  remoteLogExtractSsid(msg, &start, &len);
+  remoteLogRedactSsid(msg, start, len, out, sizeof(out));
+  CHECK(strcmp(out, "stored WiFi yes (<wifi ssid>") == 0);
+  CHECK(strstr(out, "Homenet") == NULL);
+
+  // A stray end marker never stays in the text
+  snprintf(msg, sizeof(msg), "a" REMOTE_LOG_SSID_END "b");
+  remoteLogExtractSsid(msg, &start, &len);
+  CHECK(strcmp(msg, "ab") == 0 && len == 0);
+
+  // Small output buffer is terminated
+  char tiny[8];
+  snprintf(msg, sizeof(msg), "to " REMOTE_LOG_SSID_BEGIN "Homenet" REMOTE_LOG_SSID_END);
+  remoteLogExtractSsid(msg, &start, &len);
+  remoteLogRedactSsid(msg, start, len, tiny, sizeof(tiny));
+  CHECK(strlen(tiny) < sizeof(tiny));
+}
+
+// smLogSsid() calls must wrap the name in the markers (directly or in the variable built with them)
+static void testSsidCallsAreMarked(const char *path)
+{
+  std::ifstream in(path);
+  std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  size_t pos = 0;
+  int calls = 0;
+  while( ( pos = text.find("smLogSsid(", pos) ) != std::string::npos ) {
+    bool definition = pos >= 5 && text.compare(pos - 5, 5, "void ") == 0;
+    size_t end = text.find(';', pos);
+    std::string call = text.substr(pos, end - pos);
+    pos += 10;
+    if( definition ) continue;
+    calls++;
+    bool marked = call.find("REMOTE_LOG_SSID_BEGIN") != std::string::npos || call.find("storedSsid") != std::string::npos;
+    if( !marked ) { printf("FAIL smLogSsid call without marker: %s\n", call.c_str()); failed++; }
+  }
+  CHECK(calls >= 2);
+}
+
 int main(int argc, char **argv)
 {
   testSanitize();
   testPayload();
   testLevels();
   testLimiter();
-  if( argc > 1 ) testSourceHasNoSecretsInRemoteLog(argv[1]);
+  testSsidRedaction();
+  if( argc > 1 ) { testSourceHasNoSecretsInRemoteLog(argv[1]); testSsidCallsAreMarked(argv[1]); }
   if( failed == 0 ) printf("remote_log_host_test: all ok\n");
   return failed == 0 ? 0 : 1;
 }

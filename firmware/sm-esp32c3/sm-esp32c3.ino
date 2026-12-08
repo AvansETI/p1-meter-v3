@@ -145,6 +145,8 @@ typedef struct {
    uint32_t unix_time;  // 0 = clock not synchronised
    ENUM_SM_LOG_LEVEL level;
    ENUM_SM_LOG_REMOTE remote;
+   uint8_t ssid_start;  // Position and length of the WiFi name in message (#96), 0 = none; redacted when published
+   uint8_t ssid_len;
    char message[SM_LOG_MESSAGE_SIZE];
 } SM_LOG_ENTRY_STRUCT;
 SM_LOG_ENTRY_STRUCT smLogEntries[SM_LOG_SIZE];
@@ -153,6 +155,7 @@ uint32_t smLogTotal = 0; // Number of events since start-up (entries beyond SM_L
 void smLog(ENUM_SM_LOG_LEVEL level, const char *format, ...);
 void smLogLocal(ENUM_SM_LOG_LEVEL level, const char *format, ...);  // Not published remotely (network details)
 void smLogAlways(ENUM_SM_LOG_LEVEL level, const char *format, ...); // Published whatever the log level is
+void smLogSsid(ENUM_SM_LOG_LEVEL level, const char *format, ...);   // Wrap the WiFi name in REMOTE_LOG_SSID_BEGIN/END: published as <wifi ssid>
 uint32_t smLogPublished = 0; // Events (by sequence number) that were published or skipped so far
 RemoteLogLimiter remoteLogLimiter;
 void remoteLogLoop();
@@ -472,6 +475,15 @@ static bool wifiHasStoredCredentials()
   return esp_wifi_get_config(WIFI_IF_STA, &cfg) == ESP_OK && cfg.sta.ssid[0] != 0;
 }
 
+// Name of the stored WiFi network ("" when none), for the local log only
+static String wifiStoredSsid()
+{
+  wifi_config_t cfg;
+  memset(&cfg, 0, sizeof(cfg));
+  if( esp_wifi_get_config(WIFI_IF_STA, &cfg) != ESP_OK ) return String("");
+  return String((const char *) cfg.sta.ssid);
+}
+
 // LittleFS: never format at the first failed mount (that would erase the configuration)
 static bool mountLittleFs()
 {
@@ -629,9 +641,11 @@ Version :      DMK, Initial code
   // Diagnostics: are the stored WiFi credentials and the configuration there?
   bool storedWifi = wifiHasStoredCredentials();
   esp_err_t nvsState = nvs_flash_init(); // Already initialised by the core: ESP_OK
-  smLogLocal(SM_LOG_INFO, "Start-up: NVS %s, stored WiFi %s (%s), configuration file %s",
+  // The stored name is shown locally; published messages get <wifi ssid> (#96)
+  String storedSsid = storedWifi ? String(REMOTE_LOG_SSID_BEGIN) + wifiStoredSsid() + REMOTE_LOG_SSID_END : String("-");
+  smLogSsid(SM_LOG_INFO, "Start-up: NVS %s, stored WiFi %s (%s), configuration file %s",
         nvsState == ESP_OK ? "ok" : esp_err_to_name(nvsState), storedWifi ? "yes" : "no",
-        storedWifi ? WiFi.SSID().c_str() : "-", configFileRead ? "read" : "not found, defaults used");
+        storedSsid.c_str(), configFileRead ? "read" : "not found, defaults used");
   if( !storedWifi && configFileRead ) {
     // Configured before but no WiFi stored: read again a few times before concluding it is gone
     for( uint8_t i = 0; i < 5 && !storedWifi; i++ ) {
@@ -693,8 +707,8 @@ Version :      DMK, Initial code
   WiFi.setSleep(false);
   WiFi.setTxPower(WIFI_TX_POWER); // Back from the configuration portal power (8.5 dBm)
   esp_wifi_config_11b_rate(WIFI_IF_STA, true);
-  smLogLocal(SM_LOG_INFO, "WiFi connected to %s, IP %s, RSSI %d dBm", WiFi.SSID().c_str(),
-        WiFi.localIP().toString().c_str(), WiFi.RSSI());
+  smLogSsid(SM_LOG_INFO, "WiFi connected to " REMOTE_LOG_SSID_BEGIN "%s" REMOTE_LOG_SSID_END ", IP %s, RSSI %d dBm",
+        WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
 
   // Start-up order: DNS works, then the clock is set over NTP, and only then the rest (update check,
   // MQTT, web server). At most 10 s for DNS plus 3 x 5 s for NTP; without answers the kit starts
@@ -3290,6 +3304,7 @@ static void smLogAdd(ENUM_SM_LOG_LEVEL level, ENUM_SM_LOG_REMOTE remote, const c
   entry->level = level;
   entry->remote = remote;
   vsnprintf(entry->message, SM_LOG_MESSAGE_SIZE, format, args);
+  remoteLogExtractSsid(entry->message, &entry->ssid_start, &entry->ssid_len);
 
   smLogHead = ( smLogHead + 1 ) % SM_LOG_SIZE;
   smLogTotal++;
@@ -3319,6 +3334,14 @@ void smLogLocal(ENUM_SM_LOG_LEVEL level, const char *format, ...)
   va_list args;
   va_start(args, format);
   smLogAdd(level, SM_LOG_LOCAL_ONLY, format, args);
+  va_end(args);
+}
+
+void smLogSsid(ENUM_SM_LOG_LEVEL level, const char *format, ...)
+{
+  va_list args;
+  va_start(args, format);
+  smLogAdd(level, SM_LOG_REMOTE_LEVEL, format, args);
   va_end(args);
 }
 
@@ -3356,7 +3379,9 @@ Version :   V2.5
     }
     if( !remoteLogLimiter.allow(now) ) return; // Try again later; the entry stays pending
     char payload[REMOTE_LOG_PAYLOAD_MAX];
-    size_t length = remoteLogBuildPayload(payload, sizeof(payload), app_config.mqtt_id, entry->level, entry->message,
+    char redacted[SM_LOG_MESSAGE_SIZE + 16];
+    remoteLogRedactSsid(entry->message, entry->ssid_start, entry->ssid_len, redacted, sizeof(redacted));
+    size_t length = remoteLogBuildPayload(payload, sizeof(payload), app_config.mqtt_id, entry->level, redacted,
                                           entry->uptime_ms, entry->unix_time, FW_VERSION);
     if( length > 0 ) {
       esp_mqtt_client_enqueue(mqttClient, mqtt_topic, payload, length, 0, 0, true);
