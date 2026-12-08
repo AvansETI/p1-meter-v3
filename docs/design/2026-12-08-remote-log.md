@@ -40,7 +40,7 @@ single top-level key `log` (meter data uses `datagram`):
 - The WiFi name may be published in redacted form (#96): the caller wraps it in `REMOTE_LOG_SSID_BEGIN` /
   `REMOTE_LOG_SSID_END` and logs with `smLogSsid()`. The ring stores the readable text and the position of the name;
   locally the name is shown, a published message carries `<wifi ssid>` instead. Used for "WiFi connected to ..." and
-  "Start-up: ... stored WiFi ... (...)". `tests/remote_log_host_test.cpp` checks the redaction and that every
+  "Start-up: ... stored WiFi ... (...)" and "WiFi change to ... requested". `tests/remote_log_host_test.cpp` checks the redaction and that every
   `smLogSsid()` call uses the markers.
 - Never log passwords, tokens, WiFi password, MQTT credentials or the web password hash, in any smLog variant.
   `tests/remote_log_host_test.cpp` fails when an `smLog(...)` call with arguments mentions password, token, psk,

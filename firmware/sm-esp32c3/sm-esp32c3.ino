@@ -2740,7 +2740,7 @@ void handleApiSettingsWifi() {
     webSendError(500, "could not store the settings");
     return;
   }
-  smLogLocal(SM_LOG_INFO, "WiFi change to %s requested", ssid);
+  smLogSsid(SM_LOG_INFO, "WiFi change to " REMOTE_LOG_SSID_BEGIN "%s" REMOTE_LOG_SSID_END " requested", ssid);
   // The IP address may change, so answer before the connection drops
   webSendJson(202, "{\"ok\":true,\"applying\":true}");
 }
