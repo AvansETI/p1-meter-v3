@@ -12,6 +12,12 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.12b3] - 2026-12-08
+
+### Added
+- `GET /logging` has the running `firmware_version` (#11).
+- Logging tab: a Download button saves the shown events as `kit-log.json` for a support request (#11).
+
 ## [2026.12.12b2] - 2026-12-07
 
 ### Changed

@@ -3031,7 +3031,7 @@ void handleLoggingApi()
 /*
 short:      Event log as JSON, oldest entry first
 inputs:     optional query parameter level=debug|info|warning|error (minimum level, default debug)
-outputs:    {"uptime_ms":..,"total":..,"dropped":..,"entries":[{"uptime_ms":..,"level":"..","message":".."}]}
+outputs:    {"firmware_version":"..","uptime_ms":..,"total":..,"dropped":..,"entries":[{"uptime_ms":..,"level":"..","message":".."}]}
 notes:      Contains no passwords; the kit is only reachable on the local network.
 Version :   V2.0
 *******************************************************************/
@@ -3056,6 +3056,7 @@ Version :   V2.0
   uint16_t first = ( smLogHead + SM_LOG_SIZE - stored ) % SM_LOG_SIZE;
 
   JsonDocument doc;
+  doc["firmware_version"] = FW_VERSION;
   doc["uptime_ms"] = millis();
   char iso[32];
   if( timeSyncLocalIso(iso, sizeof(iso)) ) {
