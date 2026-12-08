@@ -82,6 +82,8 @@ td.lv{white-space:nowrap}
 <dt>Firmware</dt><dd id="fw">-</dd>
 <dt>Uptime</dt><dd id="up">-</dd>
 </dl>
+<button class="sec" id="restart" type="button">Restart</button>
+<div class="msg" id="restartmsg"></div>
 <h3>Network</h3>
 <dl>
 <dt>WiFi</dt><dd id="wifi">-</dd>
@@ -694,6 +696,21 @@ function init(){
    scanWatch=true;$('scan').disabled=true;
    var poll=function(){if(!scanWatch)return;status();setTimeout(poll,2000)};setTimeout(poll,1500);
   }).catch(function(){setMsg(el,'No connection to the meter.',false)});
+ };
+ $('restart').onclick=function(){
+  if(!confirm('Restart the kit? Meter data is not sent for about half a minute.'))return;
+  var el=$('restartmsg'),b=$('restart');b.disabled=true;setMsg(el,'Restarting...',true);
+  api('POST','/api/restart').then(function(r){
+   if(!r.ok){b.disabled=false;setMsg(el,r.error||'Not possible',false);return}
+   var tries=0;
+   (function poll(){
+    setTimeout(function(){
+     fetch('/api/status',{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(s){
+      if(s.uptime_s<15||++tries>=3){b.disabled=false;status();setMsg(el,'The kit has restarted.',true)}else poll();
+     }).catch(function(){if(++tries>=30){b.disabled=false;setMsg(el,'The kit did not come back. Check the power and WiFi.',false)}else poll()});
+    },2000);
+   })();
+  }).catch(function(){b.disabled=false;setMsg(el,'No connection to the meter.',false)});
  };
  $('tsyncnow').onclick=function(){
   var el=$('tsyncmsg'),b=$('tsyncnow');setMsg(el,'Requesting...',true);

@@ -12,6 +12,9 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Added
+- Status page: "Restart" button (with confirmation) that restarts the kit; `POST /api/restart` needs the password when one is set. The restart is written to the event log.
+
 ## [2026.12.12b5] - 2026-12-08
 
 ### Added
