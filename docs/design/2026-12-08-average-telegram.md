@@ -1,6 +1,6 @@
 # 20 s averages in the published telegram (#100)
 
-Status: feasibility and implications. Nothing is built before this is approved.
+Status: decisions taken, waiting for approval of the design. Nothing is built yet.
 
 ## Goal
 Publish, every 20 s, a telegram in which the instantaneous values are the mean over the window and the counters are
@@ -56,15 +56,15 @@ New `P1Average.h` (no Arduino dependency, host-testable), in one pipeline with #
   app has no peak-power feature (checked: only the live chart and summary maxima), but the live chart gets
   smoother.
 - **Information is lost for good.** The raw samples are not stored anywhere. A later wish for 1 s data cannot be
-  met from this data. Consider a web setting "send averages" with a default decided in the beta.
+  met from this data. There is deliberately no setting to switch it off (owner decision).
 - **Counters stay exact**, so quarter-hour and cost calculations in the app, which are based on meter readings,
   are not affected.
 - **Series break.** Existing history holds samples, new history holds 20 s means. Slightly different statistics
   (lower variance), no change of units or field names.
 - **Diagnostics change.** The parser's `crc_valid=false` (7.7 % of old telegrams) can no longer show up in normal
   operation: wrong samples are excluded and the published CRC is fresh. This supersedes the rule in the #99 design
-  that an already wrong CRC is left alone; with #100 the kit takes over the check. Decision needed whether to keep
-  that signal (e.g. a counter in the kit log or status page: "telegrams with wrong CRC").
+  that an already wrong CRC is left alone; with #100 the kit takes over the check. The signal is kept as a
+  counter of wrong-CRC samples on the status page.
 - **DSMR 4 kits** (10 s interval) average two samples; **kits that send every 20 s or more** average nothing.
 - **Parser compatibility**: it recognises lines by OBIS code with the regex `(\d+)-(\d+):(\d+\.\d+\.\d+)(\(...\))*`
   and ignores unknown JSON keys. Because width, decimals and unit of every line stay as in the source, no parser
@@ -82,11 +82,11 @@ New `P1Average.h` (no Arduino dependency, host-testable), in one pipeline with #
   whitelisted; revisit per meter after the beta.
 - Rounding: half up on the last digit; tests compare against a reference computation.
 
-## Open questions
-1. Setting in the web interface to switch averaging off (raw sample as today)? Proposal: yes, default on from the
-   first stable release, off in the first beta.
-2. Keep a counter of wrong-CRC samples in the status page (diagnostics, see above)?
-3. Share one rewrite pipeline with #99: order is average, then remove IDs, then one CRC pass. Build #99 first.
+## Decisions (owner, 2026-12-08)
+1. **No switch** in the web interface: averaging is always on. The raw sample is only kept in the local copy.
+2. **Wrong-CRC samples are counted** and shown on the status page (diagnostics replace the parser's `crc_valid`).
+3. **No valid sample in a window**: publish the last telegram unchanged, as today.
+4. Pipeline order shared with #99: average, then remove IDs, then one CRC pass. #99 is built first.
 
 ## Out of scope
 Another interval or a configurable window; changes in the parser or the app.
