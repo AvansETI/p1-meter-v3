@@ -300,6 +300,8 @@ void handleLoggingApi(); // Handle logging api callback
 void handleUpdateCheck(); // Handle POST /update/check (manual update check)
 void handleUpdateInstall(); // Handle POST /update/install (install the version found by the check)
 void handleApiTimeSync(); // Handle POST /api/time/sync (manual time sync)
+void handleApiRestart(); // Handle POST /api/restart (restart the kit)
+uint32_t webRestartAtMs = 0; // millis() at which loop() restarts the kit, 0 = no restart requested
 void handleApiP1Scan(); // Handle POST /api/p1/scan (search for a meter: try the DSMR baud rates)
 void webApiBegin(); // Register the /api/ routes (web section below)
 
@@ -826,6 +828,12 @@ Version :      DMK, Initial code
 
   // Event log to MQTT (non-blocking, rate limited)
   remoteLogLoop();
+
+  // Restart requested from the web interface (after the answer was sent)
+  if( webRestartAtMs != 0 && (int32_t) ( millis() - webRestartAtMs ) >= 0 ) {
+    Serial.flush();
+    ESP.restart();
+  }
 
   // NTP sync, paused while an OTA download runs (state checked once per second)
   static uint32_t otaCheckedMs = 0;
@@ -3059,11 +3067,21 @@ void handleApiPassword() {
   webSendJson(200, json);
 }
 
+void handleApiRestart() {
+  if( !webCheckPost() || !webRequireAuth() ) {
+    return;
+  }
+  smLog(SM_LOG_INFO, "Restart requested from the web interface");
+  webRestartAtMs = ( millis() + 1000 ) | 1; // Answer first, loop() restarts a second later
+  webSendJson(202, "{\"ok\":true,\"restarting\":true}");
+}
+
 void webApiBegin() {
   static const char *headers[] = { "Cookie", "Origin", "X-CSRF" };
   server.collectHeaders(headers, 3);
   server.on("/api/status", HTTP_GET, handleApiStatus);
   server.on("/api/time/sync", HTTP_POST, handleApiTimeSync);
+  server.on("/api/restart", HTTP_POST, handleApiRestart);
   server.on("/api/p1/scan", HTTP_POST, handleApiP1Scan);
   server.on("/api/session", HTTP_GET, handleApiSession);
   server.on("/api/login", HTTP_POST, handleApiLogin);
