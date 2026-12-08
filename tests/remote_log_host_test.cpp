@@ -1,0 +1,123 @@
+// Host test of RemoteLog (payload, sanitising, rate limit) and a source check that log calls with a secret or
+// network detail are local only (issue #82).
+//   g++ -std=c++17 -Ifirmware/sm-esp32c3 tests/remote_log_host_test.cpp firmware/sm-esp32c3/RemoteLog.cpp -o /tmp/remote_log_test && /tmp/remote_log_test firmware/sm-esp32c3/sm-esp32c3.ino
+#include <stdio.h>
+#include <string.h>
+#include <string>
+#include <fstream>
+#include "RemoteLog.h"
+
+static int failed = 0;
+#define CHECK(cond) do { if( !(cond) ) { printf("FAIL line %d: %s\n", __LINE__, #cond); failed++; } } while( 0 )
+
+static std::string san(const char *in) { char o[200]; remoteLogSanitize(in, o, sizeof(o)); return o; }
+
+static void testSanitize()
+{
+  CHECK(san("IP 192.168.1.20, RSSI -60") == "IP <ip>, RSSI -60");
+  CHECK(san("DNS 8.8.8.8 and 1.1.1.1") == "DNS <ip> and <ip>");
+  CHECK(san("version 2026.12.4") == "version 2026.12.4");
+  CHECK(san("1.2.3") == "1.2.3");
+  CHECK(san("999.1.1.1") == "999.1.1.1");
+  CHECK(san("from 10.0.0.5:8080") == "from <ip>:8080");
+  CHECK(san("") == "");
+  char small[8];
+  remoteLogSanitize("192.168.1.1 abcdefgh", small, sizeof(small));
+  CHECK(strlen(small) < 8);
+}
+
+static void testPayload()
+{
+  char out[REMOTE_LOG_PAYLOAD_MAX];
+  size_t n = remoteLogBuildPayload(out, sizeof(out), "2026-MNEXT-EMON-V02-AABBCC-DDEEFF", 2, "WiFi connection lost", 123456,
+                                   1765190000, "2026.12.4");
+  CHECK(n == strlen(out));
+  CHECK(std::string(out) == "{\"log\":{\"signature\":\"2026-MNEXT-EMON-V02-AABBCC-DDEEFF\",\"level\":\"warning\","
+                            "\"message\":\"WiFi connection lost\",\"uptime_ms\":123456,\"timestamp\":1765190000,\"fw\":\"2026.12.4\"}}");
+  remoteLogBuildPayload(out, sizeof(out), "SIG", 3, "x", 5, 0, "dev");
+  CHECK(std::string(out) == "{\"log\":{\"signature\":\"SIG\",\"level\":\"error\",\"message\":\"x\",\"uptime_ms\":5,\"fw\":\"dev\"}}");
+  remoteLogBuildPayload(out, sizeof(out), "SIG", 1, "say \"hi\"\\\n", 1, 0, "dev");
+  CHECK(strstr(out, "say \\\"hi\\\"\\\\\\u000a") != NULL);
+  remoteLogBuildPayload(out, sizeof(out), "SIG", 1, "IP 192.168.1.20", 1, 0, "dev");
+  CHECK(strstr(out, "192.168") == NULL && strstr(out, "<ip>") != NULL);
+  // Small buffer: still valid JSON ending, message shortened
+  char small[100];
+  n = remoteLogBuildPayload(small, sizeof(small), "SIG", 2, "a long message that does not fit in the small buffer at all", 1, 0, "dev");
+  CHECK(n > 0 && n < sizeof(small));
+  CHECK(small[n - 1] == '}' && small[n - 2] == '}' && strstr(small, "\"fw\":\"dev\"") != NULL);
+  CHECK(remoteLogBuildPayload(small, 20, "SIG", 2, "x", 1, 0, "dev") == 0);
+  // Worst case message of the ring buffer fits the maximum payload
+  std::string longMsg(REMOTE_LOG_MESSAGE_MAX - 1, '"');
+  n = remoteLogBuildPayload(out, sizeof(out), "2026-MNEXT-EMON-V02-AABBCC-DDEEFF", 2, longMsg.c_str(), 4294967295u, 1765190000, "2026.12.12b4");
+  CHECK(n > 0 && n < REMOTE_LOG_PAYLOAD_MAX);
+}
+
+static void testLevels()
+{
+  int l = -1;
+  CHECK(remoteLogLevelFromName("debug", &l) && l == 0);
+  CHECK(remoteLogLevelFromName("error", &l) && l == 3);
+  CHECK(!remoteLogLevelFromName("warn", &l));
+  CHECK(!remoteLogLevelFromName(NULL, &l));
+  CHECK(std::string(remoteLogLevelName(2)) == "warning");
+}
+
+static void testLimiter()
+{
+  RemoteLogLimiter lim;
+  uint32_t t = 1000;
+  CHECK(lim.allow(t) && lim.allow(t) && lim.allow(t));
+  CHECK(!lim.allow(t + 100));              // burst used up
+  CHECK(!lim.allow(t + 1999));
+  CHECK(lim.allow(t + 2000));              // one token after the interval
+  CHECK(!lim.allow(t + 2001));
+  CHECK(lim.allow(t + 100000) && lim.allow(t + 100000) && lim.allow(t + 100000)); // refilled to the burst, not more
+  CHECK(!lim.allow(t + 100000));
+  RemoteLogLimiter wrap;                   // millis() wrap-around
+  uint32_t near = 0xFFFFFF00u;
+  CHECK(wrap.allow(near) && wrap.allow(near) && wrap.allow(near) && !wrap.allow(near + 10));
+  CHECK(wrap.allow(near + 2000));
+}
+
+// Every smLog call whose format or arguments mention a secret or the WiFi name must be smLogLocal
+static void testSourceHasNoSecretsInRemoteLog(const char *path)
+{
+  std::ifstream in(path);
+  CHECK(in.good());
+  std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  size_t pos = 0;
+  int calls = 0;
+  while( ( pos = text.find("smLog(", pos) ) != std::string::npos ) {
+    bool definition = pos >= 5 && text.compare(pos - 5, 5, "void ") == 0;
+    size_t end = text.find(';', pos);
+    std::string call = text.substr(pos, end - pos);
+    pos += 6;
+    if( definition ) continue;
+    calls++;
+    std::string lower;
+    for( char c : call ) lower += (char) tolower((unsigned char) c);
+    const char *bad[] = { "password", "passwd", "token", "psk", "secret", "ssid", "credential", "hash" };
+    for( const char *word : bad ) {
+      // "Web password changed" style texts without a value are fine: only a %s/%d argument list is a leak
+      size_t at = lower.find(word);
+      if( at == std::string::npos ) continue;
+      bool hasArgs = lower.find(",", lower.find("\"", lower.find("\"") + 1)) != std::string::npos;
+      if( hasArgs ) {
+        printf("FAIL remote log call with '%s' and arguments: %s\n", word, call.c_str());
+        failed++;
+      }
+    }
+  }
+  CHECK(calls > 20);
+}
+
+int main(int argc, char **argv)
+{
+  testSanitize();
+  testPayload();
+  testLevels();
+  testLimiter();
+  if( argc > 1 ) testSourceHasNoSecretsInRemoteLog(argv[1]);
+  if( failed == 0 ) printf("remote_log_host_test: all ok\n");
+  return failed == 0 ? 0 : 1;
+}

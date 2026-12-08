@@ -1,0 +1,33 @@
+// Pure logic of the remote event log (docs/design/2026-12-08-remote-log.md, issue #82): level names,
+// removal of network details, JSON payload and rate limit. No Arduino or ESP-IDF dependency, so it runs
+// in the host test tests/remote_log_host_test.cpp.
+#pragma once
+
+#include <stdint.h>
+#include <stddef.h>
+
+#define REMOTE_LOG_PAYLOAD_MAX   384   // Maximum size of a published log message (bytes, with terminator)
+#define REMOTE_LOG_MESSAGE_MAX   96    // Same as SM_LOG_MESSAGE_SIZE
+#define REMOTE_LOG_BURST         3     // Messages that may follow each other without a pause
+#define REMOTE_LOG_INTERVAL_MS   2000  // After the burst: one message per interval
+#define REMOTE_LOG_DATA_GRACE_MS 500   // No log message this soon after a data message (data has priority)
+
+// Level numbers: 0 debug, 1 info, 2 warning, 3 error (same order as ENUM_SM_LOG_LEVEL)
+const char *remoteLogLevelName(int level);                  // "debug".."error", "error" when out of range
+bool remoteLogLevelFromName(const char *name, int *level);  // false when the name is unknown
+
+// Copies in to out and replaces every IPv4 address with "<ip>". out is always terminated.
+void remoteLogSanitize(const char *in, char *out, size_t outSize);
+
+// Builds {"log":{"signature":..,"level":..,"message":..,"uptime_ms":..,["timestamp":..,]"fw":..}}.
+// timestamp = 0 is left out. The message is sanitised and JSON escaped; it is shortened (not the
+// structure) when the result would not fit. Returns the length, 0 when even the fixed part does not fit.
+size_t remoteLogBuildPayload(char *out, size_t outSize, const char *signature, int level, const char *message,
+                             uint32_t uptimeMs, uint32_t timestamp, const char *fw);
+
+// Token bucket: REMOTE_LOG_BURST messages at once, then one per REMOTE_LOG_INTERVAL_MS
+struct RemoteLogLimiter {
+  uint8_t tokens = REMOTE_LOG_BURST;
+  uint32_t refilledMs = 0;
+  bool allow(uint32_t nowMs);
+};

@@ -100,6 +100,7 @@
 
 // NTP time sync, drift monitoring and local timestamps (V2.3)
 #include "TimeSync.h"
+#include "RemoteLog.h"
 
 // Web interface: optional password, sessions, validation (V2.4)
 #include "WebAuth.h"
@@ -135,15 +136,25 @@
 #define SM_LOG_MESSAGE_SIZE 96
 typedef enum { SM_LOG_DEBUG, SM_LOG_INFO, SM_LOG_WARNING, SM_LOG_ERROR } ENUM_SM_LOG_LEVEL;
 const char *smLogLevelNames[] = { "debug", "info", "warning", "error" };
+// Remote publication (V2.5, #82): events at or above app_config.log_level go to MQTT. SM_LOG_LOCAL_ONLY is for
+// events with network details or other personal data (WiFi name); SM_LOG_REMOTE_ALWAYS ignores the level.
+typedef enum { SM_LOG_REMOTE_LEVEL, SM_LOG_LOCAL_ONLY, SM_LOG_REMOTE_ALWAYS } ENUM_SM_LOG_REMOTE;
 typedef struct {
    uint32_t uptime_ms;
+   uint32_t unix_time;  // 0 = clock not synchronised
    ENUM_SM_LOG_LEVEL level;
+   ENUM_SM_LOG_REMOTE remote;
    char message[SM_LOG_MESSAGE_SIZE];
 } SM_LOG_ENTRY_STRUCT;
 SM_LOG_ENTRY_STRUCT smLogEntries[SM_LOG_SIZE];
 uint16_t smLogHead = 0;  // Next write position in the ring buffer
 uint32_t smLogTotal = 0; // Number of events since start-up (entries beyond SM_LOG_SIZE are dropped)
 void smLog(ENUM_SM_LOG_LEVEL level, const char *format, ...);
+void smLogLocal(ENUM_SM_LOG_LEVEL level, const char *format, ...);  // Not published remotely (network details)
+void smLogAlways(ENUM_SM_LOG_LEVEL level, const char *format, ...); // Published whatever the log level is
+uint32_t smLogPublished = 0; // Events (by sequence number) that were published or skipped so far
+RemoteLogLimiter remoteLogLimiter;
+void remoteLogLoop();
 void logResetReason();
 void otaLogBridge(int level, const char *message); // Log callback of OtaUpdate.cpp
 
@@ -216,7 +227,9 @@ typedef struct {
    char     mqtt2_plain_port[MQTT_REMOTE_PORT_LENGTH];
    char     p1_baudrate[P1_BAUDRATE_LENGTH];
    uint16_t tcp_port;  // Key TCP_PORT of the config file, missing = TCP_PORT_DEFAULT
+   uint8_t  log_level; // Lowest level published to MQTT (0 debug .. 3 error), key LOG_LEVEL, missing = warning
 } APP_CONFIG_STRUCT;
+#define LOG_LEVEL_DEFAULT SM_LOG_WARNING
 
 APP_CONFIG_STRUCT app_config;
 
@@ -584,6 +597,7 @@ Version :      DMK, Initial code
     strcpy(app_config.mqtt2_plain_port, MQTT_PLAIN_PORT_DEFAULT);
     app_config.p1_baudrate[0] = '\0'; // Not set: the meter search finds the baud rate (#58)
     app_config.tcp_port = TCP_PORT_DEFAULT;
+    app_config.log_level = LOG_LEVEL_DEFAULT;
     writeAppConfig(&app_config);
   }
 
@@ -611,7 +625,7 @@ Version :      DMK, Initial code
   // Diagnostics: are the stored WiFi credentials and the configuration there?
   bool storedWifi = wifiHasStoredCredentials();
   esp_err_t nvsState = nvs_flash_init(); // Already initialised by the core: ESP_OK
-  smLog(SM_LOG_INFO, "Start-up: NVS %s, stored WiFi %s (%s), configuration file %s",
+  smLogLocal(SM_LOG_INFO, "Start-up: NVS %s, stored WiFi %s (%s), configuration file %s",
         nvsState == ESP_OK ? "ok" : esp_err_to_name(nvsState), storedWifi ? "yes" : "no",
         storedWifi ? WiFi.SSID().c_str() : "-", configFileRead ? "read" : "not found, defaults used");
   if( !storedWifi && configFileRead ) {
@@ -675,7 +689,7 @@ Version :      DMK, Initial code
   WiFi.setSleep(false);
   WiFi.setTxPower(WIFI_TX_POWER); // Back from the configuration portal power (8.5 dBm)
   esp_wifi_config_11b_rate(WIFI_IF_STA, true);
-  smLog(SM_LOG_INFO, "WiFi connected to %s, IP %s, RSSI %d dBm", WiFi.SSID().c_str(),
+  smLogLocal(SM_LOG_INFO, "WiFi connected to %s, IP %s, RSSI %d dBm", WiFi.SSID().c_str(),
         WiFi.localIP().toString().c_str(), WiFi.RSSI());
 
   // Start-up order: DNS works, then the clock is set over NTP, and only then the rest (update check,
@@ -809,6 +823,9 @@ Version :      DMK, Initial code
 
   // WiFi change from the web interface (non-blocking)
   wifiChangeLoop();
+
+  // Event log to MQTT (non-blocking, rate limited)
+  remoteLogLoop();
 
   // NTP sync, paused while an OTA download runs (state checked once per second)
   static uint32_t otaCheckedMs = 0;
@@ -1543,6 +1560,9 @@ Version :      DMK, Initial code
              strlcpy(app_config->p1_baudrate, doc["P1_BAUDRATE"] | "115200", P1_BAUDRATE_LENGTH);
              long port = doc["TCP_PORT"] | (long) TCP_PORT_DEFAULT; // Missing in configs of older firmware
              app_config->tcp_port = webValidTcpPort(port) ? (uint16_t) port : TCP_PORT_DEFAULT;
+             int logLevel = LOG_LEVEL_DEFAULT;
+             if( !remoteLogLevelFromName(doc["LOG_LEVEL"] | "warning", &logLevel) ) logLevel = LOG_LEVEL_DEFAULT;
+             app_config->log_level = (uint8_t) logLevel;
              readMqttTlsConfig(app_config, doc);
              retval = true;
           } else {
@@ -1589,6 +1609,7 @@ Version :      DMK, Initial code
   doc["MQTT2_PLAIN_PORT"] = app_config->mqtt2_plain_port;
   doc["P1_BAUDRATE"]= app_config->p1_baudrate;
   doc["TCP_PORT"] = app_config->tcp_port;
+  doc["LOG_LEVEL"] = remoteLogLevelName(app_config->log_level);
 
   // Written to a temporary file first: a failed write must not destroy the old config (migration, #76)
   File configFile = LittleFS.open("/config.tmp","w");
@@ -2481,6 +2502,7 @@ void handleApiSettings() {
   mqtt2["plain_port"] = atoi(app_config.mqtt2_plain_port);
   doc["p1"]["baud"] = app_config.p1_baudrate[0] == '\0' ? 0 : p1EffectiveBaud();
   doc["tcp"]["port"] = app_config.tcp_port;
+  doc["log"]["level"] = remoteLogLevelName(app_config.log_level);
   doc["dns"]["primary"] = dnsPrimary;
   doc["dns"]["secondary"] = dnsSecondary;
   doc["dns"]["active"] = WiFi.dnsIP(0).toString();
@@ -2680,7 +2702,7 @@ void handleApiSettingsWifi() {
     webSendError(500, "could not store the settings");
     return;
   }
-  smLog(SM_LOG_INFO, "WiFi change to %s requested", ssid);
+  smLogLocal(SM_LOG_INFO, "WiFi change to %s requested", ssid);
   // The IP address may change, so answer before the connection drops
   webSendJson(202, "{\"ok\":true,\"applying\":true}");
 }
@@ -2855,6 +2877,31 @@ void handleApiSettingsP1() {
   webSendOk();
 }
 
+void handleApiSettingsLog() {
+  if( !webCheckPost() || !webRequireAuth() ) {
+    return;
+  }
+  JsonDocument body;
+  if( !webReadBody(body) ) {
+    return;
+  }
+  int level = 0;
+  if( !body["level"].is<const char *>() || !remoteLogLevelFromName(body["level"].as<const char *>(), &level) ) {
+    webSendError(400, "level must be debug, info, warning or error");
+    return;
+  }
+  APP_CONFIG_STRUCT previous = app_config;
+  app_config.log_level = (uint8_t) level;
+  if( !writeAppConfig(&app_config) ) {
+    app_config = previous;
+    smLog(SM_LOG_ERROR, "Could not save the configuration");
+    webSendError(500, "could not save the settings");
+    return;
+  }
+  smLog(SM_LOG_INFO, "Remote log level changed to %s", remoteLogLevelName(level));
+  webSendOk();
+}
+
 void handleApiSettingsTcp() {
   if( !webCheckPost() || !webRequireAuth() ) {
     return;
@@ -3026,6 +3073,7 @@ void webApiBegin() {
   server.on("/api/settings/wifi", HTTP_POST, handleApiSettingsWifi);
   server.on("/api/settings/p1", HTTP_POST, handleApiSettingsP1);
   server.on("/api/settings/tcp", HTTP_POST, handleApiSettingsTcp);
+  server.on("/api/settings/log", HTTP_POST, handleApiSettingsLog);
   server.on("/api/settings/dns", HTTP_POST, handleApiSettingsDns);
   server.on("/api/settings/updates", HTTP_POST, handleApiSettingsUpdates);
   server.on("/api/password", HTTP_POST, handleApiPassword);
@@ -3200,28 +3248,88 @@ void addWebDataP1(char* p1) {
 ******************************************************************/
 
 /******************************************************************/
-void smLog(ENUM_SM_LOG_LEVEL level, const char *format, ...)
-/*
-short:      Add an event to the ring buffer and print it on the USB serial output
-inputs:     level, printf format and arguments
-outputs:
-notes:      Messages longer than SM_LOG_MESSAGE_SIZE - 1 characters are truncated.
-Version :   V2.0
-*******************************************************************/
+static void smLogAdd(ENUM_SM_LOG_LEVEL level, ENUM_SM_LOG_REMOTE remote, const char *format, va_list args)
 {
   SM_LOG_ENTRY_STRUCT *entry = &smLogEntries[smLogHead];
   entry->uptime_ms = millis();
+  entry->unix_time = timeSynced() ? timeSyncUnix() : 0;
   entry->level = level;
-
-  va_list args;
-  va_start(args, format);
+  entry->remote = remote;
   vsnprintf(entry->message, SM_LOG_MESSAGE_SIZE, format, args);
-  va_end(args);
 
   smLogHead = ( smLogHead + 1 ) % SM_LOG_SIZE;
   smLogTotal++;
 
   Serial.printf("[%10lu] %-7s %s\n", (unsigned long) entry->uptime_ms, smLogLevelNames[level], entry->message);
+}
+
+void smLog(ENUM_SM_LOG_LEVEL level, const char *format, ...)
+/*
+short:      Add an event to the ring buffer and print it on the USB serial output
+inputs:     level, printf format and arguments
+outputs:
+notes:      Messages longer than SM_LOG_MESSAGE_SIZE - 1 characters are truncated. Published to MQTT by
+            remoteLogLoop() when the level is high enough (#82); smLogLocal() and smLogAlways() are the variants.
+            Never log a secret (password, token, WiFi password) in any of them.
+Version :   V2.0
+*******************************************************************/
+{
+  va_list args;
+  va_start(args, format);
+  smLogAdd(level, SM_LOG_REMOTE_LEVEL, format, args);
+  va_end(args);
+}
+
+void smLogLocal(ENUM_SM_LOG_LEVEL level, const char *format, ...)
+{
+  va_list args;
+  va_start(args, format);
+  smLogAdd(level, SM_LOG_LOCAL_ONLY, format, args);
+  va_end(args);
+}
+
+void smLogAlways(ENUM_SM_LOG_LEVEL level, const char *format, ...)
+{
+  va_list args;
+  va_start(args, format);
+  smLogAdd(level, SM_LOG_REMOTE_ALWAYS, format, args);
+  va_end(args);
+}
+
+void remoteLogLoop()
+/*
+short:      Publish new events of the ring buffer on the data topic as {"log":{...}} (#82)
+inputs:
+outputs:
+notes:      Called from loop(). Non-blocking: QoS 0, rate limited, never right after a data message, nothing
+            while MQTT is not connected (those events stay in the RAM ring only) and nothing is logged about
+            a failing log publication (no feedback loop). Events that were overwritten in the ring are lost.
+Version :   V2.5
+*******************************************************************/
+{
+  if( !mqttConnected || mqttClient == NULL || smLogPublished == smLogTotal ) return;
+  if( smLogTotal - smLogPublished > SM_LOG_SIZE ) smLogPublished = smLogTotal - SM_LOG_SIZE;
+  uint32_t now = millis();
+  if( mqttLastPublishMs != 0 && now - mqttLastPublishMs < REMOTE_LOG_DATA_GRACE_MS ) return;
+
+  while( smLogPublished != smLogTotal ) {
+    const SM_LOG_ENTRY_STRUCT *entry = &smLogEntries[smLogPublished % SM_LOG_SIZE];
+    bool wanted = entry->remote == SM_LOG_REMOTE_ALWAYS ||
+                  ( entry->remote == SM_LOG_REMOTE_LEVEL && entry->level >= app_config.log_level );
+    if( !wanted ) {
+      smLogPublished++;
+      continue;
+    }
+    if( !remoteLogLimiter.allow(now) ) return; // Try again later; the entry stays pending
+    char payload[REMOTE_LOG_PAYLOAD_MAX];
+    size_t length = remoteLogBuildPayload(payload, sizeof(payload), app_config.mqtt_id, entry->level, entry->message,
+                                          entry->uptime_ms, entry->unix_time, FW_VERSION);
+    if( length > 0 ) {
+      esp_mqtt_client_enqueue(mqttClient, mqtt_topic, payload, length, 0, 0, true);
+    }
+    smLogPublished++;
+    return; // One message per pass of loop()
+  }
 }
 
 /******************************************************************/
@@ -3265,17 +3373,17 @@ Version :   V2.0
   esp_reset_reason_t reason = esp_reset_reason();
   switch( reason ) {
     case ESP_RST_BROWNOUT:
-      smLog(SM_LOG_WARNING, "Start-up after a brown-out reset (supply voltage too low)");
+      smLogAlways(SM_LOG_WARNING, "Start-up after a brown-out reset (supply voltage too low)");
       break;
     case ESP_RST_PANIC:
     case ESP_RST_INT_WDT:
     case ESP_RST_TASK_WDT:
     case ESP_RST_WDT:
-      smLog(SM_LOG_ERROR, "Start-up after a crash or watchdog reset (reason %d, %s)", (int) reason,
+      smLogAlways(SM_LOG_ERROR, "Start-up after a crash or watchdog reset (reason %d, %s)", (int) reason,
             resetReasonName(reason));
       break;
     default:
-      smLog(SM_LOG_INFO, "Start-up, firmware %s, reset reason %d (%s)", FW_VERSION, (int) reason,
+      smLogAlways(SM_LOG_INFO, "Start-up, firmware %s, reset reason %d (%s)", FW_VERSION, (int) reason,
             resetReasonName(reason));
       break;
   }

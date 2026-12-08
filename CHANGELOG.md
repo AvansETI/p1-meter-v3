@@ -12,6 +12,9 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Added
+- Remote event log (#82): events are published on the data topic as `{"log":{"signature","level","message","uptime_ms","timestamp","fw"}}` (QoS 0, rate limited, data first). Level is a setting (default warning, web interface "Remote log"); the reset reason is always sent after start-up. Messages never contain secrets, the WiFi name or IP addresses. See `docs/design/2026-12-08-remote-log.md`.
+
 ## [2026.12.12b4] - 2026-12-08
 
 ### Changed
