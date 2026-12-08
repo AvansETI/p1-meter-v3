@@ -12,6 +12,9 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Changed
+- Remote log: "WiFi connected", "Start-up: ... stored WiFi ..." and "WiFi change to ... requested" are now published too, with the WiFi name replaced by `<wifi ssid>` and the IP address by `<ip>`. The local log and log page show the real name, and the stored WiFi name now appears between the brackets at start-up (#96).
+
 ## [2026.12.12b8] - 2026-12-08
 
 ### Fixed

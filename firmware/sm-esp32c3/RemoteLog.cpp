@@ -43,6 +43,51 @@ static size_t ipv4Length(const char *text)
   return pos;
 }
 
+void remoteLogExtractSsid(char *message, uint8_t *start, uint8_t *len)
+{
+  *start = 0;
+  *len = 0;
+  if( message == NULL ) return;
+  char *begin = strchr(message, 0x01);
+  if( begin == NULL ) {
+    // A stray end marker must never reach the log either
+    char *stray = strchr(message, 0x02);
+    if( stray != NULL ) memmove(stray, stray + 1, strlen(stray + 1) + 1);
+    return;
+  }
+  memmove(begin, begin + 1, strlen(begin + 1) + 1);
+  size_t startPos = (size_t) ( begin - message );
+  char *end = strchr(begin, 0x02);
+  size_t spanLen;
+  if( end == NULL ) {
+    spanLen = strlen(begin);
+  } else {
+    spanLen = (size_t) ( end - begin );
+    memmove(end, end + 1, strlen(end + 1) + 1);
+  }
+  if( spanLen > 0 && startPos < 256 && spanLen < 256 ) {
+    *start = (uint8_t) startPos;
+    *len = (uint8_t) spanLen;
+  }
+}
+
+void remoteLogRedactSsid(const char *in, uint8_t start, uint8_t len, char *out, size_t outSize)
+{
+  if( out == NULL || outSize == 0 ) return;
+  size_t o = 0;
+  size_t inLen = in != NULL ? strlen(in) : 0;
+  for( size_t i = 0; i < inLen && o + 1 < outSize; ) {
+    if( len > 0 && i == start && start + (size_t) len <= inLen ) {
+      const char *repl = REMOTE_LOG_SSID_PLACEHOLDER;
+      for( size_t r = 0; repl[r] != '\0' && o + 1 < outSize; r++ ) out[o++] = repl[r];
+      i += len;
+    } else {
+      out[o++] = in[i++];
+    }
+  }
+  out[o] = '\0';
+}
+
 void remoteLogSanitize(const char *in, char *out, size_t outSize)
 {
   if( out == NULL || outSize == 0 ) return;

@@ -16,6 +16,19 @@
 const char *remoteLogLevelName(int level);                  // "debug".."error", "error" when out of range
 bool remoteLogLevelFromName(const char *name, int *level);  // false when the name is unknown
 
+// WiFi name in a log message (#96): the caller wraps it in these markers, the log stores the message without
+// them and remembers where the name is. Locally the name is shown; published messages get the placeholder.
+#define REMOTE_LOG_SSID_BEGIN       "\x01"
+#define REMOTE_LOG_SSID_END         "\x02"
+#define REMOTE_LOG_SSID_PLACEHOLDER "<wifi ssid>"
+
+// Removes the markers from message in place. start/len = the marked span (len 0 = none, also when empty).
+// A message cut off before the end marker has its span run to the end.
+void remoteLogExtractSsid(char *message, uint8_t *start, uint8_t *len);
+
+// Copies in to out with the span (start, len) replaced by the placeholder; len 0 copies unchanged.
+void remoteLogRedactSsid(const char *in, uint8_t start, uint8_t len, char *out, size_t outSize);
+
 // Copies in to out and replaces every IPv4 address with "<ip>". out is always terminated.
 void remoteLogSanitize(const char *in, char *out, size_t outSize);
 
