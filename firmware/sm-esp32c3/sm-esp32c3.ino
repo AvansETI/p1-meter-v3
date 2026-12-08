@@ -2337,6 +2337,11 @@ void handleApiStatus() {
   } else {
     mqtt["last_publish_s"] = nullptr;
   }
+  // Seconds until the next MQTT publish (the 20 s throttle in mqtt_heartbeat)
+  {
+    uint32_t sincePublish = millis() - mqtt_throttle_prev;
+    mqtt["next_publish_s"] = sincePublish >= MQTT_TOPIC_UPDATE_RATE_MS ? 0 : ( MQTT_TOPIC_UPDATE_RATE_MS - sincePublish + 999 ) / 1000;
+  }
   if( mqttErrorSeen ) {
     mqtt["last_error"] = String("type ") + mqttErrorType + ", code " + mqttErrorCode;
   } else {
