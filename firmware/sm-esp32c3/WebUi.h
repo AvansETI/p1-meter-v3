@@ -141,6 +141,7 @@ td.lv{white-space:nowrap}
 <div class="row">
 <select id="llevel" style="width:auto"><option value="debug">debug</option><option value="info" selected>info</option><option value="warning">warning</option><option value="error">error</option></select>
 <button type="button" class="sec" id="lrefresh" style="margin:0">Refresh</button>
+<button type="button" class="sec" id="ldown" style="margin:0">Download</button>
 </div>
 <table id="ltab"><tbody></tbody></table>
 <p class="cap" id="lcap"></p>
@@ -484,8 +485,16 @@ function showData(d){
  row(tb,'Firmware',(d.firmware_version||'-')+(d.ota&&d.ota.channel?' ('+d.ota.channel+' channel)':''),'');
  row(tb,'Kit time',d.timestamp?d.timestamp.replace('T',' '):'not synchronised','');
 }
+var lastLog=null;
+function dlLog(){
+ if(!lastLog)return;
+ var a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(lastLog,null,1)],{type:'application/json'}));
+ a.href=u;a.download='kit-log.json';document.body.appendChild(a);a.click();document.body.removeChild(a);
+ setTimeout(function(){URL.revokeObjectURL(u)},1000);
+}
 function logs(){
  fetch('/logging?level='+encodeURIComponent($('llevel').value),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+  lastLog=j;
   var tb=$('ltab').tBodies[0];tb.textContent='';
   var e=(j.entries||[]).slice().reverse();
   e.forEach(function(x){
@@ -750,7 +759,7 @@ function init(){
   b.onclick=function(){location.hash=b.dataset.tab==='dashboard'?'':b.dataset.tab;showTab(b.dataset.tab)};
  });
  window.addEventListener('hashchange',function(){showTab(location.hash.replace('#',''))});
- $('llevel').onchange=logs;$('lrefresh').onclick=logs;
+ $('llevel').onchange=logs;$('lrefresh').onclick=logs;$('ldown').onclick=dlLog;
  setInterval(function(){if(curTab==='logging')logs()},5000);
  getSession().then(status);
  data();

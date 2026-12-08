@@ -76,13 +76,13 @@ Still to verify on hardware (not done yet):
 | `POST /api/settings/mqtt`, `/p1`, `/tcp`, `/updates` | `{host,port,tls,tls_fallback,plain_port,user,password,secondary}` (`tls`, `tls_fallback` and `plain_port` are optional, missing = unchanged, also in `secondary`; empty or missing password keeps the stored one), `{baud}` (115200 or 9600), `{port}` (1024-65535, not 80), `{enabled,channel}` |
 | `POST /api/settings/wifi` | `{ssid,password}` (SSID 1-32 characters, password 8-63 or empty for an open network); answers `202 {"ok":true,"applying":true}` at once, see WiFi change below (409 while a change runs) |
 | `POST /api/password` | `{"new":"..."}` sets, `{"current":"...","new":"..."}` changes, `{"current":"...","remove":true}` removes the password |
-| `GET /logging` | Event log (JSON), oldest first; optional `?level=debug\|info\|warning\|error` as minimum level (400 on an unknown level); also `timestamp` (only when synchronised) and `time_synced`; every entry has its own local `timestamp` (worked out from its uptime, so also entries from before the first sync get a time once synchronised) |
+| `GET /logging` | Event log (JSON), oldest first; optional `?level=debug\|info\|warning\|error` as minimum level (400 on an unknown level); also `firmware_version`, `timestamp` (only when synchronised) and `time_synced`; every entry has its own local `timestamp` (worked out from its uptime, so also entries from before the first sync get a time once synchronised) |
 | TCP port 3141 (setting `tcp_port`) | Raw P1 telegrams |
 
 Example `GET /logging?level=warning`:
 
 ```json
-{ "uptime_ms": 3605120, "total": 12, "dropped": 0,
+{ "firmware_version": "2026.12.12b3", "uptime_ms": 3605120, "total": 12, "dropped": 0,
   "entries": [
     { "uptime_ms": 61200, "level": "warning", "message": "No P1 telegram for 60 s (cable, baudrate 115200?)" },
     { "uptime_ms": 3600011, "level": "error", "message": "MQTT error type 1, code 5, retry in 60 s" } ] }
@@ -93,7 +93,7 @@ WiFi connected/lost/reconnected with RSSI, MQTT connected/disconnected/error (wi
 and failed publishes, P1 silence (>60 s) and recovery, truncated or incomplete telegrams,
 configuration file/LittleFS errors, mDNS failure and factory reset. The log lives in RAM
 (40 × 96 characters) and is lost on a restart; `total`/`dropped` show how many events did
-not fit. The log contains no passwords. The FSM trace (`DEBUG_PRINTF`) stays on the serial
+not fit. The Logging tab has a Download button that saves the shown events (the same JSON as `/logging`) as `kit-log.json` for a support request. The log contains no passwords. The FSM trace (`DEBUG_PRINTF`) stays on the serial
 output only.
 
 Reset reasons in the start-up line (`Start-up, firmware …, reset reason N (name)`), from ESP-IDF
