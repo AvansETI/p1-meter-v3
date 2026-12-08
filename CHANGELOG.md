@@ -12,6 +12,14 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.12b4] - 2026-12-08
+
+### Changed
+- Status page: the MQTT table column "Last error" is now "Last status"; the P1 line shows the time of the last telegram (its age while the clock is not synchronised) and the baud rate moved to the DSMR version line.
+
+### Added
+- Status page: "Next publish" counts down to the next MQTT publish; `/api/status` reports `mqtt.next_publish_s`.
+
 ## [2026.12.12b3] - 2026-12-08
 
 ### Added
