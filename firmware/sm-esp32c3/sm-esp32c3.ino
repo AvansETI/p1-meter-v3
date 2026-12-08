@@ -109,6 +109,7 @@
 
 // Failover between two MQTT servers (#12)
 #include "MqttFailover.h"
+#include "MqttLastStatus.h"
 
 // MQTT over TLS (#76)
 #include "MqttTls.h"
@@ -244,6 +245,7 @@ uint32_t p1_time = 0; // Unix time (UTC, s) at which p1_buf was received, 0 = ti
 #define MQTT_CLIENT_BUFFER_SIZE (2 * P1_MAX_DATAGRAM_SIZE + 256)
 esp_mqtt_client_handle_t mqttClient = NULL;
 MqttFailover mqttFailover; // Which server the client uses, fed from loop() and mqtt_heartbeat()
+MqttLastStatus mqttLastStatus; // Latest connection event per server for the status page (#90)
 MqttTlsPolicy mqttTlsPolicy[2]; // TLS mode per server (#76), fed from loop() only
 static bool mqttWaitingForTime = false; // The client is not created until the time is synchronised (TLS)
 static int mqttCertLogged[2] = {0, 0};        // Verify flags of the last logged certificate warning per server
@@ -1137,6 +1139,7 @@ Version :   V2.1
   }
   if( flags & MQTT_EV_DISCONNECTED ) {
     mqttFailover.onDisconnected(now);
+    mqttLastStatus.record(srv, MQTTL_DISCONNECTED, now);
     policy.onDisconnected(now);
     smLog(SM_LOG_WARNING, "MQTT disconnected from %s %s:%s", role, host, port);
     smartLedFlash(RED); // Added to see when MQTT is not connected (#26)
@@ -1145,6 +1148,7 @@ Version :   V2.1
     bool probe = mqttFailover.isProbing();
     bool tlsProbe = policy.isProbing();
     mqttFailover.onConnected(now);
+    mqttLastStatus.record(srv, MQTTL_LOGGED_IN, now);
     policy.onConnected(now);
     if( probe ) {
       smLog(SM_LOG_INFO, "MQTT primary reachable again, switching back");
@@ -2086,6 +2090,9 @@ void mqtt_heartbeat(void) {
     if( mqttConnected ) {
       mqttLastPublishMs = millis() | 1; // never 0 once published
     }
+    if( published ) {
+      mqttLastStatus.record(mqttFailover.activeServer(), MQTTL_TELEGRAM_SENT, millis());
+    }
 
     // Flash LED
     smartLedFlash(GREEN);
@@ -2358,6 +2365,14 @@ void handleApiStatus() {
       srv["lastError"] = String("type ") + mqttErrorType + ", code " + mqttErrorCode;
     } else {
       srv["lastError"] = nullptr;
+    }
+    const char *lastText = mqttLastStatus.text(i);
+    if( lastText != nullptr && st != MQTTF_NOT_CONFIGURED ) {
+      srv["last_status"] = lastText;
+      srv["last_status_s"] = mqttLastStatus.ageSeconds(i, millis());
+    } else {
+      srv["last_status"] = nullptr;
+      srv["last_status_s"] = nullptr;
     }
   }
   uint32_t published = mqttLastPublishMs;
@@ -2677,6 +2692,7 @@ void handleApiSettingsMqtt() {
   smLog(SM_LOG_INFO, "MQTT settings changed");
   mqttErrorSeen = false;
   mqttLastPublishMs = 0;
+  mqttLastStatus.reset();
   mqttFailover.init(mqtt_secondary_configured(), millis());
   mqtt_policy_begin();
   mqtt_init(mqttFailover.activeServer());
