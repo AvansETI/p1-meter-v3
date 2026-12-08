@@ -12,10 +12,13 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
-## [2026.12.12b6] - 2026-12-08
+## [2026.12.12b7] - 2026-12-08
 
 ### Added
 - Status page: the "Last status" column of the MQTT server table shows the latest event per server (`logged in`, `telegram sent`, `disconnected`) with its age, and updates without reloading (#90).
+- Temporary diagnostic (#91): a local-only log line per remote log publish attempt (level, length, enqueue result), to find why only the start-up message reaches MQTT.
+
+## [2026.12.12b6] - 2026-12-08
 
 ### Added
 - Status page: "Restart" button (with confirmation) that restarts the kit; `POST /api/restart` needs the password when one is set. The restart is written to the event log.
