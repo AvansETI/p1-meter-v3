@@ -334,7 +334,7 @@ function status(){
   var mt=$('mtab').tBodies[0];mt.textContent='';
   (m.servers||[]).forEach(function(x){
    var tr=document.createElement('tr');
-   [x.role+(x.host?' '+x.host+':'+x.port:''),x.state+(x.host&&x.tls&&x.tls!=='tls_verified'?', '+x.tls.replace('_',' '):''),x.lastError||''].forEach(function(v){var td=document.createElement('td');td.textContent=v;tr.appendChild(td)});
+   [x.role+(x.host?' '+x.host+':'+x.port:''),x.state+(x.host&&x.tls&&x.tls!=='tls_verified'?', '+x.tls.replace('_',' '):''),x.last_status?x.last_status+', '+dur(x.last_status_s)+' ago':(x.lastError||'')].forEach(function(v){var td=document.createElement('td');td.textContent=v;tr.appendChild(td)});
    mt.appendChild(tr);
   });
   txt('meter',s.p1.meter_brand?s.p1.meter_brand+(s.p1.meter_model?' '+s.p1.meter_model:''):'unknown (no telegram yet)');
