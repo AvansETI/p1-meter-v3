@@ -5,11 +5,11 @@
       "Application": "Pcbnew",
       "Version": "7.0.11+dfsg-1build4"
     },
-    "CreationDate": "2026-12-02T13:04:31+00:00"
+    "CreationDate": "2026-12-09T14:51:46+00:00"
   },
   "GeneralSpecs": {
     "ProjectId": {
-      "Name": "smartmeter-v3.1",
+      "Name": "smartmeter-v3.1.1",
       "GUID": "736d6172-746d-4657-9465-722d76332e31",
       "Revision": "rev?"
     },
@@ -34,37 +34,37 @@
   ],
   "FilesAttributes": [
     {
-      "Path": "smartmeter-v3.1-F_Cu.gtl",
+      "Path": "smartmeter-v3.1.1-F_Cu.gtl",
       "FileFunction": "Copper,L1,Top",
       "FilePolarity": "Positive"
     },
     {
-      "Path": "smartmeter-v3.1-B_Cu.gbl",
+      "Path": "smartmeter-v3.1.1-B_Cu.gbl",
       "FileFunction": "Copper,L2,Bot",
       "FilePolarity": "Positive"
     },
     {
-      "Path": "smartmeter-v3.1-F_Silkscreen.gto",
+      "Path": "smartmeter-v3.1.1-F_Silkscreen.gto",
       "FileFunction": "Legend,Top",
       "FilePolarity": "Positive"
     },
     {
-      "Path": "smartmeter-v3.1-B_Silkscreen.gbo",
+      "Path": "smartmeter-v3.1.1-B_Silkscreen.gbo",
       "FileFunction": "Legend,Bot",
       "FilePolarity": "Positive"
     },
     {
-      "Path": "smartmeter-v3.1-F_Mask.gts",
+      "Path": "smartmeter-v3.1.1-F_Mask.gts",
       "FileFunction": "SolderMask,Top",
       "FilePolarity": "Negative"
     },
     {
-      "Path": "smartmeter-v3.1-B_Mask.gbs",
+      "Path": "smartmeter-v3.1.1-B_Mask.gbs",
       "FileFunction": "SolderMask,Bot",
       "FilePolarity": "Negative"
     },
     {
-      "Path": "smartmeter-v3.1-Edge_Cuts.gm1",
+      "Path": "smartmeter-v3.1.1-Edge_Cuts.gm1",
       "FileFunction": "Profile",
       "FilePolarity": "Positive"
     }

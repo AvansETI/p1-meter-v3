@@ -20,9 +20,9 @@ offers the newest release). Releases, release notes and signatures are on the
 ## Status
 
 - **Firmware**: `firmware/sm-esp32c3` V2.1 for the v3 kits (LOLIN C3 Mini). See `firmware/sm-esp32c3/README.md`.
-- **Hardware v3.1**: current design (own 3V3 regulator, lying C1, status via the LED on the LOLIN). Board, Gerbers, BOM, design notes and
+- **Hardware v3.1.1**: current design (own 3V3 regulator, lying C1, status via the LED on the LOLIN). Board, Gerbers, BOM, design notes and
   verification in [`hardware/`](hardware/README.md). Ready for a prototype order, not built or measured yet.
-- **Hardware v3.0**: the first proof of concept (board ordered 2026-11-10). Its design files were removed to avoid confusion with v3.1;
+- **Hardware v3.0**: the first proof of concept (board ordered 2026-11-10). Its design files were removed to avoid confusion with v3.1.1;
   they are in the git history (`main` at commit `3e2d0ad`).
 
 ## License
