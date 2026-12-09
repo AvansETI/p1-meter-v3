@@ -12,6 +12,10 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Changed
+- The published P1 telegram no longer contains the meter equipment identifiers (`0-0:96.1.1` and `0-n:96.1.0`); the meter type stays recognisable (#99).
+- The published telegram now holds the 20 s mean of the instantaneous values (power, voltage, current); counters stay the last reading. The CRC is recalculated, telegrams with a wrong CRC are left out of the means and counted on the status page (#100).
+
 ## [2026.12.12b9] - 2026-12-08
 
 ### Changed
