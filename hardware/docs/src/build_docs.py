@@ -182,8 +182,8 @@ BOM = [
         "Molex 95001 series (Farnell 1536490)",
         "Amphenol 54601-906WPLF (same footprint)",
         (
-            "Same pattern as the footprint: pitch 1.27, rows 2.54, mounting holes 3.25 mm at 10.16 mm. Molex advises 0.90 mm holes, board has 0.76",
-            "Zelfde patroon als de footprint: steek 1,27, rijen 2,54, montagegaten 3,25 mm op 10,16 mm. Molex adviseert gaten van 0,90 mm, print heeft 0,76",
+            "Same pattern as the footprint: pitch 1.27, rows 2.54, mounting holes 3.25 mm at 10.16 mm; contact holes 0.90 mm as Molex advises",
+            "Zelfde patroon als de footprint: steek 1,27, rijen 2,54, montagegaten 3,25 mm op 10,16 mm; gaten voor de contacten 0,90 mm zoals Molex adviseert",
         ),
     ),
     (
