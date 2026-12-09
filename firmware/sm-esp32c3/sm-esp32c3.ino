@@ -922,7 +922,12 @@ Version :      DMK, Initial code
     p1LastTelegramMs = millis();
     p1TelegramSeen = true;
     p1TelegramCount++;
+    uint32_t crcErrorsBefore = p1Average.wrongCrcCount();
     p1Average.push(p1_buf);
+    if( p1Average.wrongCrcCount() != crcErrorsBefore ) {
+      // Counts only, no telegram content
+      smLog(SM_LOG_WARNING, "P1 telegram CRC error (%u of %u telegrams)", (unsigned) p1Average.wrongCrcCount(), (unsigned) p1TelegramCount);
+    }
     if( p1ScanActive ) p1ScanFound();
     else if( app_config.p1_baudrate[0] == '\0' ) p1SaveDefaultBaud();
     webParseMeterIdent(p1_buf, p1MeterCode, p1MeterModel);
