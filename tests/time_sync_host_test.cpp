@@ -18,17 +18,33 @@ static bool isoIs(uint32_t t, const char *tz, const char *expected)
 
 static void testInterval()
 {
-  CHECK(timeSyncIntervalSeconds(0) == 3600);
-  CHECK(timeSyncIntervalSeconds(5) == 3600);
-  CHECK(timeSyncIntervalSeconds(30) == 3600);  // 2 s / 30 ppm = 66666 s, capped
-  CHECK(timeSyncIntervalSeconds(100) == 3600); // 20000 s, capped
-  CHECK(timeSyncIntervalSeconds(1000) == 2000);
-  CHECK(timeSyncIntervalSeconds(-1000) == 2000);
-  CHECK(timeSyncIntervalSeconds(4000) == 500);
-  CHECK(timeSyncIntervalSeconds(6666) == 300);
+  CHECK(timeSyncIntervalSeconds(0) == 21600);
+  CHECK(timeSyncIntervalSeconds(5) == 21600);
+  CHECK(timeSyncIntervalSeconds(30) == 21600);  // 1 s / 30 ppm = 33333 s, capped
+  CHECK(timeSyncIntervalSeconds(46) == 21600);  // 21739 s, capped
+  CHECK(timeSyncIntervalSeconds(100) == 10000);
+  CHECK(timeSyncIntervalSeconds(400) == 2500);
+  CHECK(timeSyncIntervalSeconds(1000) == 1000);
+  CHECK(timeSyncIntervalSeconds(-1000) == 1000);
+  CHECK(timeSyncIntervalSeconds(2000) == 500);
+  CHECK(timeSyncIntervalSeconds(3334) == 300);
   CHECK(timeSyncIntervalSeconds(100000) == 300);
 
-  for( uint32_t base = 300; base <= 3600; base += 300 ) {
+  // Jittered interval never above the maximum (6 h), nor below 90 % of the floor
+  for( double d = 0; d <= 5000; d += 13 ) {
+    for( uint32_t r = 0; r < 5000; r += 11 ) {
+      uint32_t j = timeSyncNextIntervalSeconds(true, d, r);
+      CHECK(j <= TIMESYNC_INTERVAL_MAX_S && j >= TIMESYNC_INTERVAL_MIN_S - TIMESYNC_INTERVAL_MIN_S / 10);
+    }
+  }
+  CHECK(timeSyncNextIntervalSeconds(true, 0, 0xFFFFFFFFUL) <= TIMESYNC_INTERVAL_MAX_S);
+  CHECK(timeSyncNextIntervalSeconds(true, 0, 0) == 21600 - 2160);
+  // Drift unknown: short first interval, so the first drift estimate follows soon
+  CHECK(timeSyncNextIntervalSeconds(false, 0, 0) == 900 - 90);
+  CHECK(timeSyncNextIntervalSeconds(false, 0, 0xFFFFFFFFUL) <= 900 + 90);
+  CHECK(TIMESYNC_FIRST_INTERVAL_S - TIMESYNC_FIRST_INTERVAL_S / 10 >= 300);
+
+  for( uint32_t base = 300; base <= 21600; base += 300 ) {
     for( uint32_t r = 0; r < 5000; r += 7 ) {
       uint32_t j = timeSyncJitter(base, r);
       CHECK(j >= base - base / 10 && j <= base + base / 10);
@@ -40,9 +56,13 @@ static void testInterval()
 
 static void testMaxAge()
 {
-  CHECK(timeSyncMaxAgeSeconds(0) == 6UL * 3600UL);
-  CHECK(timeSyncMaxAgeSeconds(50) == 6UL * 3600UL);   // 80000 s, capped
-  CHECK(timeSyncMaxAgeSeconds(180) == 6UL * 3600UL);  // 22222 s, capped
+  CHECK(timeSyncMaxAgeSeconds(0) == 8UL * 3600UL);
+  CHECK(timeSyncMaxAgeSeconds(50) == 8UL * 3600UL);   // 80000 s, capped
+  CHECK(timeSyncMaxAgeSeconds(130) == 8UL * 3600UL);  // 30769 s, capped
+  CHECK(timeSyncMaxAgeSeconds(150) == 26666);
+  CHECK(timeSyncMaxAgeSeconds(180) == 22222);
+  // Longest interval plus time-out must stay below the maximum age
+  CHECK(TIMESYNC_INTERVAL_MAX_S + 5 < TIMESYNC_MAX_AGE_S);
   CHECK(timeSyncMaxAgeSeconds(200) == 20000);
   CHECK(timeSyncMaxAgeSeconds(400) == 10000);
   CHECK(timeSyncMaxAgeSeconds(-400) == 10000);

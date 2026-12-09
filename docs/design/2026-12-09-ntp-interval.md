@@ -28,6 +28,9 @@ converges in one step without oscillation.
   At 8 h and 50 ppm the offset is at most 1.4 s, well inside the 4 s bound.
 - With the 1 s target the offset before a sync is at most about 1 s for every drift above 46 ppm, so the 5 s
   requirement keeps a margin of 4 s. Below 46 ppm it is smaller still.
+- Until the drift is known (first sync after boot) the interval is a fixed 900 s (+-10 %), so the first drift
+  estimate (needs >= 300 s between syncs) follows after ~15 minutes instead of after 6 h. Without this the longest
+  interval would apply from the first sync on, with a drift nobody has measured yet.
 - The confirming sync (`|offset| > 2 s`), backoff and failure handling are unchanged.
 
 ## Risks
