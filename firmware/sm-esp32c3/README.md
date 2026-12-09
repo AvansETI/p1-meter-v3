@@ -184,11 +184,11 @@ Warsaw, London, Lisbon, Helsinki, Athens, UTC). There is no settings UI yet (#9)
 
 - The system clock is UTC; the zone is only used for the local strings.
 - At every sync the offset is measured before the clock is corrected (step from 1 s, slew below)
-  and the drift is estimated. The interval is `2 s / drift` between 300 s and 3600 s (+-10 %).
+  and the drift is estimated. Until the drift is known the interval is 900 s; then it is `1 s / drift` between 300 s and 21600 s (6 h), +-10 % jitter, never above 6 h.
   An offset above 2 s triggers one confirming sync after 10 s.
 - A sync that does not complete in time is a warning in the log; the next server is tried after a
   backoff of 15 s doubling up to 300 s. Sync is paused while an OTA download runs.
-- Synchronised means: the last sync succeeded and is not older than `min(6 h, 4 s / max(drift, 50 ppm))`.
+- Synchronised means: the last sync succeeded and is not older than `min(8 h, 4 s / max(drift, 50 ppm))`.
   When not synchronised `timestamp`/`unix` are omitted, MQTT has no `timestamp` and uses QoS 0.
 - `GET /data` has `time`: `zone`, `synced`, `last_sync`, `last_offset_ms`, `drift_ppm`, `interval_s`
   and `server` (`null` while unknown). The dashboard shows the local time, ticking every second and

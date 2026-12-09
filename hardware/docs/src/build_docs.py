@@ -1,7 +1,7 @@
-"""Builds the hardware design documents (English and Dutch PDF) and bom/bom-v3.1.csv from one source.
+"""Builds the hardware design documents (English and Dutch PDF) and bom/bom-v3.1.1.csv from one source.
 
 Usage:  python3 build_docs.py            (needs a headless Chromium: CHROME env var or the Playwright cache)
-Output: ../smartmeter-v3.1-hardware-en.pdf, ../smartmeter-v3.1-hardware-nl.pdf, ../../bom/bom-v3.1.csv
+Output: ../smartmeter-v3.1.1-hardware-en.pdf, ../smartmeter-v3.1.1-hardware-nl.pdf, ../../bom/bom-v3.1.1.csv
 """
 
 import base64
@@ -17,8 +17,8 @@ sys.path.insert(0, HERE)
 from schematic import schematic, total_schematic  # noqa: E402
 
 DOCS = os.path.abspath(os.path.join(HERE, ".."))
-BOM_CSV = os.path.abspath(os.path.join(HERE, "..", "..", "bom", "bom-v3.1.csv"))
-VERSION = "3.1"
+BOM_CSV = os.path.abspath(os.path.join(HERE, "..", "..", "bom", "bom-v3.1.1.csv"))
+VERSION = "3.1.1"
 DATE = "2026-12-02"
 
 # ---------------------------------------------------------------------------------------------- BOM (single source)
@@ -41,8 +41,8 @@ BOM = [
         2,
         ("Female header 1x8", "Female header 1x8"),
         ("2.54 mm", "2,54 mm"),
+        "Multicomp Pro 2212S-08SG-85 (Farnell 1593463)",
         "Generic",
-        "-",
         (
             "Re-used from the rev 2.1 kit (D1 mini); about 8 mm between board and module",
             "Hergebruik uit de rev 2.1-kit (D1 mini); ca. 8 mm tussen print en module",
@@ -51,11 +51,11 @@ BOM = [
     (
         "U2",
         1,
-        ("Voltage supervisor 3.0 V, open drain", "Spanningsbewaker 3,0 V, open drain"),
+        ("Voltage supervisor 2.925 V (-300), push-pull, active low", "Spanningsbewaker 2,925 V (-300), push-pull, actief laag"),
         ("TO-92", "TO-92"),
-        "Microchip MCP120-300DI/TO",
-        "Microchip MCP130-300DI/TO",
-        ("Pin order RST-VDD-VSS", "Pinvolgorde RST-VDD-VSS"),
+        "Microchip MCP100-300DI/TO (Farnell 1332051)",
+        "Microchip MCP120-300DI/TO (open drain)",
+        ("Pin order RST-VDD-VSS ('D' bondout, not 'HI'); push-pull output, datasheet DS11187F", "Pinvolgorde RST-VDD-VSS ('D'-aansluiting, niet 'HI'); push-pull uitgang, datasheet DS11187F"),
     ),
     (
         "U3",
@@ -65,7 +65,7 @@ BOM = [
             "LDO 3,3 V 500 mA, dropout 0,21 V typ bij 500 mA",
         ),
         ("TO-220-3", "TO-220-3"),
-        "Microchip MCP1825S-3302E/AB",
+        "Microchip MCP1825S-3302E/AB (Farnell 1578403)",
         "MCP1825S-3302E/DB (SOT-223, other footprint)",
         (
             "Feeds the 3V3 pin of the LOLIN from C1; pin 1 VIN, 2 GND (tab), 3 VOUT",
@@ -77,11 +77,11 @@ BOM = [
         1,
         ("1 uF 10 V (ceramic X7R or tantalum)", "1 uF 10 V (keramisch X7R of tantaal)"),
         ("Radial, 2.5 mm pitch", "Radiaal, steek 2,5 mm"),
+        "Kemet C320C105K5N5TA, 1 uF 50 V (Farnell 2752828)",
         "Generic",
-        "-",
         (
-            "Output capacitor of U3, close to U3",
-            "Uitgangscondensator van U3, dicht bij U3",
+            "Output capacitor of U3, close to U3. Check the body of the Kemet against the 4.0 x 2.5 mm footprint",
+            "Uitgangscondensator van U3, dicht bij U3. Controleer de behuizing van de Kemet tegen de footprint van 4,0 x 2,5 mm",
         ),
     ),
     (
@@ -89,7 +89,7 @@ BOM = [
         1,
         ("BD140-16 (PNP)", "BD140-16 (PNP)"),
         ("TO-126, upright", "TO-126, staand"),
-        "STMicroelectronics BD140-16",
+        "STMicroelectronics BD140-16 (Farnell 1084566)",
         "onsemi BD14016STU",
         ("Pass transistor of the limiter", "Doorlaattransistor van de stroombegrenzer"),
     ),
@@ -98,8 +98,8 @@ BOM = [
         1,
         ("BC557B (PNP)", "BC557B (PNP)"),
         ("TO-92", "TO-92"),
-        "CDIL TBC557B",
-        "onsemi BC557BTA",
+        "Multicomp Pro BC557B (Farnell 1574384)",
+        "CDIL TBC557B, onsemi BC557BTA",
         ("Current sense transistor", "Meettransistor voor de stroomgrens"),
     ),
     (
@@ -110,7 +110,7 @@ BOM = [
             "DO-41, lying, 10.16 mm pitch (D1), 7.62 mm (D2, D4)",
             "DO-41, liggend, steek 10,16 mm (D1), 7,62 mm (D2, D4)",
         ),
-        "Vishay 1N5817-E3/54",
+        "Vishay 1N5817-E3/54 (Farnell 1836088)",
         "-",
         (
             "Stripe = K. D1: meter 5 V to A. D2: anode on the 5V pin (VBUS) of the LOLIN, K on REQ. D4: anode on A, K on REQ",
@@ -120,13 +120,13 @@ BOM = [
     (
         "D3",
         1,
-        ("BAT85 Schottky (signal)", "BAT85 Schottky (signaal)"),
-        ("DO-35, lying, 7.62 mm pitch", "DO-35, liggend, steek 7,62 mm"),
-        "Vishay BAT85S-TR",
-        "Vishay BAT85S-TAP",
+        ("1N5817 Schottky", "1N5817 Schottky"),
+        ("DO-41, lying, 7.62 mm pitch", "DO-41, liggend, steek 7,62 mm"),
+        "Vishay 1N5817-E3/54 (Farnell 1836088)",
+        "-",
         (
-            "Stripe = K (DATA). Low leakage needed",
-            "Streep = K (DATA). Lage lekstroom nodig",
+            "Stripe = K (DATA). Signal duty only (~1.5 mA)",
+            "Streep = K (DATA). Alleen signaalgebruik (~1,5 mA)",
         ),
     ),
     (
@@ -134,7 +134,7 @@ BOM = [
         1,
         ("3.3 Ohm 1% 0.6 W", "3,3 Ohm 1% 0,6 W"),
         ("DIN0207, 10.16 mm pitch, lying", "DIN0207, steek 10,16 mm, liggend"),
-        "Yageo MF0207FTE52-3R30",
+        "Yageo MF0207FTE52-3R30 (Farnell 3133537)",
         "Vishay MBB0207 3.3 Ohm 1%",
         (
             "Sets the current limit; not 5% or 1 W size",
@@ -146,8 +146,8 @@ BOM = [
         1,
         ("560 Ohm (470-1000 Ohm allowed)", "560 Ohm (470-1000 Ohm toegestaan)"),
         ("DIN0207, 7.62 mm pitch, lying", "DIN0207, steek 7,62 mm, liggend"),
-        "Yageo MF0207FTE52-560R",
-        "1 kOhm",
+        "Vishay MRS25000C5600FCT00 (Farnell 9469036)",
+        "Yageo MF0207FTE52-560R, 1 kOhm",
         ("", ""),
     ),
     (
@@ -155,33 +155,36 @@ BOM = [
         1,
         ("2.2 kOhm 1%", "2,2 kOhm 1%"),
         ("DIN0207, 7.62 mm pitch, lying", "DIN0207, steek 7,62 mm, liggend"),
-        "Yageo MF0207FTE52-2K2",
+        "Yageo MF0207FTE52-2K2 (Farnell 3496877)",
         "-",
         ("Pull-up of the P1 data line", "Pull-up van de P1-datalijn"),
     ),
     (
         "C1",
         1,
-        ("6800 uF 10 V 105 C low-ESR", "6800 uF 10 V 105 C low-ESR"),
+        ("10 000 uF 10 V 105 C low-ESR", "10 000 uF 10 V 105 C low-ESR"),
         (
-            "Radial 16 x 25 mm, 7.5 mm pitch, lying (leads bent 90 degrees)",
-            "Radiaal 16 x 25 mm, steek 7,5 mm, liggend (pootjes 90 graden omgebogen)",
+            "Radial 18 x 35.5 mm, 7.5 mm pitch, lying (leads bent 90 degrees)",
+            "Radiaal 18 x 35,5 mm, steek 7,5 mm, liggend (pootjes 90 graden omgebogen)",
         ),
-        "Panasonic EEU-FK1A682",
-        "Rubycon 10YXJ6800M16X25",
+        "Panasonic EEUFC1A103 (Farnell 9692010)",
+        "Nichicon UPS1A103MHD; 6800 uF (16 x 25 mm): Panasonic EEU-FK1A682, Rubycon 10YXJ6800M16X25",
         (
-            "The board has room for 10 000 uF up to 18 x 35.5 mm (e.g. Panasonic EEU-FC1A103, Nichicon UPS1A103MHD); + = square pad, - on the side of the stripe",
-            "De print heeft ruimte voor 10 000 uF tot 18 x 35,5 mm (bijv. Panasonic EEU-FC1A103, Nichicon UPS1A103MHD); + = vierkante pad, - aan de kant van de streep",
+            "10 000 uF is the maximum for this design; + = square pad, - on the side of the stripe",
+            "10 000 uF is het maximum voor dit ontwerp; + = vierkante pad, - aan de kant van de streep",
         ),
     ),
     (
         "J1, J2",
         2,
         ("RJ12 6P6C board socket", "RJ12 6P6C printbus"),
-        ("Amphenol 54601 series", "Amphenol 54601-serie"),
-        "Amphenol 54601-906WPLF",
-        "-",
-        ("Re-used from the rev 2.1 kit", "Hergebruik uit de rev 2.1-kit"),
+        ("Molex 95001 series, 6 circuits, right angle, 13.21 mm wide", "Molex 95001-serie, 6 contacten, haaks, 13,21 mm breed"),
+        "Molex 95001 series (Farnell 1536490)",
+        "Amphenol 54601-906WPLF (same footprint)",
+        (
+            "Same pattern as the footprint: pitch 1.27, rows 2.54, mounting holes 3.25 mm at 10.16 mm; contact holes 0.90 mm as Molex advises",
+            "Zelfde patroon als de footprint: steek 1,27, rijen 2,54, montagegaten 3,25 mm op 10,16 mm; gaten voor de contacten 0,90 mm zoals Molex adviseert",
+        ),
     ),
     (
         "-",
@@ -195,7 +198,7 @@ BOM = [
     (
         "-",
         1,
-        ("PCB SmartMeter v3.1", "Printplaat SmartMeter v3.1"),
+        ("PCB SmartMeter v3.1.1", "Printplaat SmartMeter v3.1.1"),
         ("66.3 x 47.2 mm, 2 layers, 1.6 mm", "66,3 x 47,2 mm, 2 lagen, 1,6 mm"),
         "JLCPCB (Gerbers in hardware/gerbers)",
         "-",
@@ -231,9 +234,9 @@ def img(name):
 T = {
     "en": dict(
         lang="en",
-        title="SmartMeter v3.1 - hardware design, parts list and assembly guide",
-        sub="P1-Smartmeter v3.1 · ESP32-C3 · Lectoraat Smart Energy",
-        ver=f"Version 3.1 · {DATE} · first prototype",
+        title="SmartMeter v3.1.1 - hardware design, parts list and assembly guide",
+        sub="P1-Smartmeter v3.1.1 · ESP32-C3 · Lectoraat Smart Energy",
+        ver=f"Version 3.1.1 · {DATE} · first prototype",
         toc_h="Contents",
         h=[
             "1 Introduction",
@@ -256,9 +259,9 @@ T = {
     ),
     "nl": dict(
         lang="nl",
-        title="SmartMeter v3.1 - hardwareontwerp, onderdelenlijst en bestukkingshandleiding",
-        sub="P1-Smartmeter v3.1 · ESP32-C3 · Lectoraat Smart Energy",
-        ver=f"Versie 3.1 · {DATE} · eerste prototype",
+        title="SmartMeter v3.1.1 - hardwareontwerp, onderdelenlijst en bestukkingshandleiding",
+        sub="P1-Smartmeter v3.1.1 · ESP32-C3 · Lectoraat Smart Energy",
+        ver=f"Versie 3.1.1 · {DATE} · eerste prototype",
         toc_h="Inhoud",
         h=[
             "1 Inleiding",
@@ -342,7 +345,7 @@ def body_en():
     t = T["en"]
     return f"""
 <h2>{t["h"][0]}</h2>
-<p>This document describes the complete hardware of the P1 meter kit <b>SmartMeter v3.1</b>: a small board that reads the P1 port of a Dutch
+<p>This document describes the complete hardware of the P1 meter kit <b>SmartMeter v3.1.1</b>: a small board that reads the P1 port of a Dutch
 smart meter and sends the telegram over WiFi/MQTT with a LOLIN C3 Mini (ESP32-C3). It replaces the first proof of concept v3.0. It contains the
 design (circuit, calculations, verification), the printed circuit board, the parts list and the assembly guide with the test procedure for the first
 prototype. The firmware lives in <code>firmware/</code>, the enclosure in <code>enclosure/</code> of the same repository.</p>
@@ -353,12 +356,12 @@ net (REQ), the external RGB led was dropped (the WS2812B on the LOLIN is used), 
 <h2>{t["h"][1]}</h2>
 <ul>
 <li><b>Meter mode.</b> The meter supplies 5 V on RJ12 pin 1 (4.9-5.5 V, up to 250 mA for DSMR 5; only 100 mA for DSMR 4). D1 protects against reverse polarity.
-A current limiter (R1, Q1, Q2) holds the current at 160-230 mA. C1 (6800 µF) buffers the WiFi transmit bursts of up to 0.35 A. U3 regulates the voltage on C1 down to 3.3 V
+A current limiter (R1, Q1, Q2) holds the current at 160-230 mA. C1 (10 000 µF) buffers the WiFi transmit bursts of up to 0.35 A. U3 regulates the voltage on C1 down to 3.3 V
 for the 3V3 pin of the LOLIN. The Data Request pin (pin 2) is raised through D4. Pin 2 of J2 passes the request to a second device.</li>
 <li><b>USB mode.</b> Without meter the LOLIN is powered through USB-C by its own ME6211 regulator. D2 feeds the Data Request pins from VBUS, so that the meter side is
 also activated. C1 is not charged from USB through the limiter; it only charges (to about 2.75 V) through the body diode of U3, limited by the regulator of the LOLIN.</li>
 <li><b>Both.</b> The highest 3.3 V wins; nothing is damaged. The status is shown with the WS2812B led on the LOLIN (IO7).</li>
-<li><b>Supervisor.</b> U2 (MCP120-300) holds the ESP in reset below 3.0 V (at least 150 ms after the supply is good), so the ESP only starts when C1 is charged.</li>
+<li><b>Supervisor.</b> U2 (MCP100-300) holds the ESP in reset below 3.0 V (at least 150 ms after the supply is good), so the ESP only starts when C1 is charged.</li>
 <li><b>P1 data line.</b> The meter output is an open collector and inverted. R3 (2.2 kΩ to 3.3 V) pulls it up; D3 blocks voltages above 3.3 V from a non-compliant meter.
 The firmware (<code>P1_RX_PIN</code> 10) inverts the UART.</li>
 </ul>
@@ -422,7 +425,7 @@ Worst case = 4.9 V meter, 0.85 Ω cable, hot (Vbe 0.52 V), C1 −20 %, LDO dropo
                 ),
                 (
                     "Hold-up",
-                    "About 100 ms at 40 mA after the meter drops out (6800 µF −20 %)",
+                    "About 100 ms at 40 mA after the meter drops out (6800 µF −20 %), about 150 ms with 10 000 µF −20 %",
                     "Then U2 resets the ESP",
                 ),
                 (
@@ -478,7 +481,7 @@ load must stay below 100 mA (true with WiFi power save, which the firmware enabl
                 ("Surface", "Lead-free HASL (hand soldering); solder mask any colour"),
                 (
                     "Files",
-                    "<code>hardware/pcb/smartmeter-v3.1.kicad_pcb</code> (KiCad 7), <code>hardware/gerbers/</code> (7 layers + 2 drill files)",
+                    "<code>hardware/pcb/smartmeter-v3.1.1.kicad_pcb</code> (KiCad 7), <code>hardware/gerbers/</code> (7 layers + 2 drill files)",
                 ),
             ],
             ("Property", "Value"),
@@ -491,11 +494,11 @@ load must stay below 100 mA (true with WiFi power save, which the firmware enabl
 <div class="fig"><img src="{img("pcb-bottom.png")}"><div class="cap">{
         t["fig_bot"]
     }</div></div></div>
-<p>Silkscreen: top MNEXT logo, "SmartMeter v3.1 ESP32-C3", reference designators, polarity marks. Bottom: MNEXT logo, "P1-Smartmeter v3.1" and "Lectoraat Smart Energy".</p>
+<p>Silkscreen: top MNEXT logo, "SmartMeter v3.1.1 ESP32-C3", reference designators, polarity marks. Bottom: MNEXT logo, "P1-Smartmeter v3.1.1" and "Lectoraat Smart Energy".</p>
 
 <h2>{t["h"][5]}</h2>
 {bom_table("en")}
-<p>Machine readable: <code>hardware/bom/bom-v3.1.csv</code>. Order three or four of every part for the prototypes; all parts are common (TME, Mouser, Farnell).</p>
+<p>Machine readable: <code>hardware/bom/bom-v3.1.1.csv</code>. Order three or four of every part for the prototypes; all parts are common (TME, Mouser, Farnell).</p>
 
 <h2>{t["h"][6]}</h2>
 <p><b>Tools:</b> soldering iron (about 330 °C), solder 0.8 mm, side cutters, multimeter, bench supply 5 V with current limit, USB power meter, tweezers.
@@ -512,13 +515,13 @@ load must stay below 100 mA (true with WiFi power save, which the firmware enabl
                 (
                     "2",
                     "D3, then D1, D2, D4",
-                    "Lie the diodes flat with the <b>stripe (K) towards the square pad</b>. D3 is the BAT85 (small glass), D1/D2/D4 the 1N5817 (black, DO-41). Do not swap.",
+                    "Lie the diodes flat with the <b>stripe (K) towards the square pad</b>. D1-D4 are all the 1N5817 (black, DO-41); D1 has the wider 10.16 mm pitch. Do not swap.",
                     "D1 K at the right end, D2 K at the right, D4 K at the left; follow the silkscreen",
                 ),
                 (
                     "3",
                     "U2, Q2",
-                    "TO-92: flat side as the outline. U2 MCP120 pin 1 (square pad, EN) left. Q2 BC557B: pins C-B-E from the square pad. Do not swap U2 and Q2 (same package).",
+                    "TO-92: flat side as the outline. U2 MCP100 pin 1 (square pad, EN) left. Q2 BC557B: pins C-B-E from the square pad. Do not swap U2 and Q2 (same package).",
                     "Check the marking after soldering",
                 ),
                 ("4", "C2", "1 µF, no polarity (tantalum: + to the square pad).", ""),
@@ -617,13 +620,13 @@ P1_5V to A (D1 forward ≈ 0.3 V), REQ to A (D4) and REQ to VBUS (D2) diode beha
 <h2>{t["h"][9]}</h2>
 <ul>
 <li>DSMR P1 Companion Standard 5.0.2 (Netbeheer Nederland, 2016) and 4.2.2 (2014).</li>
-<li>Microchip MCP1825/MCP1825S datasheet (DS22056B); Microchip MCP120/130; Micro One ME6211 datasheet V30; LOLIN C3 Mini v2.1.0 schematic.</li>
+<li>Microchip MCP1825/MCP1825S datasheet (DS22056B); Microchip MCP100/101 (DS11187F); Micro One ME6211 datasheet V30; LOLIN C3 Mini v2.1.0 schematic.</li>
 <li>Repository files: <code>hardware/pcb</code>, <code>hardware/gerbers</code>, <code>hardware/bom</code>, <code>hardware/sim</code>, <code>hardware/docs/verification.md</code>, <code>firmware/sm-esp32c3</code>.</li>
 </ul>
 
 <div class="land"><h2>Appendix A Complete schematic</h2>
 <p>The five panel schematics of chapter 3 joined into one drawing: every net name of the panels is now a wire (A, E, BASE, B, 3V3, EN, RX, DATA, REQ, VBUS, GND).</p>
-<div class="fig">{total_schematic().render()}<div class="cap">Figure A1 - Complete schematic of SmartMeter v3.1.</div></div></div>
+<div class="fig">{total_schematic().render()}<div class="cap">Figure A1 - Complete schematic of SmartMeter v3.1.1.</div></div></div>
 """
 
 
@@ -631,7 +634,7 @@ def body_nl():
     t = T["nl"]
     return f"""
 <h2>{t["h"][0]}</h2>
-<p>Dit document beschrijft de complete hardware van de P1-meterkit <b>SmartMeter v3.1</b>: een kleine print die de P1-poort van een Nederlandse slimme meter uitleest en het
+<p>Dit document beschrijft de complete hardware van de P1-meterkit <b>SmartMeter v3.1.1</b>: een kleine print die de P1-poort van een Nederlandse slimme meter uitleest en het
 telegram via WiFi/MQTT verstuurt met een LOLIN C3 Mini (ESP32-C3). Het vervangt de eerste proof of concept v3.0. Het bevat het ontwerp (schakeling, berekeningen, verificatie),
 de printplaat, de onderdelenlijst en de bestukkingshandleiding met de testprocedure voor het eerste prototype. De firmware staat in <code>firmware/</code>, de behuizing in
 <code>enclosure/</code> van dezelfde repository.</p>
@@ -642,11 +645,11 @@ weerstanden en diodes liggen plat en onder de LOLIN zit niets.</p>
 <h2>{t["h"][1]}</h2>
 <ul>
 <li><b>Meterbedrijf.</b> De meter levert 5 V op RJ12 pin 1 (4,9-5,5 V, tot 250 mA bij DSMR 5; slechts 100 mA bij DSMR 4). D1 beschermt tegen omgekeerde polariteit. Een stroombegrenzer (R1, Q1, Q2) houdt de stroom op 160-230 mA.
-C1 (6800 µF) buffert de zendpieken van WiFi tot 0,35 A. U3 regelt de spanning op C1 af naar 3,3 V voor de 3V3-pin van de LOLIN. De Data Request-pin (pin 2) wordt hoog gemaakt via D4. Pin 2 van J2 geeft het verzoek door aan een tweede apparaat.</li>
+C1 (10 000 µF) buffert de zendpieken van WiFi tot 0,35 A. U3 regelt de spanning op C1 af naar 3,3 V voor de 3V3-pin van de LOLIN. De Data Request-pin (pin 2) wordt hoog gemaakt via D4. Pin 2 van J2 geeft het verzoek door aan een tweede apparaat.</li>
 <li><b>USB-bedrijf.</b> Zonder meter wordt de LOLIN via USB-C gevoed door zijn eigen ME6211-regelaar. D2 voedt de Data Request-pennen vanuit VBUS, zodat ook de meterkant wordt geactiveerd. C1 wordt niet via de begrenzer uit USB geladen;
 hij laadt alleen (tot ongeveer 2,75 V) via de interne diode van U3, begrensd door de regelaar van de LOLIN.</li>
 <li><b>Beide.</b> De hoogste 3,3 V wint; er gaat niets stuk. De status wordt getoond met de WS2812B-led op de LOLIN (IO7).</li>
-<li><b>Bewaker.</b> U2 (MCP120-300) houdt de ESP in reset onder 3,0 V (minimaal 150 ms nadat de voeding goed is), zodat de ESP pas start als C1 geladen is.</li>
+<li><b>Bewaker.</b> U2 (MCP100-300) houdt de ESP in reset onder 3,0 V (minimaal 150 ms nadat de voeding goed is), zodat de ESP pas start als C1 geladen is.</li>
 <li><b>P1-datalijn.</b> De meteruitgang is open collector en geïnverteerd. R3 (2,2 kΩ naar 3,3 V) trekt de lijn op; D3 blokkeert spanningen boven 3,3 V van een meter die niet aan de norm voldoet. De firmware (<code>P1_RX_PIN</code> 10) inverteert de UART.</li>
 </ul>
 
@@ -711,7 +714,7 @@ Slechtste geval = meter 4,9 V, kabel 0,85 Ω, warm (Vbe 0,52 V), C1 −20 %, LDO
                 ),
                 (
                     "Overbrugging",
-                    "Ongeveer 100 ms bij 40 mA nadat de meter wegvalt (6800 µF −20 %)",
+                    "Ongeveer 100 ms bij 40 mA nadat de meter wegvalt (6800 µF −20 %), ca. 150 ms met 10 000 µF −20 %",
                     "Daarna reset U2 de ESP",
                 ),
                 (
@@ -770,7 +773,7 @@ Slechtste geval = meter 4,9 V, kabel 0,85 Ω, warm (Vbe 0,52 V), C1 −20 %, LDO
                 ),
                 (
                     "Bestanden",
-                    "<code>hardware/pcb/smartmeter-v3.1.kicad_pcb</code> (KiCad 7), <code>hardware/gerbers/</code> (7 lagen + 2 boorbestanden)",
+                    "<code>hardware/pcb/smartmeter-v3.1.1.kicad_pcb</code> (KiCad 7), <code>hardware/gerbers/</code> (7 lagen + 2 boorbestanden)",
                 ),
             ],
             ("Eigenschap", "Waarde"),
@@ -783,11 +786,11 @@ Slechtste geval = meter 4,9 V, kabel 0,85 Ω, warm (Vbe 0,52 V), C1 −20 %, LDO
 <div class="fig"><img src="{img("pcb-bottom.png")}"><div class="cap">{
         t["fig_bot"]
     }</div></div></div>
-<p>Silkscreen: boven MNEXT-logo, "SmartMeter v3.1 ESP32-C3", onderdeelaanduidingen en polariteitsmarkeringen. Onder: MNEXT-logo, "P1-Smartmeter v3.1" en "Lectoraat Smart Energy".</p>
+<p>Silkscreen: boven MNEXT-logo, "SmartMeter v3.1.1 ESP32-C3", onderdeelaanduidingen en polariteitsmarkeringen. Onder: MNEXT-logo, "P1-Smartmeter v3.1.1" en "Lectoraat Smart Energy".</p>
 
 <h2>{t["h"][5]}</h2>
 {bom_table("nl")}
-<p>Machineleesbaar: <code>hardware/bom/bom-v3.1.csv</code> (Engels). Bestel van elk onderdeel drie of vier stuks voor de prototypes; alle onderdelen zijn gangbaar (TME, Mouser, Farnell).</p>
+<p>Machineleesbaar: <code>hardware/bom/bom-v3.1.1.csv</code> (Engels). Bestel van elk onderdeel drie of vier stuks voor de prototypes; alle onderdelen zijn gangbaar (TME, Mouser, Farnell).</p>
 
 <h2>{t["h"][6]}</h2>
 <p><b>Gereedschap:</b> soldeerbout (ca. 330 °C), soldeer 0,8 mm, zijsnijtang, multimeter, labvoeding 5 V met stroombegrenzing, USB-stroommeter, pincet.
@@ -804,13 +807,13 @@ Slechtste geval = meter 4,9 V, kabel 0,85 Ω, warm (Vbe 0,52 V), C1 −20 %, LDO
                 (
                     "2",
                     "D3, daarna D1, D2, D4",
-                    "Leg de diodes plat met de <b>streep (K) naar de vierkante pad</b>. D3 is de BAT85 (klein glas), D1/D2/D4 de 1N5817 (zwart, DO-41). Niet verwisselen.",
+                    "Leg de diodes plat met de <b>streep (K) naar de vierkante pad</b>. D1 t/m D4 zijn allemaal de 1N5817 (zwart, DO-41); D1 heeft de bredere steek van 10,16 mm. Niet verwisselen.",
                     "K van D1 aan de rechterkant, K van D2 rechts, K van D4 links; volg de silkscreen",
                 ),
                 (
                     "3",
                     "U2, Q2",
-                    "TO-92: platte kant volgens de omtrek. U2 MCP120 pin 1 (vierkante pad, EN) links. Q2 BC557B: pinnen C-B-E vanaf de vierkante pad. U2 en Q2 niet verwisselen (zelfde behuizing).",
+                    "TO-92: platte kant volgens de omtrek. U2 MCP100 pin 1 (vierkante pad, EN) links. Q2 BC557B: pinnen C-B-E vanaf de vierkante pad. U2 en Q2 niet verwisselen (zelfde behuizing).",
                     "Controleer de opdruk na het solderen",
                 ),
                 (
@@ -914,13 +917,13 @@ P1_5V naar A (D1 in doorlaat ≈ 0,3 V), REQ naar A (D4) en REQ naar VBUS (D2) d
 <h2>{t["h"][9]}</h2>
 <ul>
 <li>DSMR P1 Companion Standard 5.0.2 (Netbeheer Nederland, 2016) en 4.2.2 (2014).</li>
-<li>Microchip MCP1825/MCP1825S-datasheet (DS22056B); Microchip MCP120/130; Micro One ME6211-datasheet V30; schema van de LOLIN C3 Mini v2.1.0.</li>
+<li>Microchip MCP1825/MCP1825S-datasheet (DS22056B); Microchip MCP100/101 (DS11187F); Micro One ME6211-datasheet V30; schema van de LOLIN C3 Mini v2.1.0.</li>
 <li>Bestanden in de repository: <code>hardware/pcb</code>, <code>hardware/gerbers</code>, <code>hardware/bom</code>, <code>hardware/sim</code>, <code>hardware/docs/verification.md</code>, <code>firmware/sm-esp32c3</code>.</li>
 </ul>
 
 <div class="land"><h2>Bijlage A Totaalschema</h2>
 <p>De vijf deelschema's uit hoofdstuk 3 aan elkaar gekoppeld in één tekening: elke netnaam uit de deelschema's is hier een draad (A, E, BASE, B, 3V3, EN, RX, DATA, REQ, VBUS, GND).</p>
-<div class="fig">{total_schematic(T['nl']['sch']).render()}<div class="cap">Figuur A1 - Totaalschema van de SmartMeter v3.1.</div></div></div>
+<div class="fig">{total_schematic(T['nl']['sch']).render()}<div class="cap">Figuur A1 - Totaalschema van de SmartMeter v3.1.1.</div></div></div>
 """
 
 
@@ -978,8 +981,8 @@ def chrome():
 if __name__ == "__main__":
     write_bom_csv()
     for lang in ("en", "nl"):
-        src = f"/tmp/smartmeter-v3.1-hardware-{lang}.html"
-        out = os.path.join(DOCS, f"smartmeter-v3.1-hardware-{lang}.pdf")
+        src = f"/tmp/smartmeter-v3.1.1-hardware-{lang}.html"
+        out = os.path.join(DOCS, f"smartmeter-v3.1.1-hardware-{lang}.pdf")
         open(src, "w").write(page(lang))
         subprocess.run(
             [

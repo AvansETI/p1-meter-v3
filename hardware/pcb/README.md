@@ -1,6 +1,6 @@
-# KiCad board v3.1
+# KiCad board v3.1.1
 
-`smartmeter-v3.1.kicad_pcb` (KiCad 7, 2 layers, 1.6 mm, 66.3 x 47.2 mm). Gerbers: [`../gerbers`](../gerbers). Renders:
+`smartmeter-v3.1.1.kicad_pcb` (KiCad 7, 2 layers, 1.6 mm, 66.3 x 47.2 mm). Gerbers: [`../gerbers`](../gerbers). Renders:
 [`../docs/pcb-top.png`](../docs/pcb-top.png), [`../docs/pcb-bottom.png`](../docs/pcb-bottom.png). The design is described in
 [`../docs/design-notes.md`](../docs/design-notes.md).
 
@@ -12,4 +12,4 @@
 - Export Gerbers: `kicad-cli pcb export gerbers --layers F.Cu,B.Cu,F.Mask,B.Mask,F.Silkscreen,B.Silkscreen,Edge.Cuts` and
   `kicad-cli pcb export drill --format excellon --excellon-separate-th`.
 
-Back silkscreen: MNEXT logo, "P1-Smartmeter v3.1" and "Lectoraat Smart Energy" (readable when the board is turned over). Front: MNEXT logo and "SmartMeter v3.1 ESP32-C3".
+Back silkscreen: MNEXT logo, "P1-Smartmeter v3.1.1" and "Lectoraat Smart Energy" (readable when the board is turned over). Front: MNEXT logo and "SmartMeter v3.1.1 ESP32-C3".

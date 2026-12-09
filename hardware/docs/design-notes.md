@@ -1,8 +1,8 @@
-# v3.1 design notes
+# v3.1.1 design notes
 
 ## Goal
 Fix the USB-only start of v3.0: its 10 000 uF buffer capacitor C1 hung on the VBUS (5V) pin of the LOLIN, so plugging in USB
-charged C1 straight from the host (USB allows about 10 uF). In v3.1 C1 is no longer on VBUS.
+charged C1 straight from the host (USB allows about 10 uF). In v3.1.1 C1 is no longer on VBUS.
 
 ## Topology
 - Meter 5 V -> D1 -> A -> current limiter (R1 3.3 Ohm, Q1 BD140, Q2 BC557, R2) -> B (C1) -> **U3 (MCP1825S-3.3, TO-220)** -> 3V3 pin of the LOLIN.
@@ -10,13 +10,13 @@ charged C1 straight from the host (USB allows about 10 uF). In v3.1 C1 is no lon
 - USB only: the ME6211 on the LOLIN powers the ESP from VBUS. D2 (VBUS -> REQ) feeds the Data Request pins, so USB does not charge C1
   through the limiter. C1 charges only through the body diode of U3 up to about 2.75 V; the USB current is limited by the ME6211.
 - Data Request pins (J1/J2 pin 2) form net REQ: fed from A through D4 and from VBUS through D2 (DSMR: 4.0-5.5 V, 4-10 mA).
-- U2 (MCP120, 3.0 V) holds the ESP in reset while 3V3 is low; R3/D3 pull the inverted P1 data line to RX (GPIO10).
+- U2 (MCP100-300, trip 2.85-3.0 V, push-pull; MCP120-300 open drain also fits) holds the ESP in reset while 3V3 is low; R3/D3 pull the inverted P1 data line to RX (GPIO10).
 - Status: the WS2812B on the LOLIN (IO7). The external RGB led of v3.0 was dropped (IO3/IO1/IO0 are free).
 
 ## Decisions
-- C1 stays at most 10 000 uF; the BOM has 6800 uF (16 x 25 mm), the board has room for 18 x 35.5 mm. The can lies flat (leads bent).
+- C1 stays at most 10 000 uF; the BOM has 10 000 uF (Panasonic EEUFC1A103, 18 x 35.5 mm; changed from 6800 uF on 2026-12-09 because no 6800 uF type was orderable per piece), the footprint takes 18 x 35.5 mm. The can lies flat (leads bent).
 - Resistors and diodes lie flat; nothing sits under the LOLIN module (about 8 mm free below it, flat underside).
-- D1, D2, D4 are all 1N5817; D3 is a BAT85 (signal diode, low leakage).
+- D1-D4 are all 1N5817 (D3 changed from BAT85 on 2026-12-09: BAT85 not orderable at Farnell; D3 footprint is now DO-41, drill 1.1 mm).
 - Board size, holes, RJ12 sockets and LOLIN position are unchanged from v3.0.
 
 ## Rejected options
