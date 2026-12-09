@@ -502,6 +502,12 @@ function row(tb,k,v,u){
  a.textContent=k;b.textContent=v+(u&&v!=='-'?' '+u:'');b.className='num';
  tr.appendChild(a);tr.appendChild(b);tb.appendChild(tr);
 }
+var REPO='https://github.com/AvansETI/p1-meter-v3/releases';
+function notesUrl(v,ch){
+ if(!v||v==='-')return '';
+ if(ch==='beta')return REPO;
+ return /^[0-9]{4}\.[0-9]{1,2}\.[0-9]+$/.test(v)?REPO+'/tag/'+v:REPO+'/latest';
+}
 function showData(d){
  var tb=$('dtab').tBodies[0];tb.textContent='';
  DT.forEach(function(r){var a=d[r[0]];row(tb,r[1],a&&a.length?a[a.length-1]:'-',r[2])});
@@ -510,6 +516,9 @@ function showData(d){
  row(tb,'DSMR version',dv&&dv!=='-'?'DSMR '+(dv.length===2?dv.charAt(0)+'.'+dv.charAt(1):dv):none,'');
  row(tb,'DSMR timestamp',dt&&dt!=='-'?dt:none,'');
  row(tb,'Firmware',(d.firmware_version||'-')+(d.ota&&d.ota.channel?' ('+d.ota.channel+' channel)':''),'');
+ var nu=notesUrl(d.firmware_version,d.ota&&d.ota.channel);
+ if(nu){var fa=document.createElement('a');fa.href=nu;fa.target='_blank';fa.rel='noopener noreferrer';fa.textContent='Release notes';
+  var fc=tb.lastChild.lastChild;fc.appendChild(document.createTextNode(' '));fc.appendChild(fa)}
  row(tb,'Kit time',d.timestamp?d.timestamp.replace('T',' '):'not synchronised','');
 }
 var lastLog=null;
