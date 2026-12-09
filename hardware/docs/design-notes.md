@@ -14,7 +14,7 @@ charged C1 straight from the host (USB allows about 10 uF). In v3.1.1 C1 is no l
 - Status: the WS2812B on the LOLIN (IO7). The external RGB led of v3.0 was dropped (IO3/IO1/IO0 are free).
 
 ## Decisions
-- C1 stays at most 10 000 uF; the BOM has 6800 uF (16 x 25 mm), the board has room for 18 x 35.5 mm. The can lies flat (leads bent).
+- C1 stays at most 10 000 uF; the BOM has 10 000 uF (Panasonic EEUFC1A103, 18 x 35.5 mm; changed from 6800 uF on 2026-12-09 because no 6800 uF type was orderable per piece), the footprint takes 18 x 35.5 mm. The can lies flat (leads bent).
 - Resistors and diodes lie flat; nothing sits under the LOLIN module (about 8 mm free below it, flat underside).
 - D1-D4 are all 1N5817 (D3 changed from BAT85 on 2026-12-09: BAT85 not orderable at Farnell; D3 footprint is now DO-41, drill 1.1 mm).
 - Board size, holes, RJ12 sockets and LOLIN position are unchanged from v3.0.

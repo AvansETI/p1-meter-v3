@@ -162,16 +162,16 @@ BOM = [
     (
         "C1",
         1,
-        ("6800 uF 10 V 105 C low-ESR", "6800 uF 10 V 105 C low-ESR"),
+        ("10 000 uF 10 V 105 C low-ESR", "10 000 uF 10 V 105 C low-ESR"),
         (
-            "Radial 16 x 25 mm, 7.5 mm pitch, lying (leads bent 90 degrees)",
-            "Radiaal 16 x 25 mm, steek 7,5 mm, liggend (pootjes 90 graden omgebogen)",
+            "Radial 18 x 35.5 mm, 7.5 mm pitch, lying (leads bent 90 degrees)",
+            "Radiaal 18 x 35,5 mm, steek 7,5 mm, liggend (pootjes 90 graden omgebogen)",
         ),
-        "Panasonic EEUFC1A682S (Farnell 3347109)",
-        "Panasonic EEU-FK1A682, Rubycon 10YXJ6800M16X25",
+        "Panasonic EEUFC1A103 (Farnell 9692010)",
+        "Nichicon UPS1A103MHD; 6800 uF (16 x 25 mm): Panasonic EEU-FK1A682, Rubycon 10YXJ6800M16X25",
         (
-            "The FC series is about 31.5 mm tall; check that it fits the lying footprint. The board has room for 10 000 uF up to 18 x 35.5 mm (e.g. Panasonic EEU-FC1A103, Nichicon UPS1A103MHD); + = square pad, - on the side of the stripe",
-            "De FC-serie is ca. 31,5 mm hoog; controleer of hij op de liggende footprint past. De print heeft ruimte voor 10 000 uF tot 18 x 35,5 mm (bijv. Panasonic EEU-FC1A103, Nichicon UPS1A103MHD); + = vierkante pad, - aan de kant van de streep",
+            "10 000 uF is the maximum for this design; + = square pad, - on the side of the stripe",
+            "10 000 uF is het maximum voor dit ontwerp; + = vierkante pad, - aan de kant van de streep",
         ),
     ),
     (
@@ -356,7 +356,7 @@ net (REQ), the external RGB led was dropped (the WS2812B on the LOLIN is used), 
 <h2>{t["h"][1]}</h2>
 <ul>
 <li><b>Meter mode.</b> The meter supplies 5 V on RJ12 pin 1 (4.9-5.5 V, up to 250 mA for DSMR 5; only 100 mA for DSMR 4). D1 protects against reverse polarity.
-A current limiter (R1, Q1, Q2) holds the current at 160-230 mA. C1 (6800 µF) buffers the WiFi transmit bursts of up to 0.35 A. U3 regulates the voltage on C1 down to 3.3 V
+A current limiter (R1, Q1, Q2) holds the current at 160-230 mA. C1 (10 000 µF) buffers the WiFi transmit bursts of up to 0.35 A. U3 regulates the voltage on C1 down to 3.3 V
 for the 3V3 pin of the LOLIN. The Data Request pin (pin 2) is raised through D4. Pin 2 of J2 passes the request to a second device.</li>
 <li><b>USB mode.</b> Without meter the LOLIN is powered through USB-C by its own ME6211 regulator. D2 feeds the Data Request pins from VBUS, so that the meter side is
 also activated. C1 is not charged from USB through the limiter; it only charges (to about 2.75 V) through the body diode of U3, limited by the regulator of the LOLIN.</li>
@@ -645,7 +645,7 @@ weerstanden en diodes liggen plat en onder de LOLIN zit niets.</p>
 <h2>{t["h"][1]}</h2>
 <ul>
 <li><b>Meterbedrijf.</b> De meter levert 5 V op RJ12 pin 1 (4,9-5,5 V, tot 250 mA bij DSMR 5; slechts 100 mA bij DSMR 4). D1 beschermt tegen omgekeerde polariteit. Een stroombegrenzer (R1, Q1, Q2) houdt de stroom op 160-230 mA.
-C1 (6800 µF) buffert de zendpieken van WiFi tot 0,35 A. U3 regelt de spanning op C1 af naar 3,3 V voor de 3V3-pin van de LOLIN. De Data Request-pin (pin 2) wordt hoog gemaakt via D4. Pin 2 van J2 geeft het verzoek door aan een tweede apparaat.</li>
+C1 (10 000 µF) buffert de zendpieken van WiFi tot 0,35 A. U3 regelt de spanning op C1 af naar 3,3 V voor de 3V3-pin van de LOLIN. De Data Request-pin (pin 2) wordt hoog gemaakt via D4. Pin 2 van J2 geeft het verzoek door aan een tweede apparaat.</li>
 <li><b>USB-bedrijf.</b> Zonder meter wordt de LOLIN via USB-C gevoed door zijn eigen ME6211-regelaar. D2 voedt de Data Request-pennen vanuit VBUS, zodat ook de meterkant wordt geactiveerd. C1 wordt niet via de begrenzer uit USB geladen;
 hij laadt alleen (tot ongeveer 2,75 V) via de interne diode van U3, begrensd door de regelaar van de LOLIN.</li>
 <li><b>Beide.</b> De hoogste 3,3 V wint; er gaat niets stuk. De status wordt getoond met de WS2812B-led op de LOLIN (IO7).</li>

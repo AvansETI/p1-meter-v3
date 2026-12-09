@@ -29,9 +29,9 @@ The model parameters (body diode 0.55 V + 0.3 ohm, foldback shape between 70 mA 
 - BD140 at a continuous short on B: 0.7-1.2 W, about 70-120 K above ambient (free air): fine in operation, too hot in a long short (same as v3).
 - U3: 0.25-0.39 W at the 0.35 A burst, +15-23 K; average 0.04-0.07 W.
 - Diodes: D1-D4 = 1N5817 (1 A). Data Request level: A - Vf(D4, 10 mA ~0.2 V) = about 4.3-4.5 V in meter mode, VBUS - 0.2 V = 4.8 V on USB.
-- C1: BOM 6800 uF (16 x 25 mm); the footprint reserves room for 10 000 uF up to 18 x 35,5 mm.
+- C1: BOM 10 000 uF (18 x 35.5 mm, footprint courtyard 18.6 x 36.1 mm); 6800 uF (16 x 25 mm) also works, margin 0.06 V against 0.2 V with 10 000 uF.
 - Tracks: all power tracks 0.5-0.8 mm (1.5-2 A at 10 K); signals 0.3 mm (1 A).
-- C1 hold-up after the meter drops out: about 100 ms (6800 uF -20 %, 40 mA).
+- C1 hold-up after the meter drops out: about 100 ms with 6800 uF -20 %, about 150 ms with 10 000 uF -20 % (40 mA).
 
 ## Checked against the sources (2026-12-02)
 - **Data Request level** (DSMR P1 companion standard 5.0.2, par. 5.7.1 and table 5.8; 4.2.2 table 4-1): HIGH 4.0-5.5 V, 4-10 mA, never pulled
