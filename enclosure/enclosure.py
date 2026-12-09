@@ -7,6 +7,7 @@ Local frame: x right from the left board edge, y up from the bottom edge, z up f
 import json, os
 from shapely.geometry import Polygon as SPoly
 from shapely.geometry.polygon import orient
+from shapely.affinity import translate
 from shapely.ops import unary_union
 from build123d import *
 
@@ -45,7 +46,7 @@ PIN_D, PIN_UP = 3.0, 3.0           # locating pin in the 3.2 mm hole, height abo
 PILLAR_D = 5.6
 PRELOAD = 0.3                        # pillars end this far INTO the board top: no play (lid floats on the snap window slack)
 ENGR = 0.6                           # engraving depth of logo and texts
-LOGO_POS, LOGO_SCALE, LOGO_BOLD = (3.5, 31.5), 2.4, 0.25   # logo scale; LOGO_BOLD thickens every stroke by this much per side
+LOGO_Y, LOGO_SCALE, LOGO_BOLD = 25.5, 2.4, 0.25    # logo bottom edge (local y), centred in x;   # logo scale; LOGO_BOLD thickens every stroke by this much per side
 
 x_min, x_max = -CL - USB_EXTRA, W + CL
 y_min, y_max = -CL, H + CL
@@ -110,16 +111,19 @@ def lid():
     # engraved branding (readable from above): MNEXT logo (from the PCB), project and group name
     lg = B["logo"]
     lx0 = min(x for poly in lg for x, _ in poly); ly0 = min(y for poly in lg for _, y in poly)
-    shapes = unary_union([SPoly([(LOGO_POS[0] + (x - lx0) * LOGO_SCALE, LOGO_POS[1] + (y - ly0) * LOGO_SCALE) for x, y in poly])
+    shapes = unary_union([SPoly([((x - lx0) * LOGO_SCALE, (y - ly0) * LOGO_SCALE) for x, y in poly])
                           .buffer(LOGO_BOLD, join_style=2, mitre_limit=2.0) for poly in lg])
+    sx0, sy0, sx1, sy1 = shapes.bounds
+    shapes = translate(shapes, cx - (sx0 + sx1) / 2, LOGO_Y - sy0)   # centred on the lid
     for g in getattr(shapes, "geoms", [shapes]):
         g = orient(g, 1.0)   # counter-clockwise outline so the face normal points up and the extrusion goes up
         face = Polygon(*list(g.exterior.coords)[:-1], align=None)
         for hole in g.interiors:
             face -= Polygon(*list(hole.coords)[:-1], align=None)
         p -= Pos(0, 0, z1 - ENGR) * extrude(face, ENGR + 0.01)
-    for txt, size, (tx, ty) in (("P1-Smartmeter", 3.6, (29.0, 40.0)), ("Lectoraat Smart Energy", 2.6, (29.0, 35.0))):
+    for txt, size, ty in (("P1-Smartmeter", 5.0, 17.5), ("Lectoraat Smart Energy", 3.6, 11.5)):   # centred, below the logo
         sk = Text(txt, size, font="DejaVu Sans", font_style=FontStyle.BOLD, align=(Align.MIN, Align.MIN))
+        tx = cx - sk.bounding_box().size.X / 2 - sk.bounding_box().min.X
         p -= Pos(tx, ty, z1 - ENGR) * extrude(sk, ENGR + 0.01)
     return p
 
