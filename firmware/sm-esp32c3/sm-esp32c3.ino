@@ -114,6 +114,9 @@
 // Meter identifiers are removed from the published telegram (#99)
 #include "P1Mask.h"
 
+// 20 s means of the instantaneous values in the published telegram (#100)
+#include "P1Average.h"
+
 // MQTT over TLS (#76)
 #include "MqttTls.h"
 #include "esp_crt_bundle.h"
@@ -347,6 +350,11 @@ char p1ScanResult[8] = "";                          // "found" or "none" of the 
 bool p1ScanAuto = false;                            // The running search is the automatic one (no baud rate set)
 bool p1AutoScanRan = false;                         // An automatic run has started since the baud rate was emptied
 uint32_t p1AutoScanStartMs = 0;                     // Start of the last automatic run
+#define P1_CRC_REPORT_MS 86400000UL                        // One CRC error warning per 24 h
+uint32_t p1CrcReportMs = 0;                            // millis() of the last report (0 = start)
+uint32_t p1CrcReportErrors = 0;                        // Wrong-CRC count at the last report
+uint32_t p1CrcReportTelegrams = 0;                     // Telegram count at the last report
+P1Average p1Average;                                   // Window of telegrams since the last publish attempt (#100)
 uint32_t p1TelegramCount = 0;                       // Telegrams received since start
 char p1MeterCode[WEB_METER_CODE_SIZE] = "";         // Manufacturer id from the identification line, e.g. "ISk"
 char p1MeterModel[WEB_METER_MODEL_SIZE] = "";       // e.g. "ME382-1003"
@@ -918,6 +926,19 @@ Version :      DMK, Initial code
     p1LastTelegramMs = millis();
     p1TelegramSeen = true;
     p1TelegramCount++;
+    p1Average.push(p1_buf);
+    // CRC errors are common on some meters (up to 40 % of the telegrams): one warning per 24 h with the counts
+    // of that period instead of one per error. Counts only, no telegram content.
+    if( millis() - p1CrcReportMs >= P1_CRC_REPORT_MS ) {
+      uint32_t errors = p1Average.wrongCrcCount() - p1CrcReportErrors;
+      uint32_t telegrams = p1TelegramCount - p1CrcReportTelegrams;
+      if( errors > 0 ) {
+        smLog(SM_LOG_WARNING, "P1 telegram CRC errors in the last 24 h: %u of %u telegrams", (unsigned) errors, (unsigned) telegrams);
+      }
+      p1CrcReportMs = millis();
+      p1CrcReportErrors = p1Average.wrongCrcCount();
+      p1CrcReportTelegrams = p1TelegramCount;
+    }
     if( p1ScanActive ) p1ScanFound();
     else if( app_config.p1_baudrate[0] == '\0' ) p1SaveDefaultBaud();
     webParseMeterIdent(p1_buf, p1MeterCode, p1MeterModel);
@@ -2087,10 +2108,17 @@ void mqtt_heartbeat(void) {
     if( p1_time != 0 ) {
       datagram["timestamp"] = p1_time;
     }
-    // The published telegram has no meter identifiers; p1_buf stays complete for the local users.
-    // When masking fails the unmasked telegram is never published.
+    // The published telegram holds the 20 s means of the instantaneous values (#100) and has no meter
+    // identifiers (#99); p1_buf stays complete for the local users. Without a sample in the window
+    // the last telegram is published unchanged. The unmasked telegram is never published.
+    static char p1_averaged[P1_MAX_DATAGRAM_SIZE];
     static char p1_masked[P1_MAX_DATAGRAM_SIZE];
-    if( p1MaskIds(p1_buf, p1_masked, sizeof(p1_masked)) == 0 ) {
+    const char *p1_source = p1_buf;
+    if( p1Average.hasWindow() && p1Average.build(p1_averaged, sizeof(p1_averaged)) > 0 ) {
+      p1_source = p1_averaged;
+    }
+    p1Average.reset(); // every publish attempt starts a new window, success or not
+    if( p1MaskIds(p1_source, p1_masked, sizeof(p1_masked)) == 0 ) {
       smLog(SM_LOG_ERROR, "MQTT publish skipped, telegram could not be masked");
       raiseEvent(EV_IDLE);
       return;
@@ -2426,6 +2454,7 @@ void handleApiStatus() {
   p1Status["baud"] = p1EffectiveBaud();
   p1Status["baud_set"] = ( app_config.p1_baudrate[0] != '\0' );
   p1Status["telegrams"] = p1TelegramCount;
+  if( p1Average.crcSeen() ) p1Status["crc_errors"] = p1Average.wrongCrcCount(); // absent: meter sends no CRC
   p1Status["connected"] = webP1MeterConnected(p1TelegramSeen, millis() - p1LastTelegramMs, P1_SILENCE_WARNING_MS);
   JsonObject scan = p1Status["scan"].to<JsonObject>();
   scan["active"] = p1ScanActive;

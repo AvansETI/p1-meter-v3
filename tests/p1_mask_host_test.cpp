@@ -15,7 +15,7 @@ static int failed = 0;
 static std::string withCrc(const std::string &body)
 {
   char hex[8];
-  snprintf(hex, sizeof(hex), "%04X", p1MaskCrc16(body.c_str(), body.size()));
+  snprintf(hex, sizeof(hex), "%04X", p1Crc16(body.c_str(), body.size()));
   return body + hex + (body.find("\r\n") != std::string::npos ? "\r\n" : "\n");
 }
 
@@ -40,7 +40,7 @@ static bool crcValid(const std::string &t)
   size_t bang = t.rfind('!');
   if( bang == std::string::npos || t.size() < bang + 5 ) return false;
   char hex[8];
-  snprintf(hex, sizeof(hex), "%04X", p1MaskCrc16(t.c_str(), bang + 1));
+  snprintf(hex, sizeof(hex), "%04X", p1Crc16(t.c_str(), bang + 1));
   return t.compare(bang + 1, 4, hex) == 0;
 }
 
@@ -57,7 +57,7 @@ static std::string dsmr5Body(bool crlf)
 
 static void testCrcRoutine()
 {
-  CHECK(p1MaskCrc16("123456789", 9) == 0xBB3D);
+  CHECK(p1Crc16("123456789", 9) == 0xBB3D);
 }
 
 static void testDsmr5()
