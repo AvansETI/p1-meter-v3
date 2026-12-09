@@ -37,6 +37,7 @@ canvas{width:100%;height:150px;display:block}
 .cap{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.85em;color:var(--mut);margin-top:2px}
 .cap i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
 .msg{min-height:1.2em;margin-top:6px;font-size:.9em}
+.note{margin-top:6px;font-size:.9em}
 .msg.err{color:var(--bad)}.msg.ok{color:var(--ok)}
 .hide{display:none}
 .row{display:flex;gap:6px;align-items:center}
@@ -79,7 +80,7 @@ td.lv{white-space:nowrap}
 <h3>Device</h3>
 <dl>
 <dt>Emon ID</dt><dd><span id="sig">-</span> <button class="sec" id="copy" type="button">Copy</button></dd>
-<dt>Firmware</dt><dd id="fw">-</dd>
+<dt>Firmware</dt><dd><span id="fw">-</span> <a id="fwn" href="#" target="_blank" rel="noopener noreferrer" hidden>Release notes</a></dd>
 <dt>Uptime</dt><dd id="up">-</dd>
 </dl>
 <button class="sec" id="restart" type="button">Restart</button>
@@ -243,7 +244,7 @@ td.lv{white-space:nowrap}
 <label><input id="uen" type="checkbox">Automatic updates</label>
 <label for="uch">Release channel</label>
 <select id="uch"><option value="stable">stable</option><option value="beta">beta</option></select>
-<div id="betaw" class="msg" hidden>A beta is a test version, not yet approved as a release. With an unstable build the kit may stop working and must then be flashed again over USB.</div>
+<div id="betaw" class="note" hidden>A beta is a test version, not yet approved as a release. With an unstable build the kit may stop working and must then be flashed again over USB.</div>
 <button type="submit">Save updates</button>
 <div class="msg"></div>
 </form>
@@ -267,6 +268,8 @@ td.lv{white-space:nowrap}
 var $=function(i){return document.getElementById(i)};
 var csrf='',sess={password_set:false,logged_in:false},clockBase=null,clockAt=0,tzShift=0,nextAt=null,tgAt=null,tgBaudSet=false;
 $('uch').addEventListener('change',function(){$('betaw').hidden=this.value!='beta'});
+// Editing a field after a save: the old "Saved." no longer applies (it stays 60 s otherwise)
+['input','change'].forEach(function(ev){document.addEventListener(ev,function(e){var f=e.target.closest&&e.target.closest('form');if(!f)return;var m=f.querySelector('.msg.ok');if(m)setMsg(m,'',true)})});
 function txt(id,t){$(id).textContent=t}
 function tlsLine(m){
   if(!m.tls)return;
@@ -284,6 +287,10 @@ function tlsToggle(on,port,wrap){
   wrap.classList.toggle('hide',!on);
 }
 function num(v,u){return v===null||v===undefined?'-':v+(u||'')}
+// Uptime ticks every second between two status polls
+var upBase=null,upAt=0;
+function showUp(){if(upBase!==null)txt('up',dur(upBase+Math.floor((Date.now()-upAt)/1000)))}
+setInterval(showUp,1000);
 function dur(s){
  if(s===null||s===undefined)return '-';
  var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
@@ -350,7 +357,7 @@ function status(){
   (s.tcp.list||[]).forEach(function(ip){var tr=document.createElement('tr'),td=document.createElement('td');td.textContent=ip;tr.appendChild(td);ct.appendChild(tr)});
   if(!(s.tcp.list||[]).length){var tr=document.createElement('tr'),td=document.createElement('td');td.textContent='No client connected';tr.appendChild(td);ct.appendChild(tr)}
   var sc=s.p1.scan;
-  $('scan').disabled=s.p1.connected||sc.active;
+  $('scan').disabled=sc.active;$('scan').classList.toggle('hide',!!s.p1.connected);
   if(sc.active)setMsg($('scanmsg'),(sc.auto?'Searching automatically (no baud rate set)... listening':'Searching... listening')+' at '+sc.baud+' baud ('+(sc.baud==9600?'DSMR 2 and 3':'DSMR 4 and 5')+'), step '+sc.step+' of '+sc.steps,true);
   else if(sc.result==='found'&&scanWatch){scanWatch=false;setMsg($('scanmsg'),'Meter found at '+s.p1.baud+' baud and saved.',true)}
   else if(sc.result==='none'&&scanWatch){scanWatch=false;setMsg($('scanmsg'),'No meter found at 9600 or 115200 baud. Check the cable and that the P1 port of the meter is enabled.',false)}
@@ -358,7 +365,8 @@ function status(){
   if(fwSeen!==null&&s.firmware!==fwSeen){location.reload();return}
   fwSeen=s.firmware;
   txt('fw',s.firmware);
-  txt('up',dur(s.uptime_s));
+  var nu=notesUrl(s.firmware,s.ota.channel);$('fwn').hidden=!nu;if(nu)$('fwn').href=nu;
+  upBase=s.uptime_s;upAt=Date.now();showUp();
   var t=s.time;
   txt('tsync',(t.synced?'synchronised':'not synchronised')+(t.zone?', zone '+t.zone:'')+', last sync '+(t.last_sync?t.last_sync.replace('T',' '):'never')+(t.last_offset_ms===null?'':' (offset '+t.last_offset_ms+' ms)'));
   txt('ota',(s.ota.enabled?'automatic updates on':'automatic updates off')+(/^downloading/.test(s.ota.state)?'':', '+s.ota.state)); // The download progress is shown under the buttons
@@ -516,9 +524,6 @@ function showData(d){
  row(tb,'DSMR version',dv&&dv!=='-'?'DSMR '+(dv.length===2?dv.charAt(0)+'.'+dv.charAt(1):dv):none,'');
  row(tb,'DSMR timestamp',dt&&dt!=='-'?dt:none,'');
  row(tb,'Firmware',(d.firmware_version||'-')+(d.ota&&d.ota.channel?' ('+d.ota.channel+' channel)':''),'');
- var nu=notesUrl(d.firmware_version,d.ota&&d.ota.channel);
- if(nu){var fa=document.createElement('a');fa.href=nu;fa.target='_blank';fa.rel='noopener noreferrer';fa.textContent='Release notes';
-  var fc=tb.lastChild.lastChild;fc.appendChild(document.createTextNode(' '));fc.appendChild(fa)}
  row(tb,'Kit time',d.timestamp?d.timestamp.replace('T',' '):'not synchronised','');
 }
 var lastLog=null;
@@ -584,11 +589,25 @@ function result(el,r,okText){
  if(r.retry_after)t+=' (retry in '+r.retry_after+' s)';
  setMsg(el,t,false);return false;
 }
+// dirty:begin
+// Save buttons are only enabled when the form differs from the stored state (#112)
+var DIRTY=['fWifi','fMqtt','fP1','fLog','fTcp','fDns','fUpd'],base={};
+function snap(f){return [].map.call(f.querySelectorAll('input,select'),function(e){return e.type==='checkbox'?(e.checked?'1':'0'):e.value}).join('\u0001')}
+function isDirty(b,c){return b!==c}
+function subBtn(f){return f.querySelector('button[type=submit]')}
+function refreshDirty(f){if(DIRTY.indexOf(f.id)<0)return;subBtn(f).disabled=!isDirty(base[f.id],snap(f))}
+function rebase(){DIRTY.forEach(function(id){var f=$(id);base[id]=snap(f);subBtn(f).disabled=true})}
+['input','change','focusout'].forEach(function(ev){document.addEventListener(ev,function(e){var f=e.target.closest&&e.target.closest('form');if(f)refreshDirty(f)})});
+// dirty:end
 function post(form,url,body,okText,after){
- var el=msgOf(form);setMsg(el,'Saving...',true);
+ var el=msgOf(form),dirty=DIRTY.indexOf(form.id)>=0,btn=dirty?subBtn(form):null;
+ setMsg(el,'Saving...',true);if(btn)btn.disabled=true;
  return api('POST',url,body).then(function(r){
-  if(result(el,r,okText)&&after)after(r);
- }).catch(function(){setMsg(el,'No connection to the meter.',false)});
+  if(result(el,r,okText)){
+   if(after)after(r);
+   if(dirty){base[form.id]=snap(form);btn.disabled=true}
+  }else if(dirty)refreshDirty(form);
+ }).catch(function(){setMsg(el,'No connection to the meter.',false);if(dirty)refreshDirty(form)});
 }
 
 function showSettings(){
@@ -619,6 +638,7 @@ function loadSettings(){
   $('llevelset').value=s.log?s.log.level:'warning';
   $('tport').value=s.tcp.port;$('dns1').value=s.dns.primary;$('dns2').value=s.dns.secondary;
   $('uen').checked=s.updates.enabled;$('uch').value=s.updates.channel;$('betaw').hidden=$('uch').value!='beta';
+  rebase();
  }).catch(function(){});
 }
 
@@ -636,6 +656,7 @@ function lockCountdown(n){
 }
 
 function init(){
+ rebase();
  buildCharts();
  $('copy').onclick=function(){
   var t=$('sig').textContent,b=$('copy');
