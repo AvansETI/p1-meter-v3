@@ -79,7 +79,7 @@ td.lv{white-space:nowrap}
 <h3>Device</h3>
 <dl>
 <dt>Emon ID</dt><dd><span id="sig">-</span> <button class="sec" id="copy" type="button">Copy</button></dd>
-<dt>Firmware</dt><dd id="fw">-</dd>
+<dt>Firmware</dt><dd><span id="fw">-</span> <a id="fwn" href="#" target="_blank" rel="noopener noreferrer" hidden>Release notes</a></dd>
 <dt>Uptime</dt><dd id="up">-</dd>
 </dl>
 <button class="sec" id="restart" type="button">Restart</button>
@@ -358,6 +358,7 @@ function status(){
   if(fwSeen!==null&&s.firmware!==fwSeen){location.reload();return}
   fwSeen=s.firmware;
   txt('fw',s.firmware);
+  var nu=notesUrl(s.firmware,s.ota.channel);$('fwn').hidden=!nu;if(nu)$('fwn').href=nu;
   txt('up',dur(s.uptime_s));
   var t=s.time;
   txt('tsync',(t.synced?'synchronised':'not synchronised')+(t.zone?', zone '+t.zone:'')+', last sync '+(t.last_sync?t.last_sync.replace('T',' '):'never')+(t.last_offset_ms===null?'':' (offset '+t.last_offset_ms+' ms)'));
@@ -516,9 +517,6 @@ function showData(d){
  row(tb,'DSMR version',dv&&dv!=='-'?'DSMR '+(dv.length===2?dv.charAt(0)+'.'+dv.charAt(1):dv):none,'');
  row(tb,'DSMR timestamp',dt&&dt!=='-'?dt:none,'');
  row(tb,'Firmware',(d.firmware_version||'-')+(d.ota&&d.ota.channel?' ('+d.ota.channel+' channel)':''),'');
- var nu=notesUrl(d.firmware_version,d.ota&&d.ota.channel);
- if(nu){var fa=document.createElement('a');fa.href=nu;fa.target='_blank';fa.rel='noopener noreferrer';fa.textContent='Release notes';
-  var fc=tb.lastChild.lastChild;fc.appendChild(document.createTextNode(' '));fc.appendChild(fa)}
  row(tb,'Kit time',d.timestamp?d.timestamp.replace('T',' '):'not synchronised','');
 }
 var lastLog=null;

@@ -12,6 +12,9 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Fixed
+- The "Release notes" link sat in the Meter data table instead of the Status section; it now stands next to the firmware version under Status (#109).
+
 ## [2026.12.12b11] - 2026-12-09
 
 ### Added
