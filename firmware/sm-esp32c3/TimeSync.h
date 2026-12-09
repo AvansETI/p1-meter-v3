@@ -13,10 +13,11 @@
 #include <math.h>
 
 #define TIMESYNC_INTERVAL_MIN_S     300UL
-#define TIMESYNC_INTERVAL_MAX_S     3600UL
-#define TIMESYNC_TARGET_S           2.0     // Offset that may build up between two syncs
+#define TIMESYNC_INTERVAL_MAX_S     21600UL
+#define TIMESYNC_FIRST_INTERVAL_S   900UL   // Until the drift is known (first drift estimate needs >= 300 s)
+#define TIMESYNC_TARGET_S           1.0     // Offset that may build up between two syncs
 #define TIMESYNC_MIN_DRIFT_PPM      5.0
-#define TIMESYNC_MAX_AGE_S          (6UL * 3600UL)
+#define TIMESYNC_MAX_AGE_S          (8UL * 3600UL)
 #define TIMESYNC_ERROR_BOUND_S      4.0     // 1 s under the 5 s requirement
 #define TIMESYNC_MIN_AGE_DRIFT_PPM  50.0
 #define TIMESYNC_BACKOFF_BASE_S     5UL
@@ -39,6 +40,14 @@ inline uint32_t timeSyncJitter(uint32_t seconds, uint32_t random)
 {
   uint32_t span = seconds / 10;
   return seconds - span + random % (2 * span + 1);
+}
+
+// Next interval: drift based (a short fixed one while the drift is unknown), with jitter, never above TIMESYNC_INTERVAL_MAX_S
+inline uint32_t timeSyncNextIntervalSeconds(bool driftKnown, double driftPpm, uint32_t random)
+{
+  uint32_t base = driftKnown ? timeSyncIntervalSeconds(driftPpm) : TIMESYNC_FIRST_INTERVAL_S;
+  uint32_t s = timeSyncJitter(base, random);
+  return ( s > TIMESYNC_INTERVAL_MAX_S ) ? TIMESYNC_INTERVAL_MAX_S : s;
 }
 
 // Longest time since the last good sync for which the time still counts as synchronised

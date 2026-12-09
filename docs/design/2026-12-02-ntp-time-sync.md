@@ -22,8 +22,9 @@ interval, a real "synchronised" state, retry/backoff, time zone, and local times
 
 - At each sync: `drift_ppm = offset / seconds_since_previous_sync * 1e6` (only when the previous sync was a
   successful one, no step in between), smoothed (EMA 0.5), kept in RAM. Logged at info with the offset (#11).
-- `interval = clamp(2 s / max(|drift_ppm|, 5 ppm), 300 s, 3600 s)`, then ±10 % random jitter. Typical C3 drift
-  (tens of ppm) gives 3600 s. Real drift of 100 ppm gives 1200 s; of 400 ppm gives the 300 s floor.
+- `interval = clamp(1 s / max(|drift_ppm|, 5 ppm), 300 s, 21600 s)`, then ±10 % random jitter, never above 6 h
+  (changed in #104, see `2026-12-09-ntp-interval.md`). Typical C3 drift (tens of ppm) gives 6 h. Real drift of
+  100 ppm gives 10 000 s; of 400 ppm 2500 s.
 - `|offset| > 2 s` at a sync: one extra confirming sync after 10 s and the drift estimate is taken from this
   offset, so the interval shortens immediately. (An offset can only be seen at a sync; there is no way to
   trigger earlier.)
@@ -34,7 +35,7 @@ interval, a real "synchronised" state, retry/backoff, time zone, and local times
 
 - A sync attempt that gets no answer within 5 s counts as failed (changed from 30 s in 2026.12.5): warning in the log,
   switch to the next server, retry after `min(5 s * 2^n, 300 s)` (+jitter); `n` resets on success.
-- `synced = last_sync_ok && age <= max_age`, with `max_age = min(6 h, 4 s / max(drift_ppm, 50 ppm))`
+- `synced = last_sync_ok && age <= max_age`, with `max_age = min(8 h, 4 s / max(drift_ppm, 50 ppm))`
   (margin 1 s under the 5 s requirement). Not synced at boot until the first success. Going unsynced and
   becoming synced again are logged. The compile-time/zero-clock check stays as an extra guard, but is no longer
   the only criterion.

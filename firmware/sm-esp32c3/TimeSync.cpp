@@ -39,7 +39,7 @@ static volatile uint32_t hookUnix = 0;      // UTC s at the last sync, after the
 static volatile int64_t hookMonoUs = 0;     // esp_timer time of the last sync, 0 = none
 static volatile float driftPpm = 0;
 static volatile bool driftKnown = false;
-static volatile uint32_t intervalS = TIMESYNC_INTERVAL_MAX_S;
+static volatile uint32_t intervalS = TIMESYNC_FIRST_INTERVAL_S;
 static volatile bool lastOk = false;        // Last sync succeeded (cleared by a failure)
 static volatile bool firstSyncDone = false;
 static int64_t correctionMonoUs = 0;        // Clock was last corrected at this esp_timer time (hook only)
@@ -113,7 +113,7 @@ extern "C" void sntp_sync_time(struct timeval *tv)
       driftKnown = true;
     }
   }
-  uint32_t interval = timeSyncJitter(timeSyncIntervalSeconds(driftPpm), esp_random());
+  uint32_t interval = timeSyncNextIntervalSeconds(driftKnown, driftPpm, esp_random());
   intervalS = interval;
   esp_sntp_set_sync_interval((uint32_t) interval * 1000UL);
 

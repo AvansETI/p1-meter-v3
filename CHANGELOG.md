@@ -12,6 +12,10 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Changed
+
+- NTP sync interval for stable clocks: `1 s / drift` between 300 s and 6 h (was `2 s / drift`, 300 s to 1 h), so a kit with a stable clock asks an NTP server every 6 hours instead of every hour. Until the first drift estimate the interval is 900 s. A kit is "not synchronised" after at most 8 h (was 6 h) without a good sync. The 5 s accuracy requirement still holds (#104).
+
 ## [2026.12.12b9] - 2026-12-08
 
 ### Changed
