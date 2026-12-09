@@ -12,6 +12,8 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.12b12] - 2026-12-09
+
 ### Changed
 - Meter data: the "Check for meter" button is hidden while a meter is connected instead of disabled.
 - Status: the uptime counts up every second instead of only at each status refresh.
