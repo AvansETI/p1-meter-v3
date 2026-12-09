@@ -425,7 +425,7 @@ Worst case = 4.9 V meter, 0.85 Ω cable, hot (Vbe 0.52 V), C1 −20 %, LDO dropo
                 ),
                 (
                     "Hold-up",
-                    "About 100 ms at 40 mA after the meter drops out (6800 µF −20 %)",
+                    "About 100 ms at 40 mA after the meter drops out (6800 µF −20 %), about 150 ms with 10 000 µF −20 %",
                     "Then U2 resets the ESP",
                 ),
                 (
@@ -714,7 +714,7 @@ Slechtste geval = meter 4,9 V, kabel 0,85 Ω, warm (Vbe 0,52 V), C1 −20 %, LDO
                 ),
                 (
                     "Overbrugging",
-                    "Ongeveer 100 ms bij 40 mA nadat de meter wegvalt (6800 µF −20 %)",
+                    "Ongeveer 100 ms bij 40 mA nadat de meter wegvalt (6800 µF −20 %), ca. 150 ms met 10 000 µF −20 %",
                     "Daarna reset U2 de ESP",
                 ),
                 (
