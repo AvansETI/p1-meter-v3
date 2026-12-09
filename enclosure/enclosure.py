@@ -5,6 +5,9 @@ and a lid that snaps over a rebate on the base. Board geometry comes from board.
 Local frame: x right from the left board edge, y up from the bottom edge, z up from the underside of the base.
 """
 import json, os
+from shapely.geometry import Polygon as SPoly
+from shapely.geometry.polygon import orient
+from shapely.ops import unary_union
 from build123d import *
 
 B = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "board.json")))
@@ -42,7 +45,7 @@ PIN_D, PIN_UP = 3.0, 3.0           # locating pin in the 3.2 mm hole, height abo
 PILLAR_D = 5.6
 PRELOAD = 0.3                        # pillars end this far INTO the board top: no play (lid floats on the snap window slack)
 ENGR = 0.6                           # engraving depth of logo and texts
-LOGO_POS, LOGO_SCALE = (4.0, 33.5), 1.5
+LOGO_POS, LOGO_SCALE, LOGO_BOLD = (3.5, 31.5), 2.4, 0.25   # logo scale; LOGO_BOLD thickens every stroke by this much per side
 
 x_min, x_max = -CL - USB_EXTRA, W + CL
 y_min, y_max = -CL, H + CL
@@ -107,14 +110,17 @@ def lid():
     # engraved branding (readable from above): MNEXT logo (from the PCB), project and group name
     lg = B["logo"]
     lx0 = min(x for poly in lg for x, _ in poly); ly0 = min(y for poly in lg for _, y in poly)
-    for poly in lg:
-        pts = [(LOGO_POS[0] + (x - lx0) * LOGO_SCALE, LOGO_POS[1] + (y - ly0) * LOGO_SCALE) for x, y in poly]
-        p -= Pos(0, 0, z1 - ENGR) * extrude(Polygon(*pts, align=None), ENGR + 0.01)
-    for txt, size, (tx, ty) in (("P1-Smartmeter", 4.6, (22.0, 38.5)), ("Lectoraat Smart Energy", 3.2, (22.0, 33.0))):
+    shapes = unary_union([SPoly([(LOGO_POS[0] + (x - lx0) * LOGO_SCALE, LOGO_POS[1] + (y - ly0) * LOGO_SCALE) for x, y in poly])
+                          .buffer(LOGO_BOLD, join_style=2, mitre_limit=2.0) for poly in lg])
+    for g in getattr(shapes, "geoms", [shapes]):
+        g = orient(g, 1.0)   # counter-clockwise outline so the face normal points up and the extrusion goes up
+        face = Polygon(*list(g.exterior.coords)[:-1], align=None)
+        for hole in g.interiors:
+            face -= Polygon(*list(hole.coords)[:-1], align=None)
+        p -= Pos(0, 0, z1 - ENGR) * extrude(face, ENGR + 0.01)
+    for txt, size, (tx, ty) in (("P1-Smartmeter", 3.6, (29.0, 40.0)), ("Lectoraat Smart Energy", 2.6, (29.0, 35.0))):
         sk = Text(txt, size, font="DejaVu Sans", font_style=FontStyle.BOLD, align=(Align.MIN, Align.MIN))
         p -= Pos(tx, ty, z1 - ENGR) * extrude(sk, ENGR + 0.01)
-    # label recess over C1 for the EMON ID
-    p -= Pos(W - 14, cy, z1 - 0.2) * Box(24, 12, 0.4 + 0.01)
     return p
 
 
