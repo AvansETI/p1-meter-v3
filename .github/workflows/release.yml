@@ -529,9 +529,50 @@ jobs:
           if grep -q '@[A-Z_]*@' _site/index.html; then echo "Unreplaced placeholder in index.html"; exit 1; fi
           cp site/style.css _site/style.css
 
+      - name: Record what the site must show
+        id: expect
+        run: |
+          set -euo pipefail
+          echo "stable=$(python3 -c 'import json; print(json.load(open("_site/stable.json"))["version"])')" >> "$GITHUB_OUTPUT"
+          echo "beta=$(python3 -c 'import json; print(json.load(open("_site/beta.json"))["version"])')" >> "$GITHUB_OUTPUT"
+
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site
 
+      # GitHub Pages identifies a deployment by its build version, which deploy-pages takes from GITHUB_SHA. A release
+      # is a tag on the commit of its approved beta, so both runs have the same sha: the second deployment then
+      # reports success at once, but the site keeps the content of the first one (seen with 2026.12.12: the job
+      # was green and stable.json still showed 2026.12.11). Hence a build version that is unique per run, in the shape
+      # of a sha.
+      - name: Unique build version
+        id: buildversion
+        run: |
+          set -euo pipefail
+          v=$(printf '%s' "${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" | sha1sum | cut -d' ' -f1)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        env:
+          GITHUB_SHA: ${{ steps.buildversion.outputs.version }}
+
+      # A green deploy job is not proof: check that the live site serves what was just assembled.
+      - name: Verify the live site
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          WANT_STABLE: ${{ steps.expect.outputs.stable }}
+          WANT_BETA: ${{ steps.expect.outputs.beta }}
+        run: |
+          set -uo pipefail
+          for attempt in $(seq 1 30); do
+            # A unique query string bypasses the CDN cache of the file itself
+            got_stable=$(curl -fsS "${PAGE_URL}stable.json?v=${GITHUB_RUN_ID}-${attempt}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])' 2>/dev/null || true)
+            got_beta=$(curl -fsS "${PAGE_URL}beta.json?v=${GITHUB_RUN_ID}-${attempt}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])' 2>/dev/null || true)
+            if [ "$got_stable" = "$WANT_STABLE" ] && [ "$got_beta" = "$WANT_BETA" ]; then
+              echo "Site shows stable $got_stable and beta $got_beta"; exit 0
+            fi
+            echo "Attempt $attempt: stable '$got_stable' (want $WANT_STABLE), beta '$got_beta' (want $WANT_BETA)"
+            sleep 10
+          done
+          echo "The live site does not show the new release after 5 minutes"; exit 1
