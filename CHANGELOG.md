@@ -13,6 +13,7 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 ## [Unreleased]
 
 ### Fixed
+- Settings > Automatic updates: switching the release channel showed "Saved." without saving. The beta warning shared the message class, so a save wrote "Saved." into it and replaced the warning. The warning has its own class now, and an old "Saved." disappears as soon as a field is edited (#109).
 - The "Release notes" link sat in the Meter data table instead of the Status section; it now stands next to the firmware version under Status (#109).
 
 ## [2026.12.12b11] - 2026-12-09

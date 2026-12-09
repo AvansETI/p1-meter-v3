@@ -37,6 +37,7 @@ canvas{width:100%;height:150px;display:block}
 .cap{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.85em;color:var(--mut);margin-top:2px}
 .cap i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
 .msg{min-height:1.2em;margin-top:6px;font-size:.9em}
+.note{margin-top:6px;font-size:.9em}
 .msg.err{color:var(--bad)}.msg.ok{color:var(--ok)}
 .hide{display:none}
 .row{display:flex;gap:6px;align-items:center}
@@ -243,7 +244,7 @@ td.lv{white-space:nowrap}
 <label><input id="uen" type="checkbox">Automatic updates</label>
 <label for="uch">Release channel</label>
 <select id="uch"><option value="stable">stable</option><option value="beta">beta</option></select>
-<div id="betaw" class="msg" hidden>A beta is a test version, not yet approved as a release. With an unstable build the kit may stop working and must then be flashed again over USB.</div>
+<div id="betaw" class="note" hidden>A beta is a test version, not yet approved as a release. With an unstable build the kit may stop working and must then be flashed again over USB.</div>
 <button type="submit">Save updates</button>
 <div class="msg"></div>
 </form>
@@ -267,6 +268,8 @@ td.lv{white-space:nowrap}
 var $=function(i){return document.getElementById(i)};
 var csrf='',sess={password_set:false,logged_in:false},clockBase=null,clockAt=0,tzShift=0,nextAt=null,tgAt=null,tgBaudSet=false;
 $('uch').addEventListener('change',function(){$('betaw').hidden=this.value!='beta'});
+// Editing a field after a save: the old "Saved." no longer applies (it stays 60 s otherwise)
+['input','change'].forEach(function(ev){document.addEventListener(ev,function(e){var f=e.target.closest&&e.target.closest('form');if(!f)return;var m=f.querySelector('.msg.ok');if(m)setMsg(m,'',true)})});
 function txt(id,t){$(id).textContent=t}
 function tlsLine(m){
   if(!m.tls)return;
