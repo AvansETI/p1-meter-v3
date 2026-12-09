@@ -30,7 +30,7 @@ Two printed parts, FDM, PETG or PLA, 0.2 mm layers, no supports (print the base 
 
 Files: `enclosure.py` (parametric source, [build123d](https://github.com/gumyr/build123d)), `fit_check.py` (interference check
 against part envelopes from the KiCad board and the USB-C plug), `board.json` (from `tools/extract_board.py`, needs KiCad's
-`pcbnew`), `out/*.stl|step` (generated, not in git).
+`pcbnew`), `out/*.stl|step`.
 
 ```
 python -m venv .venv && .venv/bin/pip install -r requirements.txt
