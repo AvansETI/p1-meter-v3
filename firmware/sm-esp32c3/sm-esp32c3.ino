@@ -111,6 +111,9 @@
 #include "MqttFailover.h"
 #include "MqttLastStatus.h"
 
+// Meter identifiers are removed from the published telegram (#99)
+#include "P1Mask.h"
+
 // MQTT over TLS (#76)
 #include "MqttTls.h"
 #include "esp_crt_bundle.h"
@@ -2084,7 +2087,15 @@ void mqtt_heartbeat(void) {
     if( p1_time != 0 ) {
       datagram["timestamp"] = p1_time;
     }
-    datagram["p1"] = p1_buf;
+    // The published telegram has no meter identifiers; p1_buf stays complete for the local users.
+    // When masking fails the unmasked telegram is never published.
+    static char p1_masked[P1_MAX_DATAGRAM_SIZE];
+    if( p1MaskIds(p1_buf, p1_masked, sizeof(p1_masked)) == 0 ) {
+      smLog(SM_LOG_ERROR, "MQTT publish skipped, telegram could not be masked");
+      raiseEvent(EV_IDLE);
+      return;
+    }
+    datagram["p1"] = p1_masked;
 
     String payload = "";
     serializeJson(doc, payload);
