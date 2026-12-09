@@ -178,10 +178,13 @@ BOM = [
         "J1, J2",
         2,
         ("RJ12 6P6C board socket", "RJ12 6P6C printbus"),
-        ("Amphenol 54601 series", "Amphenol 54601-serie"),
-        "Amphenol 54601-906WPLF",
-        "-",
-        ("Re-used from the rev 2.1 kit", "Hergebruik uit de rev 2.1-kit"),
+        ("Molex 95001 series, 6 circuits, right angle, 13.21 mm wide", "Molex 95001-serie, 6 contacten, haaks, 13,21 mm breed"),
+        "Molex 95001 series (Farnell 1536490)",
+        "Amphenol 54601-906WPLF (same footprint)",
+        (
+            "Same pattern as the footprint: pitch 1.27, rows 2.54, mounting holes 3.25 mm at 10.16 mm. Molex advises 0.90 mm holes, board has 0.76",
+            "Zelfde patroon als de footprint: steek 1,27, rijen 2,54, montagegaten 3,25 mm op 10,16 mm. Molex adviseert gaten van 0,90 mm, print heeft 0,76",
+        ),
     ),
     (
         "-",
