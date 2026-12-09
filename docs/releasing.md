@@ -73,9 +73,9 @@ and the web flasher. The release notes are the entries of all betas of that rele
 
 Check: `https://avanseti.github.io/p1-meter-v3/stable.json` shows `2026.12.10`, and a kit on `stable` installs it.
 
-The pages job calls the Pages API itself with a build version that is unique per run (GitHub Pages ignores a second
-deployment with the same commit sha, a release has the sha of its beta, and actions/deploy-pages cannot change it) and ends by checking `stable.json` and `beta.json` on the live
-site. If that step fails, the site did not update: do not rerun the failed job, start **Release** manually
+GitHub Pages ignores a second deployment of the same commit, and a release has the commit of its beta. The pages job
+therefore ends by checking `stable.json` and `beta.json` on the live site. If that step fails, the site did not update:
+do not rerun the failed job. Make sure `main` has a newer commit than the release, then start **Release** manually
 (`gh workflow run release.yml --ref main -f tag=2026.12.10`).
 
 ## If something goes wrong
