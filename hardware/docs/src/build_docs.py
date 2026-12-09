@@ -51,11 +51,11 @@ BOM = [
     (
         "U2",
         1,
-        ("Voltage supervisor 3.0 V, open drain", "Spanningsbewaker 3,0 V, open drain"),
+        ("Voltage supervisor 2.925 V (-300), push-pull, active low", "Spanningsbewaker 2,925 V (-300), push-pull, actief laag"),
         ("TO-92", "TO-92"),
-        "Microchip MCP120-300DI/TO",
-        "Microchip MCP130-300DI/TO",
-        ("Pin order RST-VDD-VSS", "Pinvolgorde RST-VDD-VSS"),
+        "Microchip MCP100-300DI/TO (Farnell 1332051)",
+        "Microchip MCP120-300DI/TO (open drain)",
+        ("Pin order RST-VDD-VSS ('D' bondout, not 'HI'); push-pull output, datasheet DS11187F", "Pinvolgorde RST-VDD-VSS ('D'-aansluiting, niet 'HI'); push-pull uitgang, datasheet DS11187F"),
     ),
     (
         "U3",
@@ -120,13 +120,13 @@ BOM = [
     (
         "D3",
         1,
-        ("BAT85 Schottky (signal)", "BAT85 Schottky (signaal)"),
-        ("DO-35, lying, 7.62 mm pitch", "DO-35, liggend, steek 7,62 mm"),
-        "Vishay BAT85S-TR",
-        "Vishay BAT85S-TAP",
+        ("1N5817 Schottky", "1N5817 Schottky"),
+        ("DO-41, lying, 7.62 mm pitch", "DO-41, liggend, steek 7,62 mm"),
+        "Vishay 1N5817-E3/54 (Farnell 1836088)",
+        "-",
         (
-            "Stripe = K (DATA). Low leakage needed",
-            "Streep = K (DATA). Lage lekstroom nodig",
+            "Stripe = K (DATA). Signal duty only (~1.5 mA)",
+            "Streep = K (DATA). Alleen signaalgebruik (~1,5 mA)",
         ),
     ),
     (
@@ -358,7 +358,7 @@ for the 3V3 pin of the LOLIN. The Data Request pin (pin 2) is raised through D4.
 <li><b>USB mode.</b> Without meter the LOLIN is powered through USB-C by its own ME6211 regulator. D2 feeds the Data Request pins from VBUS, so that the meter side is
 also activated. C1 is not charged from USB through the limiter; it only charges (to about 2.75 V) through the body diode of U3, limited by the regulator of the LOLIN.</li>
 <li><b>Both.</b> The highest 3.3 V wins; nothing is damaged. The status is shown with the WS2812B led on the LOLIN (IO7).</li>
-<li><b>Supervisor.</b> U2 (MCP120-300) holds the ESP in reset below 3.0 V (at least 150 ms after the supply is good), so the ESP only starts when C1 is charged.</li>
+<li><b>Supervisor.</b> U2 (MCP100-300) holds the ESP in reset below 3.0 V (at least 150 ms after the supply is good), so the ESP only starts when C1 is charged.</li>
 <li><b>P1 data line.</b> The meter output is an open collector and inverted. R3 (2.2 kΩ to 3.3 V) pulls it up; D3 blocks voltages above 3.3 V from a non-compliant meter.
 The firmware (<code>P1_RX_PIN</code> 10) inverts the UART.</li>
 </ul>
@@ -512,13 +512,13 @@ load must stay below 100 mA (true with WiFi power save, which the firmware enabl
                 (
                     "2",
                     "D3, then D1, D2, D4",
-                    "Lie the diodes flat with the <b>stripe (K) towards the square pad</b>. D3 is the BAT85 (small glass), D1/D2/D4 the 1N5817 (black, DO-41). Do not swap.",
+                    "Lie the diodes flat with the <b>stripe (K) towards the square pad</b>. D1-D4 are all the 1N5817 (black, DO-41); D1 has the wider 10.16 mm pitch. Do not swap.",
                     "D1 K at the right end, D2 K at the right, D4 K at the left; follow the silkscreen",
                 ),
                 (
                     "3",
                     "U2, Q2",
-                    "TO-92: flat side as the outline. U2 MCP120 pin 1 (square pad, EN) left. Q2 BC557B: pins C-B-E from the square pad. Do not swap U2 and Q2 (same package).",
+                    "TO-92: flat side as the outline. U2 MCP100 pin 1 (square pad, EN) left. Q2 BC557B: pins C-B-E from the square pad. Do not swap U2 and Q2 (same package).",
                     "Check the marking after soldering",
                 ),
                 ("4", "C2", "1 µF, no polarity (tantalum: + to the square pad).", ""),
@@ -617,7 +617,7 @@ P1_5V to A (D1 forward ≈ 0.3 V), REQ to A (D4) and REQ to VBUS (D2) diode beha
 <h2>{t["h"][9]}</h2>
 <ul>
 <li>DSMR P1 Companion Standard 5.0.2 (Netbeheer Nederland, 2016) and 4.2.2 (2014).</li>
-<li>Microchip MCP1825/MCP1825S datasheet (DS22056B); Microchip MCP120/130; Micro One ME6211 datasheet V30; LOLIN C3 Mini v2.1.0 schematic.</li>
+<li>Microchip MCP1825/MCP1825S datasheet (DS22056B); Microchip MCP100/101 (DS11187F); Micro One ME6211 datasheet V30; LOLIN C3 Mini v2.1.0 schematic.</li>
 <li>Repository files: <code>hardware/pcb</code>, <code>hardware/gerbers</code>, <code>hardware/bom</code>, <code>hardware/sim</code>, <code>hardware/docs/verification.md</code>, <code>firmware/sm-esp32c3</code>.</li>
 </ul>
 
@@ -646,7 +646,7 @@ C1 (6800 µF) buffert de zendpieken van WiFi tot 0,35 A. U3 regelt de spanning o
 <li><b>USB-bedrijf.</b> Zonder meter wordt de LOLIN via USB-C gevoed door zijn eigen ME6211-regelaar. D2 voedt de Data Request-pennen vanuit VBUS, zodat ook de meterkant wordt geactiveerd. C1 wordt niet via de begrenzer uit USB geladen;
 hij laadt alleen (tot ongeveer 2,75 V) via de interne diode van U3, begrensd door de regelaar van de LOLIN.</li>
 <li><b>Beide.</b> De hoogste 3,3 V wint; er gaat niets stuk. De status wordt getoond met de WS2812B-led op de LOLIN (IO7).</li>
-<li><b>Bewaker.</b> U2 (MCP120-300) houdt de ESP in reset onder 3,0 V (minimaal 150 ms nadat de voeding goed is), zodat de ESP pas start als C1 geladen is.</li>
+<li><b>Bewaker.</b> U2 (MCP100-300) houdt de ESP in reset onder 3,0 V (minimaal 150 ms nadat de voeding goed is), zodat de ESP pas start als C1 geladen is.</li>
 <li><b>P1-datalijn.</b> De meteruitgang is open collector en geïnverteerd. R3 (2,2 kΩ naar 3,3 V) trekt de lijn op; D3 blokkeert spanningen boven 3,3 V van een meter die niet aan de norm voldoet. De firmware (<code>P1_RX_PIN</code> 10) inverteert de UART.</li>
 </ul>
 
@@ -804,13 +804,13 @@ Slechtste geval = meter 4,9 V, kabel 0,85 Ω, warm (Vbe 0,52 V), C1 −20 %, LDO
                 (
                     "2",
                     "D3, daarna D1, D2, D4",
-                    "Leg de diodes plat met de <b>streep (K) naar de vierkante pad</b>. D3 is de BAT85 (klein glas), D1/D2/D4 de 1N5817 (zwart, DO-41). Niet verwisselen.",
+                    "Leg de diodes plat met de <b>streep (K) naar de vierkante pad</b>. D1 t/m D4 zijn allemaal de 1N5817 (zwart, DO-41); D1 heeft de bredere steek van 10,16 mm. Niet verwisselen.",
                     "K van D1 aan de rechterkant, K van D2 rechts, K van D4 links; volg de silkscreen",
                 ),
                 (
                     "3",
                     "U2, Q2",
-                    "TO-92: platte kant volgens de omtrek. U2 MCP120 pin 1 (vierkante pad, EN) links. Q2 BC557B: pinnen C-B-E vanaf de vierkante pad. U2 en Q2 niet verwisselen (zelfde behuizing).",
+                    "TO-92: platte kant volgens de omtrek. U2 MCP100 pin 1 (vierkante pad, EN) links. Q2 BC557B: pinnen C-B-E vanaf de vierkante pad. U2 en Q2 niet verwisselen (zelfde behuizing).",
                     "Controleer de opdruk na het solderen",
                 ),
                 (
@@ -914,7 +914,7 @@ P1_5V naar A (D1 in doorlaat ≈ 0,3 V), REQ naar A (D4) en REQ naar VBUS (D2) d
 <h2>{t["h"][9]}</h2>
 <ul>
 <li>DSMR P1 Companion Standard 5.0.2 (Netbeheer Nederland, 2016) en 4.2.2 (2014).</li>
-<li>Microchip MCP1825/MCP1825S-datasheet (DS22056B); Microchip MCP120/130; Micro One ME6211-datasheet V30; schema van de LOLIN C3 Mini v2.1.0.</li>
+<li>Microchip MCP1825/MCP1825S-datasheet (DS22056B); Microchip MCP100/101 (DS11187F); Micro One ME6211-datasheet V30; schema van de LOLIN C3 Mini v2.1.0.</li>
 <li>Bestanden in de repository: <code>hardware/pcb</code>, <code>hardware/gerbers</code>, <code>hardware/bom</code>, <code>hardware/sim</code>, <code>hardware/docs/verification.md</code>, <code>firmware/sm-esp32c3</code>.</li>
 </ul>
 

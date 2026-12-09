@@ -131,11 +131,11 @@ def schematic(t=None):
     # ======================================= panel 5: supervisor and data line
     s.panel(540, 380, 510, 220, g("p5", "5  Supervisor and P1 data line"))
     s.text(556, 462, "3V3", 11, "start", True, "#0b5394"); s.wire((556, 472), (610, 472))
-    s.box(610, 425, 100, 80, "U2", "MCP120-300"); s.text(616, 476, "VDD", 10, "start"); s.text(704, 476, "RST", 10, "end"); s.text(660, 500, "GND", 10)
+    s.box(610, 425, 100, 80, "U2", "MCP100-300"); s.text(616, 476, "VDD", 10, "start"); s.text(704, 476, "RST", 10, "end"); s.text(660, 500, "GND", 10)
     s.wire((660, 505), (660, 514)); s.gnd(660, 514); s.wire((710, 472), (770, 472)); s.flag(776, 472, "EN")
     s.text(790, 430, "3V3", 11, "start", True, "#0b5394"); s.wire((850, 430), (850, 440)); s.resistor(850, 470, "R3", "2.2 kΩ", vertical=True)
     s.wire((850, 500), (850, 520)); s.dot(850, 520); s.wire((850, 520), (950, 520)); s.flag(956, 520, "RX")
-    s.wire((850, 520), (850, 555)); s.diode(880, 555, "D3", "BAT85"); s.wire((910, 555), (950, 555)); s.flag(956, 555, "DATA")
+    s.wire((850, 520), (850, 555)); s.diode(880, 555, "D3", "1N5817"); s.wire((910, 555), (950, 555)); s.flag(956, 555, "DATA")
     s.text(790, 596, g("note5", "DATA = J1/J2 pin 5, open collector, inverted"), 9.5, "start", c="#555")
     return s
 
@@ -170,7 +170,7 @@ def total_schematic(t=None):
     s.wire((720, 200), (900, 200)); s.dot(780, 200); s.dot(730, 200); s.dot(830, 200); lab(745, 192, "3V3")
     s.wire((780, 200), (780, 215)); s.cap(780, 245, "C2", "1 µF"); s.gnd(780, 275)
     # supervisor
-    s.box(740, 40, 100, 70, "U2", "MCP120-300"); s.text(746, 80, "VDD", 10, "start"); s.text(834, 80, "RST", 10, "end"); s.text(790, 106, "GND", 10)
+    s.box(740, 40, 100, 70, "U2", "MCP100-300"); s.text(746, 80, "VDD", 10, "start"); s.text(834, 80, "RST", 10, "end"); s.text(790, 106, "GND", 10)
     s.wire((730, 200), (730, 75), (740, 75)); s.wire((790, 110), (790, 118)); s.gnd(790, 118)
     s.wire((840, 75), (870, 75), (870, 150), (900, 150)); lab(876, 140, "EN")
     # LOLIN
@@ -181,7 +181,7 @@ def total_schematic(t=None):
     # R3 and D3 (data line)
     s.wire((830, 200), (830, 202)); s.resistor(830, 232, "R3", "2.2 kΩ", vertical=True)
     s.wire((830, 262), (900, 262)); s.dot(830, 262); lab(836, 276, "RX")
-    s.wire((830, 262), (830, 340)); s.diode(800, 340, "D3", "BAT85", flip=True)
+    s.wire((830, 262), (830, 340)); s.diode(800, 340, "D3", "1N5817", flip=True)
     s.wire((770, 340), (740, 340), (740, 430), (110, 430)); lab(420, 424, "DATA")
     # Data Request
     s.wire((240, 170), (240, 470)); s.dot(240, 170); s.diode(300, 470, "D4", "1N5817"); s.wire((240, 470), (270, 470))

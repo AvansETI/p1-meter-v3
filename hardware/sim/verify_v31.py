@@ -58,12 +58,12 @@ EXPECTED = {
 PINOUT = {
     "Q1 BD140 (TO-126)": "1 E, 2 C, 3 B -> pads E / B(coll.) / BASE",
     "Q2 BC557 (TO-92)": "1 C, 2 B, 3 E -> pads BASE(coll.) / E(base) / A(emitter)",
-    "U2 MCP120 (TO-92)": "1 RST, 2 VDD, 3 VSS -> EN / 3V3 / GND",
+    "U2 MCP100/MCP120 (TO-92)": "1 RST, 2 VDD, 3 VSS -> EN / 3V3 / GND",
     "U3 MCP1825S (TO-220)": "1 VIN, 2 GND(tab), 3 VOUT -> B / GND / 3V3 (datasheet table 3-1)",
     "D1 1N5817": "pad1 = cathode -> A, pad2 = anode -> P1_5V",
     "D2 1N5817": "pad1 = cathode -> REQ, pad2 = anode -> VBUS",
     "D4 1N5817": "pad1 = cathode -> REQ, pad2 = anode -> A",
-    "D3 BAT85": "pad1 = cathode -> DATA, pad2 = anode -> RX",
+    "D3 1N5817": "pad1 = cathode -> DATA, pad2 = anode -> RX",
 }
 
 
