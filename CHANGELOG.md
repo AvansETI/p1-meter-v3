@@ -13,6 +13,7 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 ## [Unreleased]
 
 ### Changed
+- Status: the uptime counts up every second instead of only at each status refresh.
 - Settings: a Save button is only enabled when its form differs from the stored settings, and is disabled again after a successful save (#112).
 
 ### Fixed

@@ -287,6 +287,10 @@ function tlsToggle(on,port,wrap){
   wrap.classList.toggle('hide',!on);
 }
 function num(v,u){return v===null||v===undefined?'-':v+(u||'')}
+// Uptime ticks every second between two status polls
+var upBase=null,upAt=0;
+function showUp(){if(upBase!==null)txt('up',dur(upBase+Math.floor((Date.now()-upAt)/1000)))}
+setInterval(showUp,1000);
 function dur(s){
  if(s===null||s===undefined)return '-';
  var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
@@ -362,7 +366,7 @@ function status(){
   fwSeen=s.firmware;
   txt('fw',s.firmware);
   var nu=notesUrl(s.firmware,s.ota.channel);$('fwn').hidden=!nu;if(nu)$('fwn').href=nu;
-  txt('up',dur(s.uptime_s));
+  upBase=s.uptime_s;upAt=Date.now();showUp();
   var t=s.time;
   txt('tsync',(t.synced?'synchronised':'not synchronised')+(t.zone?', zone '+t.zone:'')+', last sync '+(t.last_sync?t.last_sync.replace('T',' '):'never')+(t.last_offset_ms===null?'':' (offset '+t.last_offset_ms+' ms)'));
   txt('ota',(s.ota.enabled?'automatic updates on':'automatic updates off')+(/^downloading/.test(s.ota.state)?'':', '+s.ota.state)); // The download progress is shown under the buttons
