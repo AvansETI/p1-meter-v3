@@ -556,8 +556,10 @@ jobs:
           version=$(printf '%s' "${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" | sha1sum | cut -d' ' -f1)
           oidc=$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')
           echo "::add-mask::$oidc"
-          resp=$(gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/deployments" \
-            -F artifact_id="$ARTIFACT_ID" -f pages_build_version="$version" -f oidc_token="$oidc")
+          if ! resp=$(gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/deployments" \
+            -F artifact_id="$ARTIFACT_ID" -f pages_build_version="$version" -f oidc_token="$oidc" 2>&1); then
+            echo "Creating the Pages deployment failed (artifact $ARTIFACT_ID): $resp"; exit 1
+          fi
           id=$(printf '%s' "$resp" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("id") or d["status_url"].rsplit("/",1)[-1])')
           page_url=$(printf '%s' "$resp" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("page_url",""))')
           echo "page_url=${page_url:-https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/}" >> "$GITHUB_OUTPUT"
