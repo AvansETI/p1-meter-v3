@@ -7,6 +7,14 @@ MQTT server every 20 s, and offered locally through the web dashboard, the P1 da
 
 ## What changed
 
+Since 2026.12.12b10, the published MQTT telegram (`datagram.p1`):
+
+- no longer contains the meter equipment identifiers (`0-0:96.1.1` and `0-n:96.1.0`); the meter type stays
+  recognisable. The local copy (web interface, TCP server) is unchanged;
+- holds the 20 s mean of the instantaneous values (power, voltage, current); meter readings stay the last
+  value. The CRC is recalculated. The status page shows the number of telegrams with a CRC error, and the log
+  holds one warning per 24 h with the counts.
+
 Firmware V2.1:
 
 - New attribute `timestamp` in the MQTT payload: the Unix time (UTC, whole seconds) at which the
