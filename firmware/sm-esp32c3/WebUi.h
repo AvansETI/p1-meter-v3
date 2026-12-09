@@ -357,7 +357,7 @@ function status(){
   (s.tcp.list||[]).forEach(function(ip){var tr=document.createElement('tr'),td=document.createElement('td');td.textContent=ip;tr.appendChild(td);ct.appendChild(tr)});
   if(!(s.tcp.list||[]).length){var tr=document.createElement('tr'),td=document.createElement('td');td.textContent='No client connected';tr.appendChild(td);ct.appendChild(tr)}
   var sc=s.p1.scan;
-  $('scan').disabled=s.p1.connected||sc.active;
+  $('scan').disabled=sc.active;$('scan').classList.toggle('hide',!!s.p1.connected);
   if(sc.active)setMsg($('scanmsg'),(sc.auto?'Searching automatically (no baud rate set)... listening':'Searching... listening')+' at '+sc.baud+' baud ('+(sc.baud==9600?'DSMR 2 and 3':'DSMR 4 and 5')+'), step '+sc.step+' of '+sc.steps,true);
   else if(sc.result==='found'&&scanWatch){scanWatch=false;setMsg($('scanmsg'),'Meter found at '+s.p1.baud+' baud and saved.',true)}
   else if(sc.result==='none'&&scanWatch){scanWatch=false;setMsg($('scanmsg'),'No meter found at 9600 or 115200 baud. Check the cable and that the P1 port of the meter is enabled.',false)}
