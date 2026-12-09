@@ -350,6 +350,10 @@ char p1ScanResult[8] = "";                          // "found" or "none" of the 
 bool p1ScanAuto = false;                            // The running search is the automatic one (no baud rate set)
 bool p1AutoScanRan = false;                         // An automatic run has started since the baud rate was emptied
 uint32_t p1AutoScanStartMs = 0;                     // Start of the last automatic run
+#define P1_CRC_REPORT_MS 86400000UL                        // One CRC error warning per 24 h
+uint32_t p1CrcReportMs = 0;                            // millis() of the last report (0 = start)
+uint32_t p1CrcReportErrors = 0;                        // Wrong-CRC count at the last report
+uint32_t p1CrcReportTelegrams = 0;                     // Telegram count at the last report
 P1Average p1Average;                                   // Window of telegrams since the last publish attempt (#100)
 uint32_t p1TelegramCount = 0;                       // Telegrams received since start
 char p1MeterCode[WEB_METER_CODE_SIZE] = "";         // Manufacturer id from the identification line, e.g. "ISk"
@@ -922,11 +926,18 @@ Version :      DMK, Initial code
     p1LastTelegramMs = millis();
     p1TelegramSeen = true;
     p1TelegramCount++;
-    uint32_t crcErrorsBefore = p1Average.wrongCrcCount();
     p1Average.push(p1_buf);
-    if( p1Average.wrongCrcCount() != crcErrorsBefore ) {
-      // Counts only, no telegram content
-      smLog(SM_LOG_WARNING, "P1 telegram CRC error (%u of %u telegrams)", (unsigned) p1Average.wrongCrcCount(), (unsigned) p1TelegramCount);
+    // CRC errors are common on some meters (up to 40 % of the telegrams): one warning per 24 h with the counts
+    // of that period instead of one per error. Counts only, no telegram content.
+    if( millis() - p1CrcReportMs >= P1_CRC_REPORT_MS ) {
+      uint32_t errors = p1Average.wrongCrcCount() - p1CrcReportErrors;
+      uint32_t telegrams = p1TelegramCount - p1CrcReportTelegrams;
+      if( errors > 0 ) {
+        smLog(SM_LOG_WARNING, "P1 telegram CRC errors in the last 24 h: %u of %u telegrams", (unsigned) errors, (unsigned) telegrams);
+      }
+      p1CrcReportMs = millis();
+      p1CrcReportErrors = p1Average.wrongCrcCount();
+      p1CrcReportTelegrams = p1TelegramCount;
     }
     if( p1ScanActive ) p1ScanFound();
     else if( app_config.p1_baudrate[0] == '\0' ) p1SaveDefaultBaud();
