@@ -12,6 +12,8 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.12b11] - 2026-12-09
+
 ### Added
 - Status shows a "Release notes" link next to the firmware version: the release page of the running release on the stable channel, the releases list (betas included) on the beta channel (#109).
 
