@@ -2093,7 +2093,7 @@ void mqtt_heartbeat(void) {
       datagram["timestamp"] = p1_time;
     }
     // The published telegram holds the 20 s means of the instantaneous values (#100) and has no meter
-    // identifiers (#99); p1_buf stays complete for the local users. Without a valid sample in the window
+    // identifiers (#99); p1_buf stays complete for the local users. Without a sample in the window
     // the last telegram is published unchanged. The unmasked telegram is never published.
     static char p1_averaged[P1_MAX_DATAGRAM_SIZE];
     static char p1_masked[P1_MAX_DATAGRAM_SIZE];

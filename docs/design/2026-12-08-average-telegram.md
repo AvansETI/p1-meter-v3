@@ -21,8 +21,9 @@ New `P1Average.h` (no Arduino dependency, host-testable), in one pipeline with #
 
 `push(telegram)` for every received telegram, `build(out, outSize)` at publish time, then `reset()`.
 
-1. **Per telegram**: verify the CRC of the sample (when it has one). A wrong CRC excludes the sample from the
-   averages and from the "last known" values. Keep the text of the last valid telegram.
+1. **Per telegram**: check the CRC of the sample (when it has one). A wrong CRC is only counted; the sample is
+   still used for the averages and the "last known" values (owner decision 2026-12-09). Keep the text of the
+   last telegram.
 2. **Classification by OBIS code, whitelist for averaging**:
    - Averaged: `1-0:1.7.0`, `1-0:2.7.0`, `1-0:21.7.0` / `22.7.0` / `41.7.0` / `42.7.0` / `61.7.0` / `62.7.0`
      (power per phase), `1-0:32.7.0` / `52.7.0` / `72.7.0` (voltage), `1-0:31.7.0` / `51.7.0` / `71.7.0` (current),
@@ -41,8 +42,8 @@ New `P1Average.h` (no Arduino dependency, host-testable), in one pipeline with #
    stale window of minutes: the window is reset on every attempt.
 6. **Window of one sample** (a kit that sends every 20 s or slower, or one valid sample): the published telegram
    is that sample, with the CRC recalculated (which is the same value when the sample was valid).
-7. **No valid sample in the window**: publish the last telegram unchanged (as today) rather than nothing, so the
-   app's "live" check does not drop; the parser then still sees its wrong CRC.
+7. **No sample in the window**: publish the last telegram unchanged (as today) rather than nothing, so the
+   app's "live" check does not drop.
 8. **CRC**: CRC-16/ARC over `/` up to and including `!`, as in the parser. Always recalculated, because the text is
    no longer the one the meter signed.
 9. **Timestamp**: `datagram.timestamp` stays the receipt time of the last telegram in the window. Meter clock
@@ -61,10 +62,10 @@ New `P1Average.h` (no Arduino dependency, host-testable), in one pipeline with #
   are not affected.
 - **Series break.** Existing history holds samples, new history holds 20 s means. Slightly different statistics
   (lower variance), no change of units or field names.
-- **Diagnostics change.** The parser's `crc_valid=false` (7.7 % of old telegrams) can no longer show up in normal
-  operation: wrong samples are excluded and the published CRC is fresh. This supersedes the rule in the #99 design
-  that an already wrong CRC is left alone; with #100 the kit takes over the check. The signal is kept as a
-  counter of wrong-CRC samples on the status page.
+- **Diagnostics change.** The published CRC is always fresh, so the parser's `crc_valid=false` (7.7 % of old
+  telegrams) no longer shows up. This supersedes the rule in the #99 design that an already wrong CRC is left
+  alone. The signal is kept on the status page as "CRC errors: n/total" (wrong-CRC telegrams / telegrams since
+  start). Wrong-CRC telegrams still count in the means, so a corrupted value can slip into a mean.
 - **DSMR 4 kits** (10 s interval) average two samples; **kits that send every 20 s or more** average nothing.
 - **Parser compatibility**: it recognises lines by OBIS code with the regex `(\d+)-(\d+):(\d+\.\d+\.\d+)(\(...\))*`
   and ignores unknown JSON keys. Because width, decimals and unit of every line stay as in the source, no parser
@@ -84,8 +85,8 @@ New `P1Average.h` (no Arduino dependency, host-testable), in one pipeline with #
 
 ## Decisions (owner, 2026-12-08)
 1. **No switch** in the web interface: averaging is always on. The raw sample is only kept in the local copy.
-2. **Wrong-CRC samples are counted** and shown on the status page (diagnostics replace the parser's `crc_valid`).
-3. **No valid sample in a window**: publish the last telegram unchanged, as today.
+2. **Wrong-CRC samples are counted** and shown on the status page as "CRC errors: n/total" (diagnostics replace the parser's `crc_valid`). They are **not** excluded from the means (changed 2026-12-09).
+3. **No sample in a window**: publish the last telegram unchanged, as today.
 4. Pipeline order shared with #99: average, then remove IDs, then one CRC pass. #99 is built first.
 
 ## Out of scope
@@ -94,7 +95,7 @@ Another interval or a configurable window; changes in the parser or the app.
 ## Tests
 `tests/p1_average_host_test.cpp`: means and rounding, formatting of width/decimals/unit, counters from the last
 sample, whitelist (unknown code unchanged), phase missing in some samples, window of 1, wrong-CRC sample
-excluded, all wrong -> last telegram unchanged, DSMR 2.2 gas two-line value, CRC valid over the output, `millis()`
+counted and used, empty window -> last telegram unchanged, DSMR 2.2 gas two-line value, CRC valid over the output, `millis()`
 wrap. A replay of the output through the parser's own tests (outside this repo).
 
 ## Release

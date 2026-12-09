@@ -107,7 +107,7 @@ static void testRoundingHalfUp()
   CHECK(has(build(c), want));
 }
 
-static void testWrongCrcExcluded()
+static void testWrongCrcCountedAndUsed()
 {
   P1Average a;
   std::string bad = telegram("09.000", "09.000", "999999.999", "99999.999");
@@ -116,28 +116,26 @@ static void testWrongCrcExcluded()
   a.push(bad.c_str());
   a.push(telegram("03.000", "00.300", "000100.001", "00010.001").c_str());
   CHECK(a.wrongCrcCount() == 1);
-  CHECK(a.samples() == 2);
+  CHECK(a.samples() == 3);
   std::string out = build(a);
-  CHECK(has(out, "1-0:1.7.0(02.000*kW)"));
-  CHECK(!has(out, "999999"));
+  CHECK(has(out, "1-0:1.7.0(04.333*kW)")); // (1000 + 9000 + 3000) / 3, the wrong-CRC sample counts
+  CHECK(crcOk(out));
   a.reset();
   CHECK(a.wrongCrcCount() == 1); // diagnostics survive the window
 }
 
-static void testAllWrongOrEmpty()
+static void testEmptyWindow()
 {
   P1Average a;
   size_t n = 7;
   build(a, &n);
-  CHECK(n == 0 && !a.hasWindow());
+  CHECK(n == 0 && !a.hasWindow()); // the caller then publishes the last telegram unchanged
   std::string bad = telegram("01.000", "00.000", "000000.000", "00000.000");
   bad[bad.size() - 4] = ( bad[bad.size() - 4] == '0' ) ? '1' : '0';
   a.push(bad.c_str());
-  a.push(bad.c_str());
+  CHECK(a.hasWindow() && a.wrongCrcCount() == 1);
+  a.reset();
   CHECK(!a.hasWindow());
-  CHECK(a.wrongCrcCount() == 2);
-  build(a, &n);
-  CHECK(n == 0); // the caller then publishes the last telegram unchanged
 }
 
 static void testWindowOfOne()
@@ -264,8 +262,8 @@ int main()
 {
   testMeansAndFormatting();
   testRoundingHalfUp();
-  testWrongCrcExcluded();
-  testAllWrongOrEmpty();
+  testWrongCrcCountedAndUsed();
+  testEmptyWindow();
   testWindowOfOne();
   testPhaseMissingInSomeSamples();
   testUnknownCodeAndNonWhitelistUnchanged();

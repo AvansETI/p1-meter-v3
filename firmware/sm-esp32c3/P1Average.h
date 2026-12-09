@@ -3,7 +3,7 @@
 //
 // push() is called for every received telegram, build() at publish time, reset() after every publish attempt.
 // Instantaneous values (whitelist below) become the mean over the window; every other line is copied from the
-// last valid telegram of the window. The CRC of the result is recalculated.
+// last telegram of the window. The CRC of the result is recalculated.
 #pragma once
 
 #include <stddef.h>
@@ -47,7 +47,7 @@ public:
   bool hasWindow() const { return nValid > 0; }
   uint16_t samples() const { return nValid; }
 
-  // Adds a telegram. A telegram with a wrong CRC is counted and ignored completely.
+  // Adds a telegram. A telegram with a wrong CRC is counted (diagnostics) but still used for the means.
   void push(const char *telegram) {
     size_t len = strlen(telegram);
     if( len == 0 || len >= sizeof(last) ) return;
@@ -55,7 +55,6 @@ public:
     long bang;
     if( !p1CrcValid(telegram, len, &stored, &bang) && bang >= 0 ) {
       wrongCrc++;
-      return;
     }
     memcpy(last, telegram, len + 1);
     if( nValid < 0xFFFF ) nValid++;
