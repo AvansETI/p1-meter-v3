@@ -541,39 +541,11 @@ jobs:
         with:
           path: _site
 
-      # GitHub Pages identifies a deployment by its build version. actions/deploy-pages always uses GITHUB_SHA for it
-      # and ignores an override. A release is a tag on the commit of its approved beta, so that run has the same sha
-      # as the beta: Pages then reports success at once but keeps the content of the first deployment (seen with
-      # 2026.12.12: job green, stable.json still 2026.12.11). So this step calls the same API as deploy-pages
-      # (create deployment, poll its status) with a build version that is unique per run.
+      # GitHub Pages identifies a deployment by its build version, the commit sha. A release is a tag on the commit of
+      # its approved beta, so its deployment can report success while the site keeps the beta's content (seen with
+      # 2026.12.12). The verify step below makes that visible.
       - id: deployment
-        name: Deploy to GitHub Pages
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
-        run: |
-          set -euo pipefail
-          version=$(printf '%s' "${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" | sha1sum | cut -d' ' -f1)
-          oidc=$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')
-          echo "::add-mask::$oidc"
-          if ! resp=$(gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/deployments" \
-            -F artifact_id="$ARTIFACT_ID" -f pages_build_version="$version" -f oidc_token="$oidc" 2>&1); then
-            echo "Creating the Pages deployment failed (artifact $ARTIFACT_ID): $resp"; exit 1
-          fi
-          id=$(printf '%s' "$resp" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("id") or d["status_url"].rsplit("/",1)[-1])')
-          page_url=$(printf '%s' "$resp" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("page_url",""))')
-          echo "page_url=${page_url:-https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/}" >> "$GITHUB_OUTPUT"
-          echo "Pages deployment $id, build version $version"
-          for i in $(seq 1 120); do
-            status=$(gh api "repos/${GITHUB_REPOSITORY}/pages/deployments/${id}" -q .status)
-            echo "Status: $status"
-            case "$status" in
-              succeed) exit 0 ;;
-              deployment_failed|deployment_cancelled|deployment_content_failed|deployment_lost|syncing_files_failed|deployment_attempt_error) echo "Pages deployment failed: $status"; exit 1 ;;
-            esac
-            sleep 5
-          done
-          echo "Timed out waiting for the Pages deployment"; exit 1
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
       # A green deploy job is not proof: check that the live site serves what was just assembled.
       - name: Verify the live site
