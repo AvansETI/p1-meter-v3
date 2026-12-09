@@ -585,11 +585,25 @@ function result(el,r,okText){
  if(r.retry_after)t+=' (retry in '+r.retry_after+' s)';
  setMsg(el,t,false);return false;
 }
+// dirty:begin
+// Save buttons are only enabled when the form differs from the stored state (#112)
+var DIRTY=['fWifi','fMqtt','fP1','fLog','fTcp','fDns','fUpd'],base={};
+function snap(f){return [].map.call(f.querySelectorAll('input,select'),function(e){return e.type==='checkbox'?(e.checked?'1':'0'):e.value}).join('\u0001')}
+function isDirty(b,c){return b!==c}
+function subBtn(f){return f.querySelector('button[type=submit]')}
+function refreshDirty(f){if(DIRTY.indexOf(f.id)<0)return;subBtn(f).disabled=!isDirty(base[f.id],snap(f))}
+function rebase(){DIRTY.forEach(function(id){var f=$(id);base[id]=snap(f);subBtn(f).disabled=true})}
+['input','change','focusout'].forEach(function(ev){document.addEventListener(ev,function(e){var f=e.target.closest&&e.target.closest('form');if(f)refreshDirty(f)})});
+// dirty:end
 function post(form,url,body,okText,after){
- var el=msgOf(form);setMsg(el,'Saving...',true);
+ var el=msgOf(form),dirty=DIRTY.indexOf(form.id)>=0,btn=dirty?subBtn(form):null;
+ setMsg(el,'Saving...',true);if(btn)btn.disabled=true;
  return api('POST',url,body).then(function(r){
-  if(result(el,r,okText)&&after)after(r);
- }).catch(function(){setMsg(el,'No connection to the meter.',false)});
+  if(result(el,r,okText)){
+   if(after)after(r);
+   if(dirty){base[form.id]=snap(form);btn.disabled=true}
+  }else if(dirty)refreshDirty(form);
+ }).catch(function(){setMsg(el,'No connection to the meter.',false);if(dirty)refreshDirty(form)});
 }
 
 function showSettings(){
@@ -620,6 +634,7 @@ function loadSettings(){
   $('llevelset').value=s.log?s.log.level:'warning';
   $('tport').value=s.tcp.port;$('dns1').value=s.dns.primary;$('dns2').value=s.dns.secondary;
   $('uen').checked=s.updates.enabled;$('uch').value=s.updates.channel;$('betaw').hidden=$('uch').value!='beta';
+  rebase();
  }).catch(function(){});
 }
 
@@ -637,6 +652,7 @@ function lockCountdown(n){
 }
 
 function init(){
+ rebase();
  buildCharts();
  $('copy').onclick=function(){
   var t=$('sig').textContent,b=$('copy');
