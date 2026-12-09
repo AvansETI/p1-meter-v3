@@ -4,6 +4,8 @@ Hardware of the P1 meter kit around a LOLIN C3 Mini. The firmware lives in [`../
 [`../enclosure`](../enclosure). v3.0 was the first proof of concept (board ordered 2026-11-10); its files were removed from the
 tree so they cannot be confused with v3.1.1 (they are in the git history, last on `main` at commit `3e2d0ad`).
 
+**Versions:** firmware for hardware `v3.1` (`HW_REVISION "v3.1"` in the firmware and in `hardware_revisions` of the OTA manifest) runs on every hardware v3.1.x, so v3.1.1 needs no separate firmware revision.
+
 | Path | Contents |
 |---|---|
 | [`pcb/`](pcb/) | KiCad 7 board `smartmeter-v3.1.1.kicad_pcb` (66.3 x 47.2 mm, 2 layers) |
