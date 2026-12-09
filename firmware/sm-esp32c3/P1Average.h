@@ -34,7 +34,7 @@ struct P1AvgNumber {
 
 class P1Average {
 public:
-  P1Average() { reset(); wrongCrc = 0; }
+  P1Average() { reset(); wrongCrc = 0; crcSeen_ = false; }
 
   // Window start. The number of wrong-CRC samples is a diagnostic and is not cleared.
   void reset() {
@@ -44,6 +44,7 @@ public:
   }
 
   uint32_t wrongCrcCount() const { return wrongCrc; }
+  bool crcSeen() const { return crcSeen_; } // false for meters without a CRC (DSMR 2.2/3)
   bool hasWindow() const { return nValid > 0; }
   uint16_t samples() const { return nValid; }
 
@@ -53,8 +54,10 @@ public:
     if( len == 0 || len >= sizeof(last) ) return;
     uint16_t stored;
     long bang;
-    if( !p1CrcValid(telegram, len, &stored, &bang) && bang >= 0 ) {
-      wrongCrc++;
+    bool valid = p1CrcValid(telegram, len, &stored, &bang);
+    if( bang >= 0 ) {
+      crcSeen_ = true;
+      if( !valid ) wrongCrc++;
     }
     memcpy(last, telegram, len + 1);
     if( nValid < 0xFFFF ) nValid++;
@@ -182,4 +185,5 @@ private:
   uint8_t  dec[P1AVG_NCODES];
   uint16_t nValid;
   uint32_t wrongCrc;
+  bool     crcSeen_;
 };

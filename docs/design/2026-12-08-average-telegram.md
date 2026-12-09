@@ -65,7 +65,8 @@ New `P1Average.h` (no Arduino dependency, host-testable), in one pipeline with #
 - **Diagnostics change.** The published CRC is always fresh, so the parser's `crc_valid=false` (7.7 % of old
   telegrams) no longer shows up. This supersedes the rule in the #99 design that an already wrong CRC is left
   alone. The signal is kept on the status page as "CRC errors: n/total" (wrong-CRC telegrams / telegrams since
-  start). Wrong-CRC telegrams still count in the means, so a corrupted value can slip into a mean.
+  start). The line is hidden when the meter sends no CRC (DSMR 2.2/3); the Telegrams line stays as it is.
+  Wrong-CRC telegrams still count in the means, so a corrupted value can slip into a mean.
 - **DSMR 4 kits** (10 s interval) average two samples; **kits that send every 20 s or more** average nothing.
 - **Parser compatibility**: it recognises lines by OBIS code with the regex `(\d+)-(\d+):(\d+\.\d+\.\d+)(\(...\))*`
   and ignores unknown JSON keys. Because width, decimals and unit of every line stay as in the source, no parser

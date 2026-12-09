@@ -2438,7 +2438,7 @@ void handleApiStatus() {
   p1Status["baud"] = p1EffectiveBaud();
   p1Status["baud_set"] = ( app_config.p1_baudrate[0] != '\0' );
   p1Status["telegrams"] = p1TelegramCount;
-  p1Status["crc_errors"] = p1Average.wrongCrcCount();
+  if( p1Average.crcSeen() ) p1Status["crc_errors"] = p1Average.wrongCrcCount(); // absent: meter sends no CRC
   p1Status["connected"] = webP1MeterConnected(p1TelegramSeen, millis() - p1LastTelegramMs, P1_SILENCE_WARNING_MS);
   JsonObject scan = p1Status["scan"].to<JsonObject>();
   scan["active"] = p1ScanActive;

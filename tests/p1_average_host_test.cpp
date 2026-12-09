@@ -116,6 +116,7 @@ static void testWrongCrcCountedAndUsed()
   a.push(bad.c_str());
   a.push(telegram("03.000", "00.300", "000100.001", "00010.001").c_str());
   CHECK(a.wrongCrcCount() == 1);
+  CHECK(a.crcSeen());
   CHECK(a.samples() == 3);
   std::string out = build(a);
   CHECK(has(out, "1-0:1.7.0(04.333*kW)")); // (1000 + 9000 + 3000) / 3, the wrong-CRC sample counts
@@ -194,6 +195,7 @@ static void testDsmr22NoCrcAndGas()
   CHECK(has(out, "1-0:1.7.0(0002.00*kW)"));
   CHECK(has(out, "(00010.500)\r\n"));
   CHECK(out.size() >= 3 && out.substr(out.size() - 3) == "!\r\n"); // stays without CRC
+  CHECK(!a.crcSeen() && a.wrongCrcCount() == 0);
 }
 
 static void testLfOnly()
