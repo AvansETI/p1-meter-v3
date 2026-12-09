@@ -14,4 +14,4 @@ R3;1;2.2 kOhm 1%;DIN0207, 7.62 mm pitch, lying;Yageo MF0207FTE52-2K2;-;Pull-up o
 C1;1;6800 uF 10 V 105 C low-ESR;Radial 16 x 25 mm, 7.5 mm pitch, lying (leads bent 90 degrees);Panasonic EEU-FK1A682;Rubycon 10YXJ6800M16X25;"The board has room for 10 000 uF up to 18 x 35.5 mm (e.g. Panasonic EEU-FC1A103, Nichicon UPS1A103MHD); + = square pad, - on the side of the stripe"
 J1, J2;2;RJ12 6P6C board socket;Amphenol 54601 series;Amphenol 54601-906WPLF;-;Re-used from the rev 2.1 kit
 -;1;RJ12 cable 6P6C straight;-;Amphenol MP-5FRJ12STWS-002;-;Re-used from the rev 2.1 kit
--;1;PCB SmartMeter v3.1;66.3 x 47.2 mm, 2 layers, 1.6 mm;JLCPCB (Gerbers in hardware/gerbers);-;
+-;1;PCB SmartMeter v3.1.1;66.3 x 47.2 mm, 2 layers, 1.6 mm;JLCPCB (Gerbers in hardware/gerbers);-;

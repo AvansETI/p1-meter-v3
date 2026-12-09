@@ -1,4 +1,4 @@
-"""Draws the SmartMeter v3.1 schematic as SVG (no external libraries). Used by build_docs.py.
+"""Draws the SmartMeter v3.1.1 schematic as SVG (no external libraries). Used by build_docs.py.
 
 Style: five panels, nets that leave a panel are drawn as labelled flags (same name = same net)."""
 

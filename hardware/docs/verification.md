@@ -1,6 +1,6 @@
-# v3.1 verification before a prototype (2026-12-02)
+# v3.1.1 verification before a prototype (2026-12-02)
 
-Script: `../sim/verify_v31.py`, output: `../sim/verify_v31_results.txt`. Board: `../pcb/smartmeter-v3.1.kicad_pcb`.
+Script: `../sim/verify_v31.py`, output: `../sim/verify_v31_results.txt`. Board: `../pcb/smartmeter-v3.1.1.kicad_pcb`.
 
 ## Result in short
 | Check | Result |

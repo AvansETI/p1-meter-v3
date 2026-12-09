@@ -1,7 +1,7 @@
-"""Builds the hardware design documents (English and Dutch PDF) and bom/bom-v3.1.csv from one source.
+"""Builds the hardware design documents (English and Dutch PDF) and bom/bom-v3.1.1.csv from one source.
 
 Usage:  python3 build_docs.py            (needs a headless Chromium: CHROME env var or the Playwright cache)
-Output: ../smartmeter-v3.1-hardware-en.pdf, ../smartmeter-v3.1-hardware-nl.pdf, ../../bom/bom-v3.1.csv
+Output: ../smartmeter-v3.1.1-hardware-en.pdf, ../smartmeter-v3.1.1-hardware-nl.pdf, ../../bom/bom-v3.1.1.csv
 """
 
 import base64
@@ -17,8 +17,8 @@ sys.path.insert(0, HERE)
 from schematic import schematic, total_schematic  # noqa: E402
 
 DOCS = os.path.abspath(os.path.join(HERE, ".."))
-BOM_CSV = os.path.abspath(os.path.join(HERE, "..", "..", "bom", "bom-v3.1.csv"))
-VERSION = "3.1"
+BOM_CSV = os.path.abspath(os.path.join(HERE, "..", "..", "bom", "bom-v3.1.1.csv"))
+VERSION = "3.1.1"
 DATE = "2026-12-02"
 
 # ---------------------------------------------------------------------------------------------- BOM (single source)
@@ -195,7 +195,7 @@ BOM = [
     (
         "-",
         1,
-        ("PCB SmartMeter v3.1", "Printplaat SmartMeter v3.1"),
+        ("PCB SmartMeter v3.1.1", "Printplaat SmartMeter v3.1.1"),
         ("66.3 x 47.2 mm, 2 layers, 1.6 mm", "66,3 x 47,2 mm, 2 lagen, 1,6 mm"),
         "JLCPCB (Gerbers in hardware/gerbers)",
         "-",
@@ -231,9 +231,9 @@ def img(name):
 T = {
     "en": dict(
         lang="en",
-        title="SmartMeter v3.1 - hardware design, parts list and assembly guide",
-        sub="P1-Smartmeter v3.1 · ESP32-C3 · Lectoraat Smart Energy",
-        ver=f"Version 3.1 · {DATE} · first prototype",
+        title="SmartMeter v3.1.1 - hardware design, parts list and assembly guide",
+        sub="P1-Smartmeter v3.1.1 · ESP32-C3 · Lectoraat Smart Energy",
+        ver=f"Version 3.1.1 · {DATE} · first prototype",
         toc_h="Contents",
         h=[
             "1 Introduction",
@@ -256,9 +256,9 @@ T = {
     ),
     "nl": dict(
         lang="nl",
-        title="SmartMeter v3.1 - hardwareontwerp, onderdelenlijst en bestukkingshandleiding",
-        sub="P1-Smartmeter v3.1 · ESP32-C3 · Lectoraat Smart Energy",
-        ver=f"Versie 3.1 · {DATE} · eerste prototype",
+        title="SmartMeter v3.1.1 - hardwareontwerp, onderdelenlijst en bestukkingshandleiding",
+        sub="P1-Smartmeter v3.1.1 · ESP32-C3 · Lectoraat Smart Energy",
+        ver=f"Versie 3.1.1 · {DATE} · eerste prototype",
         toc_h="Inhoud",
         h=[
             "1 Inleiding",
@@ -342,7 +342,7 @@ def body_en():
     t = T["en"]
     return f"""
 <h2>{t["h"][0]}</h2>
-<p>This document describes the complete hardware of the P1 meter kit <b>SmartMeter v3.1</b>: a small board that reads the P1 port of a Dutch
+<p>This document describes the complete hardware of the P1 meter kit <b>SmartMeter v3.1.1</b>: a small board that reads the P1 port of a Dutch
 smart meter and sends the telegram over WiFi/MQTT with a LOLIN C3 Mini (ESP32-C3). It replaces the first proof of concept v3.0. It contains the
 design (circuit, calculations, verification), the printed circuit board, the parts list and the assembly guide with the test procedure for the first
 prototype. The firmware lives in <code>firmware/</code>, the enclosure in <code>enclosure/</code> of the same repository.</p>
@@ -478,7 +478,7 @@ load must stay below 100 mA (true with WiFi power save, which the firmware enabl
                 ("Surface", "Lead-free HASL (hand soldering); solder mask any colour"),
                 (
                     "Files",
-                    "<code>hardware/pcb/smartmeter-v3.1.kicad_pcb</code> (KiCad 7), <code>hardware/gerbers/</code> (7 layers + 2 drill files)",
+                    "<code>hardware/pcb/smartmeter-v3.1.1.kicad_pcb</code> (KiCad 7), <code>hardware/gerbers/</code> (7 layers + 2 drill files)",
                 ),
             ],
             ("Property", "Value"),
@@ -491,11 +491,11 @@ load must stay below 100 mA (true with WiFi power save, which the firmware enabl
 <div class="fig"><img src="{img("pcb-bottom.png")}"><div class="cap">{
         t["fig_bot"]
     }</div></div></div>
-<p>Silkscreen: top MNEXT logo, "SmartMeter v3.1 ESP32-C3", reference designators, polarity marks. Bottom: MNEXT logo, "P1-Smartmeter v3.1" and "Lectoraat Smart Energy".</p>
+<p>Silkscreen: top MNEXT logo, "SmartMeter v3.1.1 ESP32-C3", reference designators, polarity marks. Bottom: MNEXT logo, "P1-Smartmeter v3.1.1" and "Lectoraat Smart Energy".</p>
 
 <h2>{t["h"][5]}</h2>
 {bom_table("en")}
-<p>Machine readable: <code>hardware/bom/bom-v3.1.csv</code>. Order three or four of every part for the prototypes; all parts are common (TME, Mouser, Farnell).</p>
+<p>Machine readable: <code>hardware/bom/bom-v3.1.1.csv</code>. Order three or four of every part for the prototypes; all parts are common (TME, Mouser, Farnell).</p>
 
 <h2>{t["h"][6]}</h2>
 <p><b>Tools:</b> soldering iron (about 330 °C), solder 0.8 mm, side cutters, multimeter, bench supply 5 V with current limit, USB power meter, tweezers.
@@ -623,7 +623,7 @@ P1_5V to A (D1 forward ≈ 0.3 V), REQ to A (D4) and REQ to VBUS (D2) diode beha
 
 <div class="land"><h2>Appendix A Complete schematic</h2>
 <p>The five panel schematics of chapter 3 joined into one drawing: every net name of the panels is now a wire (A, E, BASE, B, 3V3, EN, RX, DATA, REQ, VBUS, GND).</p>
-<div class="fig">{total_schematic().render()}<div class="cap">Figure A1 - Complete schematic of SmartMeter v3.1.</div></div></div>
+<div class="fig">{total_schematic().render()}<div class="cap">Figure A1 - Complete schematic of SmartMeter v3.1.1.</div></div></div>
 """
 
 
@@ -631,7 +631,7 @@ def body_nl():
     t = T["nl"]
     return f"""
 <h2>{t["h"][0]}</h2>
-<p>Dit document beschrijft de complete hardware van de P1-meterkit <b>SmartMeter v3.1</b>: een kleine print die de P1-poort van een Nederlandse slimme meter uitleest en het
+<p>Dit document beschrijft de complete hardware van de P1-meterkit <b>SmartMeter v3.1.1</b>: een kleine print die de P1-poort van een Nederlandse slimme meter uitleest en het
 telegram via WiFi/MQTT verstuurt met een LOLIN C3 Mini (ESP32-C3). Het vervangt de eerste proof of concept v3.0. Het bevat het ontwerp (schakeling, berekeningen, verificatie),
 de printplaat, de onderdelenlijst en de bestukkingshandleiding met de testprocedure voor het eerste prototype. De firmware staat in <code>firmware/</code>, de behuizing in
 <code>enclosure/</code> van dezelfde repository.</p>
@@ -770,7 +770,7 @@ Slechtste geval = meter 4,9 V, kabel 0,85 Ω, warm (Vbe 0,52 V), C1 −20 %, LDO
                 ),
                 (
                     "Bestanden",
-                    "<code>hardware/pcb/smartmeter-v3.1.kicad_pcb</code> (KiCad 7), <code>hardware/gerbers/</code> (7 lagen + 2 boorbestanden)",
+                    "<code>hardware/pcb/smartmeter-v3.1.1.kicad_pcb</code> (KiCad 7), <code>hardware/gerbers/</code> (7 lagen + 2 boorbestanden)",
                 ),
             ],
             ("Eigenschap", "Waarde"),
@@ -783,11 +783,11 @@ Slechtste geval = meter 4,9 V, kabel 0,85 Ω, warm (Vbe 0,52 V), C1 −20 %, LDO
 <div class="fig"><img src="{img("pcb-bottom.png")}"><div class="cap">{
         t["fig_bot"]
     }</div></div></div>
-<p>Silkscreen: boven MNEXT-logo, "SmartMeter v3.1 ESP32-C3", onderdeelaanduidingen en polariteitsmarkeringen. Onder: MNEXT-logo, "P1-Smartmeter v3.1" en "Lectoraat Smart Energy".</p>
+<p>Silkscreen: boven MNEXT-logo, "SmartMeter v3.1.1 ESP32-C3", onderdeelaanduidingen en polariteitsmarkeringen. Onder: MNEXT-logo, "P1-Smartmeter v3.1.1" en "Lectoraat Smart Energy".</p>
 
 <h2>{t["h"][5]}</h2>
 {bom_table("nl")}
-<p>Machineleesbaar: <code>hardware/bom/bom-v3.1.csv</code> (Engels). Bestel van elk onderdeel drie of vier stuks voor de prototypes; alle onderdelen zijn gangbaar (TME, Mouser, Farnell).</p>
+<p>Machineleesbaar: <code>hardware/bom/bom-v3.1.1.csv</code> (Engels). Bestel van elk onderdeel drie of vier stuks voor de prototypes; alle onderdelen zijn gangbaar (TME, Mouser, Farnell).</p>
 
 <h2>{t["h"][6]}</h2>
 <p><b>Gereedschap:</b> soldeerbout (ca. 330 °C), soldeer 0,8 mm, zijsnijtang, multimeter, labvoeding 5 V met stroombegrenzing, USB-stroommeter, pincet.
@@ -920,7 +920,7 @@ P1_5V naar A (D1 in doorlaat ≈ 0,3 V), REQ naar A (D4) en REQ naar VBUS (D2) d
 
 <div class="land"><h2>Bijlage A Totaalschema</h2>
 <p>De vijf deelschema's uit hoofdstuk 3 aan elkaar gekoppeld in één tekening: elke netnaam uit de deelschema's is hier een draad (A, E, BASE, B, 3V3, EN, RX, DATA, REQ, VBUS, GND).</p>
-<div class="fig">{total_schematic(T['nl']['sch']).render()}<div class="cap">Figuur A1 - Totaalschema van de SmartMeter v3.1.</div></div></div>
+<div class="fig">{total_schematic(T['nl']['sch']).render()}<div class="cap">Figuur A1 - Totaalschema van de SmartMeter v3.1.1.</div></div></div>
 """
 
 
@@ -978,8 +978,8 @@ def chrome():
 if __name__ == "__main__":
     write_bom_csv()
     for lang in ("en", "nl"):
-        src = f"/tmp/smartmeter-v3.1-hardware-{lang}.html"
-        out = os.path.join(DOCS, f"smartmeter-v3.1-hardware-{lang}.pdf")
+        src = f"/tmp/smartmeter-v3.1.1-hardware-{lang}.html"
+        out = os.path.join(DOCS, f"smartmeter-v3.1.1-hardware-{lang}.pdf")
         open(src, "w").write(page(lang))
         subprocess.run(
             [

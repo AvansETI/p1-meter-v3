@@ -1,21 +1,21 @@
-# SmartMeter v3.1 hardware (ESP32-C3)
+# SmartMeter v3.1.1 hardware (ESP32-C3)
 
 Hardware of the P1 meter kit around a LOLIN C3 Mini. The firmware lives in [`../firmware`](../firmware), the enclosure in
 [`../enclosure`](../enclosure). v3.0 was the first proof of concept (board ordered 2026-11-10); its files were removed from the
-tree so they cannot be confused with v3.1 (they are in the git history, last on `main` at commit `3e2d0ad`).
+tree so they cannot be confused with v3.1.1 (they are in the git history, last on `main` at commit `3e2d0ad`).
 
 | Path | Contents |
 |---|---|
-| [`pcb/`](pcb/) | KiCad 7 board `smartmeter-v3.1.kicad_pcb` (66.3 x 47.2 mm, 2 layers) |
+| [`pcb/`](pcb/) | KiCad 7 board `smartmeter-v3.1.1.kicad_pcb` (66.3 x 47.2 mm, 2 layers) |
 | [`gerbers/`](gerbers/) | Gerber and drill files of that board |
-| [`bom/bom-v3.1.csv`](bom/bom-v3.1.csv) | Bill of materials (semicolon separated) |
-| [`docs/smartmeter-v3.1-hardware-en.pdf`](docs/smartmeter-v3.1-hardware-en.pdf) | Complete hardware design, parts list and assembly guide with test procedure (English) |
-| [`docs/smartmeter-v3.1-hardware-nl.pdf`](docs/smartmeter-v3.1-hardware-nl.pdf) | The same document in Dutch |
+| [`bom/bom-v3.1.1.csv`](bom/bom-v3.1.1.csv) | Bill of materials (semicolon separated) |
+| [`docs/smartmeter-v3.1.1-hardware-en.pdf`](docs/smartmeter-v3.1.1-hardware-en.pdf) | Complete hardware design, parts list and assembly guide with test procedure (English) |
+| [`docs/smartmeter-v3.1.1-hardware-nl.pdf`](docs/smartmeter-v3.1.1-hardware-nl.pdf) | The same document in Dutch |
 | [`docs/design-notes.md`](docs/design-notes.md) | Design, decisions and rejected options |
 | [`docs/verification.md`](docs/verification.md) | Netlist check, simulation and calculations before the first prototype |
 | [`sim/`](sim/) | Power-path model (`sim.py`) and the verification script (`verify_v31.py`, results in `verify_v31_results.txt`) |
 
-The PDFs and `bom/bom-v3.1.csv` are generated from one source: `python3 docs/src/build_docs.py` (needs a headless Chromium).
+The PDFs and `bom/bom-v3.1.1.csv` are generated from one source: `python3 docs/src/build_docs.py` (needs a headless Chromium).
 
 Status: ready for a prototype order, not built or measured yet.
 

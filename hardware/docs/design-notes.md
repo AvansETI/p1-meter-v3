@@ -1,8 +1,8 @@
-# v3.1 design notes
+# v3.1.1 design notes
 
 ## Goal
 Fix the USB-only start of v3.0: its 10 000 uF buffer capacitor C1 hung on the VBUS (5V) pin of the LOLIN, so plugging in USB
-charged C1 straight from the host (USB allows about 10 uF). In v3.1 C1 is no longer on VBUS.
+charged C1 straight from the host (USB allows about 10 uF). In v3.1.1 C1 is no longer on VBUS.
 
 ## Topology
 - Meter 5 V -> D1 -> A -> current limiter (R1 3.3 Ohm, Q1 BD140, Q2 BC557, R2) -> B (C1) -> **U3 (MCP1825S-3.3, TO-220)** -> 3V3 pin of the LOLIN.
