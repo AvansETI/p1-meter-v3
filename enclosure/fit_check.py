@@ -15,5 +15,10 @@ plen = 10 + (u1["x0"] - e.x_min)      # plug overmould from outside the wall up 
 plug = Pos(e.x_min - 10 + plen / 2, 13.67, e.USB_Z) * (Rot(0, 90, 0) * extrude(SlotOverall(13.0, 5.0, rotation=90), plen / 2, both=True))
 if (b & plug).volume > 0.5 or (l & plug).volume > 0.5:
     print("USB plug does not fit the window"); bad += 1
+board = Pos(e.W / 2, e.H / 2, (e.Z_PCB0 + e.Z_PCB1) / 2) * Box(e.W, e.H, e.PCB_T)
+ov = (l & board).bounding_box().size.Z if (l & board).volume > 0.01 else 0.0
+print("lid pillars press into the board by", round(ov, 2), "mm")
+if ov > e.PRELOAD + 0.05: print("pillar preload too large"); bad += 1
+if (b & board).volume > 0.5 and (b & board).bounding_box().size.Z > e.PCB_T + 0.01: print("base touches board outside the pins"); bad += 1
 if (b & l).volume > 0.5: print("base and lid overlap", (b & l).volume); bad += 1
 print("OK" if not bad else f"{bad} problem(s)"); sys.exit(1 if bad else 0)

@@ -38,8 +38,9 @@ CLIP_X, CLIP_Z, CLIP_D = 4.2, 13.0, 2.2
 LED_FROM_END, LED_FROM_EDGE, LED_TOP, LED_SIZE = 5.0, 5.0, 16.0, 3.0
 LED_EDGE = "bottom"   # ASSUMPTION: which long edge (bottom = away from the RJ12 jacks, top = RJ12 side); confirm
 LED_PLAY, TUBE_WALL, TUBE_GAP = 0.4, 1.2, -1.5  # hole = LED + play; tube wall; tube end relative to LED top (negative: tube surrounds the LED)
-PIN_D, PIN_UP = 3.0, 4.0           # locating pin in the 3.2 mm hole, height above the board
+PIN_D, PIN_UP = 3.0, 3.0           # locating pin in the 3.2 mm hole, height above the board
 PILLAR_D = 5.6
+PRELOAD = 0.3                        # pillars end this far INTO the board top: no play (lid floats on the snap window slack)
 ENGR = 0.6                           # engraving depth of logo and texts
 LOGO_POS, LOGO_SCALE = (4.0, 33.5), 1.5
 
@@ -95,8 +96,8 @@ def lid():
     # hold-down: pillars with a socket over the pins (H1, H2); H3 sits under the LOLIN: pin only
     for hx, hy in B["holes"]:
         if not under_module(hx, hy):
-            p += Pos(hx, hy, (Z_PCB1 + 0.1 + Z_IN) / 2) * Cylinder(PILLAR_D / 2, Z_IN - Z_PCB1 - 0.1)
-            p -= Pos(hx, hy, Z_PCB1 + 0.1 + (PIN_UP + 0.4) / 2) * Cylinder(PIN_D / 2 + 0.2, PIN_UP + 0.4)
+            p += Pos(hx, hy, (Z_PCB1 - PRELOAD + Z_IN) / 2) * Cylinder(PILLAR_D / 2, Z_IN - Z_PCB1 + PRELOAD)
+            p -= Pos(hx, hy, Z_PCB1 - PRELOAD + (PIN_UP + PRELOAD + 0.4) / 2) * Cylinder(PIN_D / 2 + 0.2, PIN_UP + PRELOAD + 0.4)
     # LED light baffle: square tube from the ceiling down to LED_TOP + TUBE_GAP, hole through the lid top
     lx, ly = led_xy()
     hole = LED_SIZE + LED_PLAY
