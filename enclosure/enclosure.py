@@ -25,7 +25,7 @@ LID_T = 2.0
 Z_SPLIT = 13.0                       # rebate shoulder
 Z_BASE = 18.0                        # top of the inner part of the base wall
 REB = 1.2                            # outer half of the wall that the lid skirt covers
-GAP = 0.15
+GAP = 0.075
 # Openings
 JACK_H = 12.0
 USB_Z = Z_PCB1 + 14.0                # centre of the USB-C receptacle (measured)
@@ -37,8 +37,8 @@ CLIP_X, CLIP_Z, CLIP_D = 4.2, 13.0, 2.2
 # WS2812B on the LOLIN (measured): 5 mm from the USB-C end, 5 mm from a long edge, top 16 mm above the board, 3 x 3 mm
 LED_FROM_END, LED_FROM_EDGE, LED_TOP, LED_SIZE = 5.0, 5.0, 16.0, 3.0
 LED_EDGE = "bottom"   # ASSUMPTION: which long edge (bottom = away from the RJ12 jacks, top = RJ12 side); confirm
-LED_PLAY, TUBE_WALL, TUBE_GAP = 0.4, 1.2, 0.5   # hole = LED + play; tube wall; gap between tube and LED
-PIN_D, PIN_UP = 3.0, 3.0           # locating pin in the 3.2 mm hole, height above the board
+LED_PLAY, TUBE_WALL, TUBE_GAP = 0.4, 1.2, -1.5  # hole = LED + play; tube wall; tube end relative to LED top (negative: tube surrounds the LED)
+PIN_D, PIN_UP = 3.0, 4.0           # locating pin in the 3.2 mm hole, height above the board
 PILLAR_D = 5.6
 ENGR = 0.6                           # engraving depth of logo and texts
 LOGO_POS, LOGO_SCALE = (4.0, 33.5), 1.5
@@ -136,7 +136,17 @@ def keepouts():
     """Part envelopes in assembled position (for the interference check)."""
     out = []
     for q in B["parts"]:
-        z0 = MODULE_UNDER if q["ref"] == "U1" else 0.0   # nothing under the LOLIN module except the headers
+        if q["ref"] == "U1":   # module: PCB slab, USB-C shell and LED only (other parts on top unknown, assumed low)
+            mz1 = Z_PCB1 + MODULE_UNDER + 1.2
+            lx, ly = led_xy()
+            for nm, (bx, by, bw, bd, bz0, bz1) in (
+                    ("U1 pcb", ((q["x0"] + q["x1"]) / 2, (q["y0"] + q["y1"]) / 2, q["x1"] - q["x0"], q["y1"] - q["y0"],
+                                Z_PCB1 + MODULE_UNDER, mz1)),
+                    ("U1 usb", (q["x0"] + 4.5, 13.67, 9.0, 9.0, mz1, USB_Z + 1.7)),
+                    ("U1 led", (lx, ly, LED_SIZE, LED_SIZE, mz1, Z_PCB1 + LED_TOP))):
+                out.append((nm, Pos(bx, by, (bz0 + bz1) / 2) * Box(bw, bd, bz1 - bz0)))
+            continue
+        z0 = 0.0
         out.append((q["ref"], Pos((q["x0"] + q["x1"]) / 2, (q["y0"] + q["y1"]) / 2, Z_PCB1 + (z0 + q["h"]) / 2) *
                     Box(q["x1"] - q["x0"], q["y1"] - q["y0"], q["h"] - z0)))
     return out
