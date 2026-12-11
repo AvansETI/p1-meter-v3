@@ -255,7 +255,7 @@ static void testMeterIdent()
   CHECK(webMeterBrand("") == NULL);
 }
 
-static void testQuarters()
+static void testHours()
 {
   const char *tg = "/ISk5\\2ME382-1003\r\n1-0:1.8.1(60985.361*kWh)\r\n1-0:1.8.2(30173.668*kWh)\r\n"
                    "1-0:2.8.1(11489.888*kWh)\r\n1-0:2.8.2(25271.330*kWh)\r\n!\r\n";
@@ -267,39 +267,68 @@ static void testQuarters()
   CHECK(webParseP1Totals("1-0:1.8.1(0001.5*kWh)1-0:1.8.2(2*kWh)1-0:2.8.1(0*kWh)1-0:2.8.2(0.25*kWh)", &c, &p));
   CHECK(c == 3500u && p == 250u);
 
-  WebQuarterHistory q;
-  webQhInit(&q);
-  uint32_t t0 = 900u * 2000 + 100;                 // 100 s into quarter 2000
-  webQhUpdate(&q, 0, 1000, 0);                     // No clock: ignored
+  WebHourHistory q;
+  webHhInit(&q);
+  uint32_t t0 = 3600u * 2000 + 100;                 // 100 s into hour 2000
+  webHhUpdate(&q, 0, 1000, 0);                     // No clock: ignored
   CHECK(!q.started);
-  webQhUpdate(&q, t0, 1000, 50);
+  webHhUpdate(&q, t0, 1000, 50);
   CHECK(q.started && q.first == 2000 && q.count == 0);
-  CHECK(webQhRunning(&q, 1100, false) == WEB_QH_GAP);   // Partial first quarter
-  webQhUpdate(&q, t0 + 400, 1100, 50);                  // Same quarter: nothing
+  CHECK(webHhRunning(&q, 1100, false) == WEB_HH_GAP);   // Partial first hour
+  webHhUpdate(&q, t0 + 1600, 1100, 50);                  // Same hour: nothing
   CHECK(q.count == 0);
-  webQhUpdate(&q, t0 + 800, 1200, 60);                  // Quarter 2001: the first quarter was partial, a gap
-  CHECK(q.count == 1 && q.cons[0] == WEB_QH_GAP);
-  CHECK(webQhRunning(&q, 1250, false) == 50);
-  webQhUpdate(&q, t0 + 900 + 800, 1500, 90);            // Quarter 2002: 300 Wh and 30 Wh
+  webHhUpdate(&q, t0 + 3500, 1200, 60);                  // Hour 2001: the first hour was partial, a gap
+  CHECK(q.count == 1 && q.cons[0] == WEB_HH_GAP);
+  CHECK(webHhRunning(&q, 1250, false) == 50);
+  webHhUpdate(&q, t0 + 3600 + 3500, 1500, 90);            // Hour 2002: 300 Wh and 30 Wh
   CHECK(q.count == 2 && q.cons[1] == 300 && q.prod[1] == 30);
-  webQhUpdate(&q, t0 + 4 * 900 + 800, 2000, 100);       // Quarter 2005: 2002 was complete only to 2003 -> gaps
+  webHhUpdate(&q, t0 + 4 * 3600 + 3500, 2000, 100);       // Hour 2005: 2002 was complete only to 2003 -> gaps
   CHECK(q.count == 5);
-  CHECK(q.cons[2] == WEB_QH_GAP && q.cons[3] == WEB_QH_GAP && q.cons[4] == WEB_QH_GAP);
-  webQhUpdate(&q, t0 + 6 * 900, 1900, 100);             // Quarter 2006, but totals went down: gap, no wrap
-  CHECK(q.count == 6 && q.cons[5] == WEB_QH_GAP);
-  webQhUpdate(&q, t0 - 5000, 100, 100);                 // Clock stepped back: start again
+  CHECK(q.cons[2] == WEB_HH_GAP && q.cons[3] == WEB_HH_GAP && q.cons[4] == WEB_HH_GAP);
+  webHhUpdate(&q, t0 + 6 * 3600, 1900, 100);             // Hour 2006, but totals went down: gap, no wrap
+  CHECK(q.count == 6 && q.cons[5] == WEB_HH_GAP);
+  webHhUpdate(&q, t0 - 20000, 100, 100);                 // Clock stepped back: start again
   CHECK(q.count == 0 && q.started);
-  // Window of 96 bars: the oldest drops out
-  webQhInit(&q);
-  uint32_t t = 900u * 5000;
-  webQhUpdate(&q, t, 0, 0);
-  for( int i = 1; i <= 100; i++ ) webQhUpdate(&q, t + 900u * i, 100u * i, 0);
-  CHECK(q.count == WEB_QH_SIZE);
-  CHECK(q.first == 5000 + 100 - WEB_QH_SIZE);
-  CHECK(q.cons[WEB_QH_SIZE - 1] == 100);
+  // Window of 24 bars: the oldest drops out
+  webHhInit(&q);
+  uint32_t t = 3600u * 5000;
+  webHhUpdate(&q, t, 0, 0);
+  for( int i = 1; i <= 100; i++ ) webHhUpdate(&q, t + 3600u * i, 100u * i, 0);
+  CHECK(q.count == WEB_HH_SIZE);
+  CHECK(q.first == 5000 + 100 - WEB_HH_SIZE);
+  CHECK(q.cons[WEB_HH_SIZE - 1] == 100);
   // A huge forward step does not loop for ever and keeps the window
-  webQhUpdate(&q, t + 900u * 3000000, 99999, 0);
-  CHECK(q.count == WEB_QH_SIZE && q.first + q.count == 5000 + 3000000);
+  webHhUpdate(&q, t + 3600u * 1000000, 99999, 0);
+  CHECK(q.count == WEB_HH_SIZE && q.first + q.count == 5000 + 1000000);
+
+  // Net power: average per step, gaps, window, clock steps
+  int32_t w = 0;
+  CHECK(webParseP1NetPower("1-0:1.7.0(00.670*kW)\r\n1-0:2.7.0(00.000*kW)\r\n", &w) && w == 670);
+  CHECK(webParseP1NetPower("1-0:1.7.0(00.000*kW)1-0:2.7.0(01.5*kW)", &w) && w == -1500);
+  CHECK(!webParseP1NetPower("1-0:1.7.0(00.670*kW)", &w));
+
+  static WebPowerHistory pw;
+  webPwInit(&pw);
+  uint32_t s0 = (uint32_t) WEB_PW_STEP_S * 1000;
+  webPwUpdate(&pw, 0, 100);                           // No clock: ignored
+  CHECK(!pw.started && webPwRunning(&pw) == WEB_PW_GAP);
+  webPwUpdate(&pw, s0, 1000);
+  webPwUpdate(&pw, s0 + 10, 2000);
+  CHECK(pw.count == 0 && webPwRunning(&pw) == 150);
+  webPwUpdate(&pw, s0 + WEB_PW_STEP_S, -505);         // Next step: the average is stored
+  CHECK(pw.count == 1 && pw.net[0] == 150 && webPwRunning(&pw) == -51);
+  webPwUpdate(&pw, s0 + 3 * WEB_PW_STEP_S, 0);        // One step without telegrams
+  CHECK(pw.count == 3 && pw.net[2] == WEB_PW_GAP);
+  webPwUpdate(&pw, s0 + 2 * WEB_PW_STEP_S, 9999);     // One step back: ignored
+  CHECK(pw.count == 3 && pw.samples == 1);
+  webPwUpdate(&pw, s0, 0);                            // Further back: start again
+  CHECK(pw.count == 0 && pw.first == 1000);
+  webPwUpdate(&pw, s0 + 10, 2000000);                 // Saturates
+  CHECK(webPwRunning(&pw) == INT16_MAX);
+  for( int i = 1; i <= WEB_PW_SIZE + 5; i++ ) webPwUpdate(&pw, s0 + (uint32_t) WEB_PW_STEP_S * i, 10 * i);
+  CHECK(pw.count == WEB_PW_SIZE && pw.first == 1000 + 5 && pw.net[WEB_PW_SIZE - 1] == WEB_PW_SIZE + 4);
+  webPwUpdate(&pw, s0 + (uint32_t) WEB_PW_STEP_S * 3000000, 40);
+  CHECK(pw.count == WEB_PW_SIZE && pw.first + pw.count == 1000 + 3000000 && pw.net[0] == WEB_PW_GAP);
 }
 
 static void testMqttServersDistinct()
@@ -349,7 +378,7 @@ int main()
   testJson();
   testWifiChange();
   testMeterIdent();
-  testQuarters();
+  testHours();
   testMeterScan();
   testAutoScan();
   testMqttServersDistinct();
