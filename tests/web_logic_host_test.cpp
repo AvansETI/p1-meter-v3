@@ -287,6 +287,8 @@ static void testHours()
   CHECK(q.cons[2] == WEB_HH_GAP && q.cons[3] == WEB_HH_GAP && q.cons[4] == WEB_HH_GAP);
   webHhUpdate(&q, t0 + 6 * 3600, 1900, 100);             // Hour 2006, but totals went down: gap, no wrap
   CHECK(q.count == 6 && q.cons[5] == WEB_HH_GAP);
+  webHhUpdate(&q, (q.first + q.count) * 3600u - 5, 1900, 100);  // A few seconds back over the hour: ignored
+  CHECK(q.count == 6);
   webHhUpdate(&q, t0 - 20000, 100, 100);                 // Clock stepped back: start again
   CHECK(q.count == 0 && q.started);
   // Window of 24 bars: the oldest drops out

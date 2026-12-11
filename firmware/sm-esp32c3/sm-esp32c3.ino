@@ -2178,12 +2178,14 @@ void handleRoot() {
 
 /******************************************************************/
 void appendSeries(String &json, const char *name, float *data) {
-  json = json + "\"" + name + "\":[";
+  json += "\"";
+  json += name;
+  json += "\":[";
   for ( uint16_t i=0; i < webDataPointer; i++ ) {
-    if ( i > 0 ) json = json + ",";
-    json = json + data[i];
+    if ( i > 0 ) json += ',';
+    json += data[i];
   }
-  json = json + "],";
+  json += "],";
 }
 
 /******************************************************************/
@@ -2199,26 +2201,28 @@ void handleDataApi() {
   appendSeries(dataJson, "energy_production1", dataEnergyProduction1);
   appendSeries(dataJson, "energy_production2", dataEnergyProduction2);
   // Time of each sample (unix, 0 = not known) for the time axis of the power chart
-  dataJson = dataJson + "\"sample_unix\":[";
+  dataJson += "\"sample_unix\":[";
   for ( uint16_t i=0; i < webDataPointer; i++ ) {
-    if ( i > 0 ) dataJson = dataJson + ",";
-    dataJson = dataJson + dataSampleTime[i];
+    if ( i > 0 ) dataJson += ',';
+    dataJson += dataSampleTime[i];
   }
-  dataJson = dataJson + "],";
+  dataJson += "],";
   // Delivery and return delivery per hour in kWh (null = unknown); the last value is the running hour
   if ( hourHistory.started ) {
-    dataJson = dataJson + "\"hours\":{\"start\":" + (hourHistory.first * 3600UL) + ",\"delivery\":[";
+    dataJson += "\"hours\":{\"start\":";
+    dataJson += (hourHistory.first * 3600UL);
+    dataJson += ",\"delivery\":[";
     for ( int pass = 0; pass < 2; pass++ ) {
       const int32_t *bars = pass == 0 ? hourHistory.cons : hourHistory.prod;
       for ( uint32_t i=0; i <= hourHistory.count; i++ ) {
         int32_t wh = i < hourHistory.count ? bars[i]
                    : ( totalsValid ? webHhRunning(&hourHistory, pass == 0 ? totalsLastConsWh : totalsLastProdWh, pass == 1) : WEB_HH_GAP );
-        if ( i > 0 ) dataJson = dataJson + ",";
-        if ( wh == WEB_HH_GAP ) dataJson = dataJson + "null"; else dataJson = dataJson + String(wh / 1000.0f, 3);
+        if ( i > 0 ) dataJson += ',';
+        if ( wh == WEB_HH_GAP ) dataJson += "null"; else dataJson += String(wh / 1000.0f, 3);
       }
-      if ( pass == 0 ) dataJson = dataJson + "],\"return_delivery\":[";
+      if ( pass == 0 ) dataJson += "],\"return_delivery\":[";
     }
-    dataJson = dataJson + "]},";
+    dataJson += "]},";
   }
   // Average net power per step in kW (null = unknown); the last value is the running step. += avoids a copy per value
   if ( powerHistory.started ) {
@@ -2234,15 +2238,26 @@ void handleDataApi() {
     }
     dataJson += "]},";
   }
-  dataJson = dataJson + "\"DSMRVersion\":\"" + DSMRVersion +
-             "\",\"DSMRTimestamp\":\"" + DSMRTimestamp +
-             "\",\"firmware_version\":\"" + FW_VERSION +
-             "\",\"ota\":" + otaStatusJson() + ",\"time_synced\":" + ( timeSynced() ? "true" : "false" );
+  dataJson += "\"DSMRVersion\":\"";
+  dataJson += DSMRVersion;
+  dataJson += "\",\"DSMRTimestamp\":\"";
+  dataJson += DSMRTimestamp;
+  dataJson += "\",\"firmware_version\":\"";
+  dataJson += FW_VERSION;
+  dataJson += "\",\"ota\":";
+  dataJson += otaStatusJson();
+  dataJson += ",\"time_synced\":";
+  dataJson += ( timeSynced() ? "true" : "false" );
   char iso[32];
   if( timeSyncLocalIso(iso, sizeof(iso)) ) {
-    dataJson = dataJson + ",\"timestamp\":\"" + iso + "\",\"unix\":" + timeSyncUnix();
+    dataJson += ",\"timestamp\":\"";
+    dataJson += iso;
+    dataJson += "\",\"unix\":";
+    dataJson += timeSyncUnix();
   }
-  dataJson = dataJson + ",\"time\":" + timeSyncJson() + "}";
+  dataJson += ",\"time\":";
+  dataJson += timeSyncJson();
+  dataJson += "}";
 
   server.send(200, "text/json", dataJson);
 }

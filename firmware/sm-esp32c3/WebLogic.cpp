@@ -402,6 +402,7 @@ void webHhUpdate(WebHourHistory *q, uint32_t unixS, uint32_t consWh, uint32_t pr
   if( unixS == 0 ) return;
   uint32_t hour = unixS / 3600;
   uint32_t running = q->first + q->count;
+  if( q->started && hour < running && running * 3600u - unixS <= 60 ) return;  // Small clock correction back: keep
   if( !q->started || hour < running ) {   // First telegram, or the clock stepped back: start again
     webHhInit(q);
     q->started = true;

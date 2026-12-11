@@ -480,8 +480,9 @@ function draw(c,d){
    d[s[0]].forEach(function(v,j){
     if(v===null||T[j]+3600<=t0)return;
     var x1=xs(T[j]),x2=xs(T[j]+3600);
-    if(x1>padL)x1+=gap;
-    if(x2<w-padR)x2-=gap;
+    if(T[j]>t0)x1+=gap;
+    if(T[j]+3600<d.end)x2-=gap;
+    if(x2<=x1)return;
     var y=ys(v);g.fillRect(x1,Math.min(y,y0),Math.max(1,x2-x1),Math.max(1,Math.abs(y0-y)));
    });
   });
@@ -492,7 +493,7 @@ function draw(c,d){
  };
  g.lineWidth=1.5;
  a.forEach(function(v,j){
-  var p=a[j-1];if(!j||v===null||p===null||T[j-1]<t0)return;
+  var p=a[j-1];if(!j||v===null||p===null||T[j]<t0)return;
   var x1=xs(T[j-1]),x2=xs(T[j]),y1=ys(p),y2=ys(v);
   if(p*v<0){
    var xc=x1+(x2-x1)*p/(p-v);
