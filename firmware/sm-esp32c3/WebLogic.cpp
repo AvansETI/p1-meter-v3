@@ -379,16 +379,16 @@ const char *webMeterBrand(const char *code)
   return NULL;
 }
 
-void webQhInit(WebQuarterHistory *q)
+void webHhInit(WebHourHistory *q)
 {
   memset(q, 0, sizeof(*q));
 }
 
-static void qhPush(WebQuarterHistory *q, int32_t cons, int32_t prod)
+static void hhPush(WebHourHistory *q, int32_t cons, int32_t prod)
 {
-  if( q->count == WEB_QH_SIZE ) {
-    memmove(q->cons, q->cons + 1, (WEB_QH_SIZE - 1) * sizeof(q->cons[0]));
-    memmove(q->prod, q->prod + 1, (WEB_QH_SIZE - 1) * sizeof(q->prod[0]));
+  if( q->count == WEB_HH_SIZE ) {
+    memmove(q->cons, q->cons + 1, (WEB_HH_SIZE - 1) * sizeof(q->cons[0]));
+    memmove(q->prod, q->prod + 1, (WEB_HH_SIZE - 1) * sizeof(q->prod[0]));
     q->first++;
     q->count--;
   }
@@ -397,41 +397,93 @@ static void qhPush(WebQuarterHistory *q, int32_t cons, int32_t prod)
   q->count++;
 }
 
-void webQhUpdate(WebQuarterHistory *q, uint32_t unixS, uint32_t consWh, uint32_t prodWh)
+void webHhUpdate(WebHourHistory *q, uint32_t unixS, uint32_t consWh, uint32_t prodWh)
 {
   if( unixS == 0 ) return;
-  uint32_t quarter = unixS / 900;
+  uint32_t hour = unixS / 3600;
   uint32_t running = q->first + q->count;
-  if( !q->started || quarter < running ) {   // First telegram, or the clock stepped back: start again
-    webQhInit(q);
+  if( q->started && hour < running && running * 3600u - unixS <= 60 ) return;  // Small clock correction back: keep
+  if( !q->started || hour < running ) {   // First telegram, or the clock stepped back: start again
+    webHhInit(q);
     q->started = true;
     q->partialFirst = true;
-    q->first = quarter;
+    q->first = hour;
     q->startCons = consWh;
     q->startProd = prodWh;
     return;
   }
-  if( quarter == running ) return;
-  if( quarter - running > WEB_QH_SIZE ) {                 // Longer ago than the window: all gaps
+  if( hour == running ) return;
+  if( hour - running > WEB_HH_SIZE ) {                 // Longer ago than the window: all gaps
     q->count = 0;
-    q->first = quarter - WEB_QH_SIZE;
-    for( int i = 0; i < WEB_QH_SIZE; i++ ) qhPush(q, WEB_QH_GAP, WEB_QH_GAP);
+    q->first = hour - WEB_HH_SIZE;
+    for( int i = 0; i < WEB_HH_SIZE; i++ ) hhPush(q, WEB_HH_GAP, WEB_HH_GAP);
   } else {
-    // The running quarter is finished: one bar when this is the next quarter and the quarter was complete
-    bool ok = ( quarter == running + 1 ) && !q->partialFirst && consWh >= q->startCons && prodWh >= q->startProd;
-    qhPush(q, ok ? (int32_t) (consWh - q->startCons) : WEB_QH_GAP, ok ? (int32_t) (prodWh - q->startProd) : WEB_QH_GAP);
-    for( uint32_t g = running + 1; g < quarter; g++ ) qhPush(q, WEB_QH_GAP, WEB_QH_GAP);  // Quarters without any telegram
+    // The running hour is finished: one bar when this is the next hour and the hour was complete
+    bool ok = ( hour == running + 1 ) && !q->partialFirst && consWh >= q->startCons && prodWh >= q->startProd;
+    hhPush(q, ok ? (int32_t) (consWh - q->startCons) : WEB_HH_GAP, ok ? (int32_t) (prodWh - q->startProd) : WEB_HH_GAP);
+    for( uint32_t g = running + 1; g < hour; g++ ) hhPush(q, WEB_HH_GAP, WEB_HH_GAP);  // Hours without any telegram
   }
   q->partialFirst = false;
   q->startCons = consWh;
   q->startProd = prodWh;
 }
 
-int32_t webQhRunning(const WebQuarterHistory *q, uint32_t nowTotalWh, bool production)
+int32_t webHhRunning(const WebHourHistory *q, uint32_t nowTotalWh, bool production)
 {
-  if( !q->started || q->partialFirst ) return WEB_QH_GAP;
+  if( !q->started || q->partialFirst ) return WEB_HH_GAP;
   uint32_t start = production ? q->startProd : q->startCons;
-  return nowTotalWh >= start ? (int32_t) (nowTotalWh - start) : WEB_QH_GAP;
+  return nowTotalWh >= start ? (int32_t) (nowTotalWh - start) : WEB_HH_GAP;
+}
+
+void webPwInit(WebPowerHistory *p)
+{
+  memset(p, 0, sizeof(*p));
+}
+
+static void pwPush(WebPowerHistory *p, int16_t value)
+{
+  if( p->count == WEB_PW_SIZE ) {
+    memmove(p->net, p->net + 1, (WEB_PW_SIZE - 1) * sizeof(p->net[0]));
+    p->first++;
+    p->count--;
+  }
+  p->net[p->count++] = value;
+}
+
+int16_t webPwRunning(const WebPowerHistory *p)
+{
+  if( p->samples == 0 ) return WEB_PW_GAP;
+  int32_t avg = p->sumW / (int32_t) p->samples;
+  int32_t v = ( avg + ( avg < 0 ? -5 : 5 ) ) / 10;
+  if( v > INT16_MAX ) return INT16_MAX;
+  if( v < -INT16_MAX ) return -INT16_MAX;    // INT16_MIN is the gap marker
+  return (int16_t) v;
+}
+
+void webPwUpdate(WebPowerHistory *p, uint32_t unixS, int32_t netW)
+{
+  if( unixS == 0 ) return;
+  uint32_t step = unixS / WEB_PW_STEP_S;
+  uint32_t running = p->first + p->count;
+  if( p->started && step + 1 == running ) return;   // Small clock correction back: do not drop the history
+  if( !p->started || step < running ) {             // First telegram, or the clock stepped back: start again
+    webPwInit(p);
+    p->started = true;
+    p->first = step;
+  } else if( step > running ) {
+    if( step - running > WEB_PW_SIZE ) {            // Longer ago than the window: all gaps
+      p->count = 0;
+      p->first = step - WEB_PW_SIZE;
+      for( int i = 0; i < WEB_PW_SIZE; i++ ) p->net[p->count++] = WEB_PW_GAP;
+    } else {
+      pwPush(p, webPwRunning(p));
+      for( uint32_t g = running + 1; g < step; g++ ) pwPush(p, WEB_PW_GAP);  // Steps without any telegram
+    }
+    p->sumW = 0;
+    p->samples = 0;
+  }
+  p->sumW += netW;
+  p->samples++;
 }
 
 // Value of "key(123.456*kWh)" in Wh, false when the key is missing or the value is malformed
@@ -473,6 +525,15 @@ bool webParseP1Totals(const char *telegram, uint32_t *consWh, uint32_t *prodWh)
   return true;
 }
 
+
+bool webParseP1NetPower(const char *telegram, int32_t *netW)
+{
+  if( telegram == NULL ) return false;
+  uint32_t in, out;                                  // "00.670*kW" parses to 670 W
+  if( !p1RegisterWh(telegram, "1-0:1.7.0", &in) || !p1RegisterWh(telegram, "1-0:2.7.0", &out) ) return false;
+  *netW = (int32_t) in - (int32_t) out;
+  return true;
+}
 
 // A meter counts as connected while telegrams keep coming: one was read and the last one is not older
 // than the silence limit

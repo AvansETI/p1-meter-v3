@@ -2,6 +2,19 @@
 
 Status: proposed. Builds on #9 (web interface), design `2026-12-02-web-interface.md`.
 
+Update 2026-12-11: the energy bars are per hour and both charts cover the last 24 hours. This replaces the rows
+"Data", "Energy per quarter" and the "Out of scope" entry on longer history below; see "24-hour window".
+
+## 24-hour window
+
+| Topic | Decision |
+|---|---|
+| Time axis | Fixed window of 24 h ending at the kit time, identical in both charts, labels at whole local hours. Points and bars are placed by timestamp; the oldest, partly visible hour is clipped. |
+| Energy | One pair of bars per hour (24 finished hours plus the running one). `/data`: `hours.{start,delivery,return_delivery}`. |
+| Power | Average net power over all telegrams per `WEB_PW_STEP_S` (120 s, 720 values), `int16_t` in 10 W units (1.4 KB RAM). `/data`: `power.{start,step,net}`. |
+| Memory | `WEB_PW_STEP_S` in `WebLogic.h` is the only setting: 300 or 600 reduces RAM and the size of `/data`. |
+| Limits | RAM only, empty after a restart; nothing is recorded while the clock is not synchronised. |
+
 ## Problem
 
 The Dashboard tab draws three canvases: power with two series (delivery, return delivery), and two bar charts per
