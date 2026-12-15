@@ -530,7 +530,9 @@ jobs:
           cp site/style.css _site/style.css
           cp site/i18n.js _site/i18n.js
           mkdir -p _site/brand
-          cp site/brand/*.svg _site/brand/
+          cp site/brand/* _site/brand/
+          mkdir -p _site/fonts
+          cp site/fonts/* _site/fonts/
 
       - name: Record what the site must show
         id: expect

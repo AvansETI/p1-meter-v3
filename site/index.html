@@ -3,31 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="light">
   <title data-i18n="title">P1 Smart Meter flasher</title>
-  <link rel="icon" type="image/svg+xml" href="brand/mnext-logo-white.svg" media="(prefers-color-scheme: dark)">
-  <link rel="icon" type="image/svg+xml" href="brand/mnext-logo.svg" media="(prefers-color-scheme: light)">
+  <link rel="icon" type="image/svg+xml" href="brand/mnext-logo.svg">
+  <link rel="preload" href="fonts/nunito-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <script src="i18n.js"></script>
   <script type="module" crossorigin src="https://unpkg.com/esp-web-tools@10.0.1/dist/web/install-button.js?module"></script>
 </head>
 <body>
   <a class="skip" href="#install" data-i18n="skip">Skip to the installer</a>
-  <header class="top">
-    <picture>
-      <source srcset="brand/mnext-logo-white.svg" media="(prefers-color-scheme: dark)">
-      <img src="brand/mnext-logo.svg" alt="MNEXT" width="87" height="65">
-    </picture>
-    <nav class="lang" aria-label="Language / Taal">
-      <button type="button" data-lang="en" aria-pressed="true">EN</button>
-      <button type="button" data-lang="nl" aria-pressed="false">NL</button>
-    </nav>
+  <div class="topbar">
+    <div class="wrap">
+      <a href="https://github.com/AvansETI/p1-meter-v3"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span data-i18n="gh">Source on GitHub</span></a>
+      <nav class="lang" aria-label="Language / Taal">
+        <button type="button" data-lang="en" aria-pressed="true">EN</button>
+        <button type="button" data-lang="nl" aria-pressed="false">NL</button>
+      </nav>
+    </div>
+  </div>
+  <header class="site">
+    <div class="wrap"><img src="brand/mnext-logo.svg" alt="MNEXT" width="87" height="65"></div>
   </header>
+  <div class="hero-img" aria-hidden="true"></div>
+  <div class="band">
+    <div class="wrap">
+      <h1 data-i18n="h1">P1 Smart Meter firmware</h1>
+      <p data-i18n="intro">Flash the newest stable firmware onto a SmartMeter kit with a LOLIN C3 Mini (ESP32-C3) from your browser.
+         Nothing needs to be installed.</p>
+    </div>
+  </div>
   <main>
-    <h1 data-i18n="h1">P1 Smart Meter firmware</h1>
-    <p data-i18n="intro">Flash the newest stable firmware onto a SmartMeter kit with a LOLIN C3 Mini (ESP32-C3) from your browser.
-       Nothing needs to be installed.</p>
-
     <section aria-labelledby="hw">
       <h2 id="hw" data-i18n="hw.h">Supported hardware</h2>
       <ul>
@@ -49,7 +55,7 @@
       <noscript><p class="warning">JavaScript is required for the installer.</p></noscript>
     </section>
 
-    <section aria-labelledby="install-h">
+    <section class="panel" aria-labelledby="install-h">
       <h2 id="install-h" data-i18n="install.h">Install</h2>
       <ol>
         <li data-i18n="install.s1">Take the LOLIN C3 Mini off the circuit board.</li>
@@ -139,6 +145,47 @@
       <p data-i18n="lic.p3">The installer script <code>esp-web-tools</code> 10.0.1 (Apache-2.0) is loaded from unpkg.com.</p>
     </section>
   </main>
+  <footer>
+    <div class="wrap">
+      <div class="foot-top">
+        <a class="foot-logo" href="https://www.mnext.nl"><img src="brand/mnext-logo.svg" alt="MNEXT" width="87" height="65"></a>
+        <div class="foot-col">
+          <strong data-i18n="foot.breda">Visiting address Breda</strong>
+          <span>Lovensdijkstraat 63</span>
+          <span>4818 AJ Breda</span>
+        </div>
+        <div class="foot-col">
+          <strong data-i18n="foot.middelburg">Visiting address Middelburg</strong>
+          <span>Het Groene Woud 1-3</span>
+          <span>4331 NB Middelburg</span>
+        </div>
+        <div class="foot-col">
+          <strong data-i18n="foot.contact">Contact</strong>
+          <span><strong data-i18n="foot.phone">Phone</strong> <a href="tel:+31885258174">+31885258174</a></span>
+          <span><strong data-i18n="foot.email">Email</strong> <a href="mailto:info@mnext.nl">info@mnext.nl</a></span>
+        </div>
+        <div class="foot-social">
+          <span data-i18n="foot.follow">Follow us:</span>
+          <a class="social linkedin" href="https://www.linkedin.com/company/mnext/" aria-label="LinkedIn"></a>
+          <a class="social instagram" href="https://www.instagram.com/mnext_future_rethinkers/" aria-label="Instagram"></a>
+          <a class="social youtube" href="https://www.youtube.com/@mnext2306/" aria-label="YouTube"></a>
+        </div>
+      </div>
+      <div class="foot-bottom">
+        <span>Copyright &copy; 2026 MNEXT</span>
+        <span class="powered">
+          <span data-i18n="foot.powered">Powered by</span>
+          <a href="https://avans.nl"><img src="brand/avans-wit.png" alt="Avans Hogeschool" width="300" height="88"></a>
+          <a href="https://hz.nl/"><img src="brand/hz-wit.png" alt="HZ University of Applied Sciences" width="300" height="77"></a>
+        </span>
+        <a href="https://github.com/AvansETI/p1-meter-v3" data-i18n="gh">Source on GitHub</a>
+      </div>
+      <p class="credits">
+        <span data-i18n="foot.photo">Photo: <a href="https://unsplash.com/photos/IfmqOuOkaOA">chuttersnap</a> on Unsplash.</span>
+        <span data-i18n="foot.font">Font: Nunito (<a href="fonts/OFL.txt">SIL Open Font License 1.1</a>).</span>
+      </p>
+    </div>
+  </footer>
   <script>
     if (!("serial" in navigator)) {
       document.getElementById("no-serial").hidden = false;

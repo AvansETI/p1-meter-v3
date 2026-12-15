@@ -6,6 +6,16 @@
     en: {
       title: "P1 Smart Meter flasher",
       skip: "Skip to the installer",
+      gh: "Source on GitHub",
+      "foot.breda": "Visiting address Breda",
+      "foot.middelburg": "Visiting address Middelburg",
+      "foot.contact": "Contact",
+      "foot.phone": "Phone",
+      "foot.email": "Email",
+      "foot.follow": "Follow us:",
+      "foot.powered": "Powered by",
+      "foot.photo": 'Photo: <a href="https://unsplash.com/photos/IfmqOuOkaOA">chuttersnap</a> on Unsplash.',
+      "foot.font": 'Font: Nunito (<a href="fonts/OFL.txt">SIL Open Font License 1.1</a>).',
       h1: "P1 Smart Meter firmware",
       intro:
         "Flash the newest stable firmware onto a SmartMeter kit with a LOLIN C3 Mini (ESP32-C3) from your browser. Nothing needs to be installed.",
@@ -77,6 +87,16 @@
     nl: {
       title: "P1 Slimme Meter flasher",
       skip: "Ga direct naar de installatie",
+      gh: "Broncode op GitHub",
+      "foot.breda": "Bezoekadres Breda",
+      "foot.middelburg": "Bezoekadres Middelburg",
+      "foot.contact": "Contact",
+      "foot.phone": "Telefoon",
+      "foot.email": "Email",
+      "foot.follow": "Volg ons:",
+      "foot.powered": "Powered by",
+      "foot.photo": 'Foto: <a href="https://unsplash.com/photos/IfmqOuOkaOA">chuttersnap</a> op Unsplash.',
+      "foot.font": 'Lettertype: Nunito (<a href="fonts/OFL.txt">SIL Open Font License 1.1</a>).',
       h1: "P1 Slimme Meter firmware",
       intro:
         "Flash de nieuwste stabiele firmware vanuit je browser op een SmartMeter-kit met een LOLIN C3 Mini (ESP32-C3). Er hoeft niets ge&iuml;nstalleerd te worden.",
