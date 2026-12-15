@@ -4,66 +4,85 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>P1 Smart Meter flasher</title>
+  <title data-i18n="title">P1 Smart Meter flasher</title>
+  <link rel="icon" type="image/svg+xml" href="brand/mnext-logo-white.svg" media="(prefers-color-scheme: dark)">
+  <link rel="icon" type="image/svg+xml" href="brand/mnext-logo.svg" media="(prefers-color-scheme: light)">
   <link rel="stylesheet" href="style.css">
+  <script src="i18n.js"></script>
   <script type="module" crossorigin src="https://unpkg.com/esp-web-tools@10.0.1/dist/web/install-button.js?module"></script>
 </head>
 <body>
-  <a class="skip" href="#install">Skip to the installer</a>
+  <a class="skip" href="#install" data-i18n="skip">Skip to the installer</a>
+  <header class="top">
+    <picture>
+      <source srcset="brand/mnext-logo-white.svg" media="(prefers-color-scheme: dark)">
+      <img src="brand/mnext-logo.svg" alt="MNEXT" width="87" height="65">
+    </picture>
+    <nav class="lang" aria-label="Language / Taal">
+      <button type="button" data-lang="en" aria-pressed="true">EN</button>
+      <button type="button" data-lang="nl" aria-pressed="false">NL</button>
+    </nav>
+  </header>
   <main>
-    <h1>P1 Smart Meter firmware</h1>
-    <p>Flash the newest stable firmware onto a SmartMeter kit with a LOLIN C3 Mini (ESP32-C3) from your browser.
+    <h1 data-i18n="h1">P1 Smart Meter firmware</h1>
+    <p data-i18n="intro">Flash the newest stable firmware onto a SmartMeter kit with a LOLIN C3 Mini (ESP32-C3) from your browser.
        Nothing needs to be installed.</p>
 
     <section aria-labelledby="hw">
-      <h2 id="hw">Supported hardware</h2>
+      <h2 id="hw" data-i18n="hw.h">Supported hardware</h2>
       <ul>
-        <li>SmartMeter hardware <strong>v3.0</strong></li>
-        <li>SmartMeter hardware <strong>v3.1.1</strong></li>
+        <li data-i18n="hw.v30">SmartMeter hardware <strong>v3.0</strong></li>
+        <li data-i18n="hw.v311">SmartMeter hardware <strong>v3.1.1</strong></li>
       </ul>
-      <p>Both use the LOLIN C3 Mini. This page installs version <strong>@STABLE@</strong>
+      <p data-i18n="hw.p" data-stable="@STABLE@" data-release-url="@RELEASE_URL@">Both use the LOLIN C3 Mini. This page installs version <strong>@STABLE@</strong>
          (<a href="@RELEASE_URL@">release page</a>,
          <a href="firmware/@STABLE@/release-notes.md">release notes</a>).</p>
     </section>
 
     <section aria-labelledby="browser">
-      <h2 id="browser">Supported browsers</h2>
-      <p>Chrome or Edge on a computer, or Chrome on Android (Web Serial is needed).
+      <h2 id="browser" data-i18n="browser.h">Supported browsers</h2>
+      <p data-i18n="browser.p">Chrome or Edge on a computer, or Chrome on Android (Web Serial is needed).
          Firefox and Safari do not support it.</p>
-      <p id="no-serial" class="warning" role="alert" hidden>
+      <p id="no-serial" class="warning" role="alert" hidden data-i18n="browser.none">
         This browser does not support Web Serial, so the board cannot be flashed from here.
         Open this page in Chrome or Edge.</p>
       <noscript><p class="warning">JavaScript is required for the installer.</p></noscript>
     </section>
 
     <section aria-labelledby="install-h">
-      <h2 id="install-h">Install</h2>
+      <h2 id="install-h" data-i18n="install.h">Install</h2>
       <ol>
-        <li>Remove the kit from the smart meter.</li>
-        <li>Connect the LOLIN C3 Mini to the computer or phone with a USB-C cable (a data cable, not charge-only).</li>
-        <li>Click <strong>Install</strong> and choose the serial port of the board.</li>
-        <li>Wait until the installation is finished. The whole flash is erased, so earlier WiFi and MQTT settings are lost.</li>
+        <li data-i18n="install.s1">Take the LOLIN C3 Mini off the circuit board.</li>
+        <li data-i18n="install.s2">Connect the LOLIN C3 Mini to the computer or phone with a USB-C cable (a data cable, not charge-only).</li>
+        <li data-i18n="install.s3">Put the board in download mode: hold <strong>IO9</strong> (BOOT), press <strong>RST</strong> briefly and release IO9 after about a second. (Alternatively, hold IO9 while plugging in the USB cable.)</li>
+        <li data-i18n="install.s4">Click <strong>Install</strong> and choose the serial port of the board. After step 3 the port name may be different, for example &ldquo;USB JTAG/serial debug unit&rdquo;.</li>
+        <li data-i18n="install.s5">Wait until the installation is finished. The whole flash is erased, so earlier WiFi and MQTT settings are lost. Press <strong>RST</strong> afterwards to start the firmware.</li>
       </ol>
       <div id="install">
         <p id="build-pick" data-stable="@STABLE@" data-beta="@BETA@" hidden>
-          <label for="build">Version</label>
+          <label for="build" data-i18n="install.version">Version</label>
           <select id="build"></select>
         </p>
-        <p id="beta-warn" class="warning" role="alert" hidden>
+        <p id="beta-warn" class="warning" role="alert" hidden data-i18n="install.betawarn">
           <strong>Beta version.</strong> A beta has not been approved as a release yet. With a bad build the kit may
           stop working, and then it can only be recovered by flashing it again over USB with this page.
         </p>
         <esp-web-install-button id="flash" manifest="manifest-stable.json">
-          <button slot="activate" type="button" class="install" id="flash-btn">Install version @STABLE@</button>
-          <span slot="unsupported" class="warning">This browser does not support Web Serial. Use Chrome or Edge.</span>
-          <span slot="not-allowed" class="warning">Open this page via https or http://localhost.</span>
+          <button slot="activate" type="button" class="install" id="flash-btn" data-i18n="install.button" data-v="@STABLE@">Install version @STABLE@</button>
+          <span slot="unsupported" class="warning" data-i18n="install.unsupported">This browser does not support Web Serial. Use Chrome or Edge.</span>
+          <span slot="not-allowed" class="warning" data-i18n="install.notallowed">Open this page via https or http://localhost.</span>
         </esp-web-install-button>
       </div>
 
       <details>
-        <summary>The board is not detected</summary>
-        <p>Start the bootloader by hand: hold the board button (GPIO9), press RST, release the button
-           and try again.</p>
+        <summary data-i18n="fail.h">Installation fails or no port is listed?</summary>
+        <p data-i18n="fail.p">For example with &ldquo;Failed to initialize&rdquo;. Repeat step 3 and check the following:</p>
+        <ul>
+          <li data-i18n="fail.c1">Use a USB cable that carries data; many cables only charge.</li>
+          <li data-i18n="fail.c2">Close other programs or browser tabs that use the serial port, such as a serial monitor or <code>screen</code>.</li>
+          <li data-i18n="fail.c3">Use Chrome or Edge.</li>
+          <li data-i18n="fail.c4">On Linux, make sure your user is in the <code>dialout</code> (or <code>uucp</code>) group.</li>
+        </ul>
       </details>
       <script>
         (function () {
@@ -71,50 +90,53 @@
           var stable = pick.dataset.stable, beta = pick.dataset.beta;
           if (!beta) return;
           var sel = document.getElementById('build');
-          [['stable', 'Stable ' + stable, 'manifest-stable.json', stable],
-           ['beta', 'Beta ' + beta, 'manifest-beta.json', beta]].forEach(function (o) {
+          var btn = document.getElementById('flash-btn');
+          [['install.stable', 'manifest-stable.json', stable],
+           ['install.beta', 'manifest-beta.json', beta]].forEach(function (o) {
             var opt = document.createElement('option');
-            opt.value = o[2]; opt.textContent = o[1]; opt.dataset.v = o[3];
+            opt.value = o[1]; opt.dataset.i18n = o[0]; opt.dataset.v = o[2];
             sel.appendChild(opt);
           });
           pick.hidden = false;
+          if (window.flasherI18n) window.flasherI18n.render();
           sel.addEventListener('change', function () {
             document.getElementById('beta-warn').hidden = sel.selectedIndex !== 1;
             document.getElementById('flash').setAttribute('manifest', sel.value);
-            document.getElementById('flash-btn').textContent =
-              'Install version ' + sel.options[sel.selectedIndex].dataset.v;
+            btn.dataset.v = sel.options[sel.selectedIndex].dataset.v;
+            if (window.flasherI18n) window.flasherI18n.render();
           });
         })();
       </script>
     </section>
 
     <section aria-labelledby="next">
-      <h2 id="next">After flashing</h2>
+      <h2 id="next" data-i18n="next.h">After flashing</h2>
       <ol>
-        <li>Power the kit (USB-C is recommended for the first configuration).</li>
-        <li>Connect to the WiFi network <code>MNEXT EMON Config</code> with a phone or computer.</li>
-        <li>In the configuration portal, choose your WiFi network and enter its password.</li>
-        <li>Open the web interface of the kit (<code>http://diy_smartmeter.local</code>). The Status tab shows the EMON ID (<code>2026-MNEXT-EMON-V02-…</code>); the MQTT servers, the baud rate and the update settings are on the Settings tab.</li>
-        <li>If <code>diy_smartmeter.local</code> does not open (for example on Windows without Bonjour or on some Android phones), use the IP address of the kit from your router instead.</li>
+        <li data-i18n="next.s1">Power the kit (USB-C is recommended for the first configuration).</li>
+        <li data-i18n="next.s2">Connect to the WiFi network <code>MNEXT EMON Config</code> with a phone or computer.</li>
+        <li data-i18n="next.s3">In the configuration portal, choose your WiFi network and enter its password.</li>
+        <li data-i18n="next.s4">Open the web interface of the kit (<code>http://diy_smartmeter.local</code>). The Status tab shows the EMON ID (<code>2026-MNEXT-EMON-V02-&hellip;</code>); the MQTT servers, the baud rate and the update settings are on the Settings tab.</li>
+        <li data-i18n="next.s5">If <code>diy_smartmeter.local</code> does not open (for example on Windows without Bonjour or on some Android phones), use the IP address of the kit from your router instead.</li>
       </ol>
     </section>
 
     <section aria-labelledby="lic">
-      <h2 id="lic">Licenses and source</h2>
-      <p>The firmware is licensed under the Apache License 2.0 and contains LGPL-2.1-or-later code
+      <h2 id="lic" data-i18n="lic.h">Licenses and source</h2>
+      <p data-i18n="lic.p1">The firmware is licensed under the Apache License 2.0 and contains LGPL-2.1-or-later code
          from the Arduino core for ESP32 (<code>arduino-esp32</code>).</p>
       <ul>
-        <li><a href="licenses/LICENSE.txt">LICENSE</a> (Apache-2.0) and <a href="licenses/NOTICE.txt">NOTICE</a></li>
-        <li><a href="licenses/THIRD-PARTY-LICENSES.md">THIRD-PARTY-LICENSES.md</a></li>
-        <li><a href="licenses/LGPL-2.1.txt">LGPL-2.1 text</a></li>
-        <li><a href="licenses/components.txt">Components and versions of this build</a></li>
-        <li><a href="licenses/SOURCE.txt">Source pointer</a></li>
+        <li data-i18n="lic.l1"><a href="licenses/LICENSE.txt">LICENSE</a> (Apache-2.0) and <a href="licenses/NOTICE.txt">NOTICE</a></li>
+        <li data-i18n="lic.l2"><a href="licenses/THIRD-PARTY-LICENSES.md">THIRD-PARTY-LICENSES.md</a></li>
+        <li data-i18n="lic.l3"><a href="licenses/LGPL-2.1.txt">LGPL-2.1 text</a></li>
+        <li data-i18n="lic.l4"><a href="licenses/components.txt">Components and versions of this build</a></li>
+        <li data-i18n="lic.l5"><a href="licenses/SOURCE.txt">Source pointer</a></li>
       </ul>
-      <p>Source of the installed version: <a href="@SOURCE_URL@">tag <code>@VERSION@</code></a> of this repository,
+      <p data-i18n="lic.p2" data-source-url="@SOURCE_URL@" data-version="@VERSION@" data-core="@CORE_VERSION@"
+         data-wifimanager="@WIFIMANAGER_VERSION@" data-arduinojson="@ARDUINOJSON_VERSION@">Source of the installed version: <a href="@SOURCE_URL@">tag <code>@VERSION@</code></a> of this repository,
          built with the esp32 core <code>@CORE_VERSION@</code>, WiFiManager <code>@WIFIMANAGER_VERSION@</code>
          and ArduinoJson <code>@ARDUINOJSON_VERSION@</code>. With these the firmware can be rebuilt and relinked
          with a modified core.</p>
-      <p>The installer script <code>esp-web-tools</code> 10.0.1 (Apache-2.0) is loaded from unpkg.com.</p>
+      <p data-i18n="lic.p3">The installer script <code>esp-web-tools</code> 10.0.1 (Apache-2.0) is loaded from unpkg.com.</p>
     </section>
   </main>
   <script>
