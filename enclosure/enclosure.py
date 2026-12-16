@@ -39,9 +39,9 @@ MODULE_UNDER = 11.0                  # LOLIN underside above the board (measured
 # ASSUMPTION: in the long wall away from the RJ12 jacks (the jack window sits at the other wall), USB-C end
 CLIP_X, CLIP_Z, CLIP_D = 4.2, 13.0, 2.2
 # WS2812B on the LOLIN (measured): 5 mm from the USB-C end, 5 mm from a long edge, top 16 mm above the board, 3 x 3 mm
-LED_FROM_END, LED_FROM_EDGE, LED_TOP, LED_SIZE = 5.0, 5.0, 16.0, 3.0
+LED_FROM_END, LED_FROM_EDGE, LED_TOP, LED_SIZE = 2.5, 5.0, 16.0, 3.0
 LED_EDGE = "bottom"   # ASSUMPTION: which long edge (bottom = away from the RJ12 jacks, top = RJ12 side); confirm
-LED_PLAY, TUBE_WALL, TUBE_GAP = 0.4, 1.2, -1.5  # hole = LED + play; tube wall; tube end relative to LED top (negative: tube surrounds the LED)
+LED_PLAY, TUBE_WALL, TUBE_GAP = 0.4, 1.2, -2.0  # hole = LED + play; tube wall; tube end relative to LED top (negative: tube surrounds the LED)
 PIN_D, PIN_UP = 3.0, 3.0           # locating pin in the 3.2 mm hole, height above the board
 PILLAR_D = 5.6
 PRELOAD = 0.3                        # pillars end this far INTO the board top: no play (lid floats on the snap window slack)
@@ -121,7 +121,7 @@ def lid():
         for hole in g.interiors:
             face -= Polygon(*list(hole.coords)[:-1], align=None)
         p -= Pos(0, 0, z1 - ENGR) * extrude(face, ENGR + 0.01)
-    for txt, size, ty in (("P1-Smartmeter", 5.0, 17.5), ("Lectoraat Smart Energy", 3.6, 11.5)):   # centred, below the logo
+    for txt, size, ty in (("P1-Smartmeter", 5.0, 17.5), ("Lectoraat Smart Energy", 4.2, 11.0)):   # centred, below the logo
         sk = Text(txt, size, font="DejaVu Sans", font_style=FontStyle.BOLD, align=(Align.MIN, Align.MIN))
         tx = cx - sk.bounding_box().size.X / 2 - sk.bounding_box().min.X
         p -= Pos(tx, ty, z1 - ENGR) * extrude(sk, ENGR + 0.01)
@@ -130,7 +130,7 @@ def lid():
 
 def openings():
     jx0, jx1 = -0.3, 29.3
-    jack = Pos((jx0 + jx1) / 2, y_max + T / 2, (Z_PCB1 - 0.2 + Z_PCB1 + JACK_H + 0.5) / 2) * Box(
+    jack = Pos((jx0 + jx1) / 2, y_max + T / 2, (Z_PCB1 - 1.2 + Z_PCB1 + JACK_H - 0.5) / 2) * Box(
         jx1 - jx0, T + 2, JACK_H + 0.7)
     usb = Pos(x_min - T / 2, 13.67, USB_Z) * (Rot(0, 90, 0) * extrude(SlotOverall(USB_W, USB_Hh, rotation=90), T + 2, both=True))
     clip = Pos(CLIP_X, y_min - T / 2, Z_PCB1 + CLIP_Z) * (Rot(90, 0, 0) * Cylinder(CLIP_D / 2, T + 2))
