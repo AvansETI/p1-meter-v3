@@ -48,7 +48,7 @@ double-sided tape on the flat back of the base.
 
 - Confirmed by the owner: `LED_EDGE = "bottom"` (away from the RJ12 jacks) and the IO9 hole in the long wall away from the jacks.
 - Heights of U3, Q1, Q2, U2, C2 are still estimates (jacks measured: 12 mm) (`HEIGHT` in `tools/extract_board.py`).
-- Snap-fit clearances (`GAP`, bump size) are untested; PLA is brittle for snaps, so print the lid first and tune (or use PETG).
+- Snap-fit clearances (`GAP` 0.075 mm, bump size) are confirmed by a test print of the current dimensions. PLA is brittle for snaps; PETG is the safer choice.
 
 ## Open questions
 
