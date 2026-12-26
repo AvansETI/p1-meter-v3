@@ -1,6 +1,6 @@
 # WiFi TX power that follows the RSSI, and fewer bursts of sending (#130)
 
-Status: draft, waiting for approval (2026-12-26). Related: #127 (TLS retries, spread start-up load, lists the
+Status: approved by Arno (2026-12-26), to be built after #127. Related: #127 (TLS retries, spread start-up load, lists the
 heavy start-up steps), #7 (OTA, caps TX power during a download), `hardware/docs/verification.md`.
 
 ## Problem
@@ -22,12 +22,13 @@ after each other) pull the 3V3 rail down together with that peak.
 | Status | `/api/status` and the remote log: `tx_power_dbm`, `rssi_avg`; a log line per level change (without secrets). |
 | Bursts | Sends that follow each other directly are spaced at least `SEND_GAP_MS` (250 ms): queued QoS 1 messages after a reconnect, the remote-log upload and the periodic update check. The heavy start-up steps are spaced by `HeavyStepGate` (#127); this issue reuses that gate for the log upload and does not add a second one. Normal telegram publishing (one message per 10 s or per second) is not changed. |
 
-## Open questions
+## Decisions on the open questions (2026-12-26)
 
-1. Is a lower power wanted when the signal is strong, even if a mesh or roaming network makes the RSSI jump?
-   (Hysteresis and the 60 s minimum handle this; the thresholds need a field check.)
-2. Should 5 dBm be allowed at all? Below it the link can drop on a kit with a poor antenna position (v3 enclosure).
-3. `SEND_GAP_MS` of 250 ms: after a long outage this delays emptying the QoS 1 queue (about 4 messages per second).
+1. Hysteresis and the 60 s minimum stay as proposed; the thresholds are checked in the field.
+2. 5 dBm is allowed, on the condition that the kit recovers by itself: when the connection drops it returns to
+   11 dBm at once (see Safety) and the policy waits 10 min before it goes down again.
+3. `SEND_GAP_MS` stays 250 ms; a slower emptying of the QoS 1 queue after a long outage is accepted.
+4. Order: build after #127 (same start-up code and `HeavyStepGate`).
 
 ## Measurement
 
