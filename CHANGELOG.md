@@ -15,6 +15,12 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 ### Fixed
 - The `OTA gap` warning no longer fires on every normal telegram after a very short gap (a few ms, two telegrams handled back to back) became the reference interval; only gaps of 0.5-60 s count as a rhythm (#129).
 
+## [2026.12.13b1] - 2026-12-11
+
+### Changed
+- Dashboard: both charts show the last 24 hours on the same time axis. The energy bars are per hour instead of per quarter of an hour, and the power chart shows the average net power per 2 minutes (before: 36 one-minute snapshots). The history is kept in memory only, needs a synchronised clock and starts empty after a restart.
+- `/data`: `quarters` is replaced by `hours`, and `power` is new.
+
 ## [2026.12.12b12] - 2026-12-09
 
 ### Changed

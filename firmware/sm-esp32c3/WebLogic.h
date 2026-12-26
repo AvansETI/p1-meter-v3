@@ -130,26 +130,50 @@ bool webParseMeterIdent(const char *telegram, char *code, char *model);
 // Brand name for a 3 letter manufacturer id (case-insensitive), or NULL when not known
 const char *webMeterBrand(const char *code);
 
-// Energy per quarter of an hour for the bar charts. Totals are the meter registers in Wh (tariff 1 + 2).
-// A bar is the difference between the first telegram of a quarter and the first telegram of the next one.
-// The quarter in which the kit started, and quarters with missing telegrams or a clock step, are gaps
-// (WEB_QH_GAP). History lives in RAM only: it starts empty after a restart.
-#define WEB_QH_SIZE   96            // 24 hours
-#define WEB_QH_GAP    (-1)
-struct WebQuarterHistory {
+// Energy per hour for the bar chart. Totals are the meter registers in Wh (tariff 1 + 2).
+// A bar is the difference between the first telegram of an hour and the first telegram of the next one.
+// The hour in which the kit started, and hours with missing telegrams or a clock step, are gaps
+// (WEB_HH_GAP). History lives in RAM only: it starts empty after a restart.
+#define WEB_HH_SIZE   24            // 24 hours
+#define WEB_HH_GAP    (-1)
+struct WebHourHistory {
   bool started;                     // At least one telegram seen
-  bool partialFirst;                // The running quarter is the one in which the kit started
-  uint32_t first;                   // Quarter number (unix / 900) of bar 0
-  uint32_t count;                   // Finished bars; the running quarter is first + count
-  uint32_t startCons, startProd;    // Totals at the first telegram of the running quarter
-  int32_t cons[WEB_QH_SIZE];        // Wh per quarter, WEB_QH_GAP = unknown
-  int32_t prod[WEB_QH_SIZE];
+  bool partialFirst;                // The running hour is the one in which the kit started
+  uint32_t first;                   // Hour number (unix / 3600) of bar 0
+  uint32_t count;                   // Finished bars; the running hour is first + count
+  uint32_t startCons, startProd;    // Totals at the first telegram of the running hour
+  int32_t cons[WEB_HH_SIZE];        // Wh per hour, WEB_HH_GAP = unknown
+  int32_t prod[WEB_HH_SIZE];
 };
-void webQhInit(WebQuarterHistory *q);
+void webHhInit(WebHourHistory *q);
 // One telegram: unixS = time of the telegram (0 = clock not synchronised, ignored), totals in Wh
-void webQhUpdate(WebQuarterHistory *q, uint32_t unixS, uint32_t consWh, uint32_t prodWh);
-// Totals of the running quarter so far, WEB_QH_GAP when it is not a complete quarter or nothing is known
-int32_t webQhRunning(const WebQuarterHistory *q, uint32_t nowTotalWh, bool production);
+void webHhUpdate(WebHourHistory *q, uint32_t unixS, uint32_t consWh, uint32_t prodWh);
+// Totals of the running hour so far, WEB_HH_GAP when it is not a complete hour or nothing is known
+int32_t webHhRunning(const WebHourHistory *q, uint32_t nowTotalWh, bool production);
+
+// Net power (delivery minus return delivery) for the line chart: the average of all telegrams per step,
+// kept for 24 hours. WEB_PW_STEP_S is the only setting: raise it to 300 or 600 when memory runs short
+// (2 bytes of RAM and about 6 bytes of /data per step; 120 s = 720 steps). History lives in RAM only.
+#define WEB_PW_STEP_S 120
+#define WEB_PW_SIZE   (86400 / WEB_PW_STEP_S)
+#define WEB_PW_GAP    INT16_MIN
+static_assert(3600 % WEB_PW_STEP_S == 0, "WEB_PW_STEP_S must divide an hour");
+struct WebPowerHistory {
+  bool started;                     // At least one telegram seen
+  uint32_t first;                   // Step number (unix / WEB_PW_STEP_S) of value 0
+  uint32_t count;                   // Finished steps; the running step is first + count
+  int32_t sumW;                     // Telegrams of the running step
+  uint32_t samples;
+  int16_t net[WEB_PW_SIZE];         // Average per step in units of 10 W, WEB_PW_GAP = unknown
+};
+void webPwInit(WebPowerHistory *p);
+// One telegram: unixS = time of the telegram (0 = clock not synchronised, ignored), netW = net power in W
+void webPwUpdate(WebPowerHistory *p, uint32_t unixS, int32_t netW);
+// Average of the running step so far in units of 10 W, WEB_PW_GAP when nothing is known
+int16_t webPwRunning(const WebPowerHistory *p);
+// Actual power from a telegram, delivery (1-0:1.7.0) minus return delivery (1-0:2.7.0), in W.
+// Returns false when one of the two is missing.
+bool webParseP1NetPower(const char *telegram, int32_t *netW);
 
 // Total consumption (1-0:1.8.1 + 1-0:1.8.2) and production (1-0:2.8.1 + 1-0:2.8.2) in Wh from a telegram.
 // Returns false when one of the four registers is missing.
