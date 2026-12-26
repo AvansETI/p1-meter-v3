@@ -992,7 +992,7 @@ void otaNotifyTelegram()
     bool watching = ( state != OTA_IDLE ) || ( uptimeMs() - lastActivityMs < OTA_GAP_WATCH_MS );
     if( otaGapExceeded(gap, telegramIntervalMs) ) {
       if( watching ) otaLog(OTA_LOG_WARNING, "OTA gap %lu ms (interval %lu ms)", (unsigned long) gap, (unsigned long) telegramIntervalMs);
-    } else {
+    } else if( otaPlausibleGap(gap) ) {
       telegramIntervalMs = gap;
     }
   }

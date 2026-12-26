@@ -285,8 +285,20 @@ inline bool otaParseSha256(const char *hex, uint8_t out[32])
   return true;
 }
 
-// A gap between P1 telegrams longer than 3 intervals
+// Plausible time between two P1 telegrams: DSMR 5 sends every second, DSMR 2/4 every 10 s. Shorter
+// gaps are two telegrams handled back to back (after a stall), not a rhythm to compare with (#129).
+#define OTA_TELEGRAM_MIN_GAP_MS 500UL
+#define OTA_TELEGRAM_MAX_GAP_MS 60000UL
+
+// Gap that can serve as the reference interval
+inline bool otaPlausibleGap(uint32_t gap_ms)
+{
+  return gap_ms >= OTA_TELEGRAM_MIN_GAP_MS && gap_ms <= OTA_TELEGRAM_MAX_GAP_MS;
+}
+
+// A gap between P1 telegrams longer than 3 intervals; gaps that are too short to be a rhythm
+// never count, and nothing counts before an interval is known
 inline bool otaGapExceeded(uint32_t gap_ms, uint32_t interval_ms)
 {
-  return interval_ms != 0 && gap_ms > 3UL * interval_ms;
+  return interval_ms != 0 && gap_ms >= OTA_TELEGRAM_MIN_GAP_MS && gap_ms > 3UL * interval_ms;
 }
