@@ -12,6 +12,9 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Fixed
+- The `OTA gap` warning no longer fires on every normal telegram after a very short gap (a few ms, two telegrams handled back to back) became the reference interval; only gaps of 0.5-60 s count as a rhythm (#129).
+
 ## [2026.12.12b12] - 2026-12-09
 
 ### Changed
