@@ -12,6 +12,8 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.13b3] - 2026-12-27
+
 ### Added
 - Timed telegrams are kept on the kit (48 KB, about 10 minutes) until the broker has acknowledged them, and are sent in order after an outage. Setting "Delivery" (at least once, default, or once); `/api/status` has `mqtt.queued`, `dropped`, `untimed` and `last_ack_s` (#14).
 
