@@ -83,6 +83,9 @@ void MqttTlsPolicy::begin(bool wanted, bool fallback, uint32_t nowMs)
   probing = false;
   transportError = false;
   pendingReconnect = false;
+  attempt = 0;
+  retryPending = false;
+  retryAt = nowMs;
   failed = false;
   probeIndex = 0;
   verifyFlags = 0;
@@ -105,6 +108,8 @@ void MqttTlsPolicy::enterBase(MqttTlsMode newMode, MqttTlsReason newReason, uint
   probing = false;
   transportError = false;
   pendingReconnect = true;
+  attempt = 0;
+  retryPending = false;
   failed = false;
   probeIndex = 0;
   noConnSince = nowMs;
@@ -117,6 +122,8 @@ void MqttTlsPolicy::endProbe(MqttTlsMode newMode, uint32_t nowMs)
   mode = baseMode = newMode;
   transportError = false;
   pendingReconnect = true;
+  attempt = 0;
+  retryPending = false;
   noConnSince = nowMs;
   if( probeIndex < MQTT_PROBE_DELAYS - 1 ) probeIndex++;
   nextProbeAt = nowMs + probeDelays[probeIndex];
@@ -127,6 +134,8 @@ void MqttTlsPolicy::onConnected(uint32_t nowMs)
   (void) nowMs;
   connected = true;
   transportError = false;
+  attempt = 0;
+  retryPending = false;
   failed = false;
   if( probing ) {
     probing = false;
@@ -168,9 +177,18 @@ void MqttTlsPolicy::onTlsCertificateFailure(int flags, uint32_t nowMs)
 
 void MqttTlsPolicy::onTlsTransportFailure(uint32_t nowMs)
 {
-  (void) nowMs;
   if( mode == MQTTT_PLAIN_CHOSEN || mode == MQTTT_PLAIN_FALLBACK ) return;
   transportError = true;
+  if( attempt < MQTT_TLS_ATTEMPTS ) attempt++;
+  if( attempt < MQTT_TLS_ATTEMPTS ) {
+    retryPending = true;
+    retryAt = nowMs + MQTT_TLS_ATTEMPT_GAP_MS;
+    return;
+  }
+  // Third failed attempt: the round ends now, not after MQTT_FAIL_AFTER_MS
+  retryPending = false;
+  if( probing ) endProbe(baseMode, nowMs);
+  else transportFailed(MQTTT_REASON_NO_TLS, nowMs);
 }
 
 void MqttTlsPolicy::onTimeSynced(uint32_t nowMs)
@@ -191,6 +209,12 @@ MqttTlsDecision MqttTlsPolicy::update(uint32_t nowMs, bool timeSynced)
 {
   bool waiting = isWaiting(timeSynced);
 
+  // Next TLS attempt in the same mode (also during a probe)
+  if( !waiting && retryPending && !connected && reached(nowMs, retryAt) ) {
+    retryPending = false;
+    pendingReconnect = true;
+  }
+
   if( waiting ) {
     if( elapsed(nowMs, waitSince) >= MQTT_TLS_TIME_WAIT_MS ) {
       transportFailed(MQTTT_REASON_TIME_LIMIT, nowMs);
@@ -201,15 +225,13 @@ MqttTlsDecision MqttTlsPolicy::update(uint32_t nowMs, bool timeSynced)
       MqttTlsMode back = baseMode;
       endProbe(back, nowMs);
     }
-  } else if( (mode == MQTTT_STRICT || mode == MQTTT_LENIENT) && !connected && transportError &&
-             elapsed(nowMs, noConnSince) >= MQTT_FAIL_AFTER_MS ) {
-    transportFailed(MQTTT_REASON_NO_TLS, nowMs);
-    waiting = false;
   } else if( (mode == MQTTT_LENIENT || mode == MQTTT_PLAIN_FALLBACK) && timeSynced && reached(nowMs, nextProbeAt) ) {
     probing = true;
     probeStartedAt = nowMs;
     connected = false;
     transportError = false;
+    attempt = 0;
+    retryPending = false;
     mode = MQTTT_STRICT;
     pendingReconnect = true;
   }

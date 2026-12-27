@@ -1,6 +1,6 @@
 # TLS retries and spread start-up load (#127)
 
-Status: draft, waiting for approval (2026-12-15). Related: #76 (MQTT over TLS), #12 (failover), #80 (start-up fix),
+Status: approved (2026-12-27). Related: #76 (MQTT over TLS), #12 (failover), #80 (start-up fix),
 #126 (log truncation), `hardware/docs/verification.md`.
 
 ## Problem
