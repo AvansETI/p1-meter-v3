@@ -29,7 +29,8 @@ Status: proposed. Related: #8 (payload), #12 (two servers), #13 (timestamps), #1
 ## Consumer and broker (outside this repo)
 
 Messages only stay on the broker for an offline consumer with a persistent session and a QoS 1 subscription:
-AvansETI/emon2influx-parser#4. The kit side does not depend on it.
+AvansETI/emon2influx-parser#4. The kit side does not depend on it. Decided 2026-12-27: the acceptance criterion about a
+stopped consumer is handled there, and #14 does not wait for it.
 
 ## Memory
 
