@@ -12,6 +12,12 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Fixed
+- Event log messages were cut off at 95 characters (the TLS fallback warning lost the port). The limit is 159 and a longer message ends in `...`; long messages put the server name last (#126).
+
+### Changed
+- The remote event log shows public server IP addresses (NTP, MQTT, DNS). Private addresses, the kit's own IP and gateway, MAC addresses and the WiFi name are still hidden (#126).
+
 ## [2026.12.13b2] - 2026-12-27
 
 ### Changed
