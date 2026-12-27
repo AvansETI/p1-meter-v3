@@ -1,4 +1,5 @@
 // WiFi change with rollback, see WifiChange.h.
+#include "LogFormat.h"
 #include "WifiChange.h"
 
 #if defined(ARDUINO) || defined(ESP_PLATFORM)
@@ -32,10 +33,10 @@ static uint32_t resultAtS = 0;
 
 static void say(int level, const char *format, ...)
 {
-  char message[96];
+  char message[LOG_MESSAGE_SIZE];
   va_list args;
   va_start(args, format);
-  vsnprintf(message, sizeof(message), format, args);
+  logVFormat(message, sizeof(message), format, args);
   va_end(args);
   if( logFn != NULL ) logFn(level, message);
 }

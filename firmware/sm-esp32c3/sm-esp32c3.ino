@@ -100,6 +100,7 @@
 
 // NTP time sync, drift monitoring and local timestamps (V2.3)
 #include "TimeSync.h"
+#include "LogFormat.h"
 #include "RemoteLog.h"
 
 // Web interface: optional password, sessions, validation (V2.4)
@@ -141,7 +142,7 @@
 // and offered as JSON on /logging. The log is lost on a restart. DEBUG_PRINTF stays for the
 // FSM trace on the serial output only, so the log is not flooded every heartbeat.
 #define SM_LOG_SIZE         40
-#define SM_LOG_MESSAGE_SIZE 96
+#define SM_LOG_MESSAGE_SIZE LOG_MESSAGE_SIZE // LogFormat.h
 typedef enum { SM_LOG_DEBUG, SM_LOG_INFO, SM_LOG_WARNING, SM_LOG_ERROR } ENUM_SM_LOG_LEVEL;
 const char *smLogLevelNames[] = { "debug", "info", "warning", "error" };
 // Remote publication (V2.5, #82): events at or above app_config.log_level go to MQTT. SM_LOG_LOCAL_ONLY is for
@@ -863,7 +864,11 @@ Version :      DMK, Initial code
   static uint32_t dnsCheckedMs = 0;
   if( millis() - dnsCheckedMs >= 5000 ) {
     dnsCheckedMs = millis();
-    if( WiFi.status() == WL_CONNECTED ) applyFixedDns(false);
+    if( WiFi.status() == WL_CONNECTED ) {
+      applyFixedDns(false);
+      remoteLogRememberOwn(WiFi.localIP().toString().c_str()); // Never published (#126)
+      remoteLogRememberOwn(WiFi.gatewayIP().toString().c_str());
+    }
   }
 
   // Factory reset: button held for FACTORY_RESET_HOLD_MS
@@ -1185,8 +1190,8 @@ Version :   V2.1
       policy.onTlsCertificateFailure(verify, now);
       if( verify != mqttCertLogged[srv] ) {
         mqttCertLogged[srv] = verify;
-        smLog(SM_LOG_WARNING, "MQTT %s %s:%s certificate problem: %s, the connection is encrypted but the server is not verified",
-              role, host, port, text);
+        smLog(SM_LOG_WARNING, "MQTT %s certificate problem: %s; encrypted but server not verified (%s:%s)",
+              role, text, host, port);
       }
     } else {
       bool attemptLogged = false;
@@ -1202,9 +1207,9 @@ Version :   V2.1
           attemptLogged = true;
         }
       }
-      if( !attemptLogged ) smLog(SM_LOG_ERROR, "MQTT %s %s:%s error type %d, code %d%s%s, retry in %d s", role, host, port,
+      if( !attemptLogged ) smLog(SM_LOG_ERROR, "MQTT %s error type %d, code %d%s%s, retry in %d s (%s:%s)", role,
             mqttErrorType, mqttErrorCode, text[0] != '\0' ? ": " : "", text,
-            (int) (mqttFailover.reconnectTimeoutMs() / 1000));
+            (int) (mqttFailover.reconnectTimeoutMs() / 1000), host, port);
     }
   }
   if( flags & MQTT_EV_DISCONNECTED ) {
@@ -1374,8 +1379,8 @@ Version :   V2.6 (#76)
 
   if( d.action == MQTTT_RECONNECT ) {
     if( d.mode == MQTTT_PLAIN_FALLBACK && before != MQTTT_PLAIN_FALLBACK ) {
-      smLog(SM_LOG_WARNING, "MQTT %s %s: TLS failed %dx (%s), now plain MQTT on port %s, TLS is retried later", role,
-            mqtt_server_host(srv), (int) mqttLastAttempts[srv], mqtt_tls_warning(srv), mqtt_server_plain_port(srv));
+      smLog(SM_LOG_WARNING, "MQTT %s: plain MQTT on port %s, TLS failed %dx (%s), retried later (%s)", role,
+            mqtt_server_plain_port(srv), (int) mqttLastAttempts[srv], mqtt_tls_warning(srv), mqtt_server_host(srv));
     }
     // The client is replaced, so failover gets no disconnect event: start its timer again
     mqttFailover.onDisconnected(now);
@@ -3416,7 +3421,7 @@ static void smLogAdd(ENUM_SM_LOG_LEVEL level, ENUM_SM_LOG_REMOTE remote, const c
   entry->unix_time = timeSynced() ? timeSyncUnix() : 0;
   entry->level = level;
   entry->remote = remote;
-  vsnprintf(entry->message, SM_LOG_MESSAGE_SIZE, format, args);
+  logVFormat(entry->message, SM_LOG_MESSAGE_SIZE, format, args);
   remoteLogExtractSsid(entry->message, &entry->ssid_start, &entry->ssid_len);
 
   smLogHead = ( smLogHead + 1 ) % SM_LOG_SIZE;
@@ -3430,7 +3435,7 @@ void smLog(ENUM_SM_LOG_LEVEL level, const char *format, ...)
 short:      Add an event to the ring buffer and print it on the USB serial output
 inputs:     level, printf format and arguments
 outputs:
-notes:      Messages longer than SM_LOG_MESSAGE_SIZE - 1 characters are truncated. Published to MQTT by
+notes:      Messages longer than SM_LOG_MESSAGE_SIZE - 1 characters are cut off and end in "...". Published to MQTT by
             remoteLogLoop() when the level is high enough (#82); smLogLocal() and smLogAlways() are the variants.
             Never log a secret (password, token, WiFi password) in any of them.
 Version :   V2.0
@@ -3491,6 +3496,8 @@ Version :   V2.5
       continue;
     }
     if( !remoteLogLimiter.allow(now) ) return; // Try again later; the entry stays pending
+    remoteLogRememberOwn(WiFi.localIP().toString().c_str());
+    remoteLogRememberOwn(WiFi.gatewayIP().toString().c_str());
     char payload[REMOTE_LOG_PAYLOAD_MAX];
     char redacted[SM_LOG_MESSAGE_SIZE + 16];
     remoteLogRedactSsid(entry->message, entry->ssid_start, entry->ssid_len, redacted, sizeof(redacted));
