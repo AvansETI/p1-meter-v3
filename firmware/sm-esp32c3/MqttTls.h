@@ -7,6 +7,8 @@
 #include <stdint.h>
 #include "MqttFailover.h"
 
+#define MQTT_TLS_ATTEMPTS           3         // TLS attempts per connection round before the fallback (#127)
+#define MQTT_TLS_ATTEMPT_GAP_MS     5000UL    // Wait after a failed attempt before the next one
 #define MQTT_TLS_TIME_WAIT_MS       600000UL  // Without time synchronisation for this long = TLS failure
 #define MQTT_TLS_PLAIN_DEFAULT_PORT 1883
 #define MQTT_TLS_DEFAULT_PORT       8883
@@ -81,6 +83,9 @@ struct MqttTlsPolicy {
   bool probing;
   bool transportError;
   bool pendingReconnect;
+  uint8_t attempt;           // Failed TLS attempts in this round (0 when none), at most MQTT_TLS_ATTEMPTS
+  bool retryPending;         // A next attempt is waiting for retryAt
+  uint32_t retryAt;
   bool failed;               // TLS cannot be established and there is no fallback
   uint8_t probeIndex;
   int verifyFlags;
@@ -93,7 +98,9 @@ struct MqttTlsPolicy {
   void onConnected(uint32_t nowMs);
   void onDisconnected(uint32_t nowMs);
   void onTlsCertificateFailure(int verifyFlags, uint32_t nowMs);
-  // Counted only after MQTT_FAIL_AFTER_MS without connection. A refused login is not reported here.
+  // One failed TLS attempt (handshake or TCP error). The next attempt follows after MQTT_TLS_ATTEMPT_GAP_MS; the
+  // third failed attempt ends the round at once (fallback, or back to the base mode after a probe). A refused
+  // login and a certificate warning are not reported here.
   void onTlsTransportFailure(uint32_t nowMs);
   void onTimeSynced(uint32_t nowMs);
   MqttTlsDecision update(uint32_t nowMs, bool timeSynced);
@@ -102,6 +109,8 @@ struct MqttTlsPolicy {
   MqttTlsReason getReason() const { return reason; }
   int getVerifyFlags() const { return verifyFlags; }
   bool isProbing() const { return probing; }
+  // Failed attempts of the round while a next attempt is waiting, else 0 (status field tls_attempt)
+  uint8_t retryingAttempt() const { return retryPending ? attempt : 0; }
   bool isWaitingForTime(bool timeSynced) const { return isWaiting(timeSynced); }
   // tls_verified, tls_unverified, plain, plain_fallback or waiting_time
   const char *stateName(bool timeSynced) const;

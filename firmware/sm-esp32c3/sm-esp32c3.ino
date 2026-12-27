@@ -119,6 +119,7 @@
 
 // MQTT over TLS (#76)
 #include "MqttTls.h"
+#include "HeavyStepGate.h"
 #include "esp_crt_bundle.h"
 #include "mbedtls/ssl.h"
 #include "WebUi.h"
@@ -255,6 +256,9 @@ uint32_t p1_time = 0; // Unix time (UTC, s) at which p1_buf was received, 0 = ti
 esp_mqtt_client_handle_t mqttClient = NULL;
 MqttFailover mqttFailover; // Which server the client uses, fed from loop() and mqtt_heartbeat()
 MqttLastStatus mqttLastStatus; // Latest connection event per server for the status page (#90)
+HeavyStepGate heavyGate; // Spreads the update check and the MQTT TLS handshakes (#127)
+static uint8_t mqttLastAttempts[2] = {0, 0}; // Failed TLS attempts of the last round, for the fallback log (#127)
+static bool mqttClientWanted = false; // A new MQTT client is wanted, waiting for the heavy step gate (#127)
 MqttTlsPolicy mqttTlsPolicy[2]; // TLS mode per server (#76), fed from loop() only
 static bool mqttWaitingForTime = false; // The client is not created until the time is synchronised (TLS)
 static int mqttCertLogged[2] = {0, 0};        // Verify flags of the last logged certificate warning per server
@@ -567,6 +571,13 @@ short:         first action of setup(): wait STARTUP_DELAY_MS while the onboard 
   rgbLedWrite(ONBOARD_RGB_PIN, 0, 0, 0);
 }
 
+// Waits until a heavy network step may start (HeavyStepGate), without blocking the watchdog (#127)
+static void heavyStepWait(void)
+{
+  uint32_t until = millis() + 5000UL; // Never wait longer than 5 s
+  while( !heavyGate.allow(millis()) && (int32_t) (until - millis()) > 0 ) delay(100);
+}
+
 /******************************************************************/
 void setup()
 /*
@@ -719,6 +730,7 @@ Version :      DMK, Initial code
   WiFi.setSleep(false);
   WiFi.setTxPower(WIFI_TX_POWER); // Back from the configuration portal power (8.5 dBm)
   esp_wifi_config_11b_rate(WIFI_IF_STA, true);
+  heavyGate.reset(millis());
   smLogSsid(SM_LOG_INFO, "WiFi connected to " REMOTE_LOG_SSID_BEGIN "%s" REMOTE_LOG_SSID_END ", IP %s, RSSI %d dBm",
         WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
 
@@ -741,11 +753,17 @@ Version :      DMK, Initial code
     }
   }
 
-  // Update check before MQTT starts (hard 5 s budget, nothing at all when auto-update is off)
+  // Update check before MQTT starts (hard 5 s budget, nothing at all when auto-update is off). The heavy
+  // steps (update check, TLS handshake) follow each other at least HEAVY_STEP_GAP_MS apart (#127).
+  heavyStepWait();
+  heavyGate.start(millis());
   otaBootCheck();
+  heavyGate.done(millis());
 
   mqttFailover.init(mqtt_secondary_configured(), millis());
   mqtt_policy_begin();
+  heavyStepWait();
+  heavyGate.start(millis());
   mqtt_init(mqttFailover.activeServer());
 
   // Setup TCP/IP server
@@ -878,6 +896,7 @@ Version :      DMK, Initial code
     wifiWasConnected = wifiConnected; // The change logs its own result
   } else if( wifiConnected != wifiWasConnected ) {
     if( wifiConnected ) {
+      heavyGate.reset(millis());
       smLog(SM_LOG_INFO, "WiFi reconnected, IP %s, RSSI %d dBm", WiFi.localIP().toString().c_str(), WiFi.RSSI());
     } else {
       smLog(SM_LOG_WARNING, "WiFi connection lost");
@@ -1156,6 +1175,7 @@ Version :   V2.1
   const char *port = mqtt_server_port(srv);
   uint32_t now = millis();
 
+  if( flags & (MQTT_EV_ERROR | MQTT_EV_CONNECTED) ) heavyGate.done(now); // The handshake is over (#127)
   if( flags & MQTT_EV_ERROR ) {
     int verify = mqttErrorVerifyFlags;
     const char *text = mqttErrorText(mqttErrorType, mqttErrorEspErr, mqttErrorTlsErr, verify);
@@ -1169,11 +1189,20 @@ Version :   V2.1
               role, host, port, text);
       }
     } else {
+      bool attemptLogged = false;
       if( mqttErrorType == MQTT_ERROR_TYPE_TCP_TRANSPORT ) {
+        bool tlsMode = ( policy.mode == MQTTT_STRICT || policy.mode == MQTTT_LENIENT );
+        int attemptNo = tlsMode ? policy.attempt + 1 : 0;
         policy.onTlsTransportFailure(now);
         mqttTransportText[srv] = text[0] != '\0' ? text : "no TLS connection";
+        if( tlsMode ) {
+          mqttLastAttempts[srv] = attemptNo;
+          smLog(SM_LOG_WARNING, "MQTT %s %s: TLS attempt %d/%d failed (%s)", role, host, attemptNo, MQTT_TLS_ATTEMPTS,
+                mqttTransportText[srv]);
+          attemptLogged = true;
+        }
       }
-      smLog(SM_LOG_ERROR, "MQTT %s %s:%s error type %d, code %d%s%s, retry in %d s", role, host, port,
+      if( !attemptLogged ) smLog(SM_LOG_ERROR, "MQTT %s %s:%s error type %d, code %d%s%s, retry in %d s", role, host, port,
             mqttErrorType, mqttErrorCode, text[0] != '\0' ? ": " : "", text,
             (int) (mqttFailover.reconnectTimeoutMs() / 1000));
     }
@@ -1345,15 +1374,23 @@ Version :   V2.6 (#76)
 
   if( d.action == MQTTT_RECONNECT ) {
     if( d.mode == MQTTT_PLAIN_FALLBACK && before != MQTTT_PLAIN_FALLBACK ) {
-      smLog(SM_LOG_WARNING, "MQTT %s %s: TLS failed (%s), falling back to plain MQTT on port %s, TLS is retried later", role,
-            mqtt_server_host(srv), mqtt_tls_warning(srv), mqtt_server_plain_port(srv));
+      smLog(SM_LOG_WARNING, "MQTT %s %s: TLS failed %dx (%s), now plain MQTT on port %s, TLS is retried later", role,
+            mqtt_server_host(srv), (int) mqttLastAttempts[srv], mqtt_tls_warning(srv), mqtt_server_plain_port(srv));
     }
     // The client is replaced, so failover gets no disconnect event: start its timer again
     mqttFailover.onDisconnected(now);
     mqttFailover.noConnSince = now;
-    mqtt_init(srv);
+    mqttClientWanted = true;
   } else if( mqttWaitingForTime && !d.waitingForTime ) {
-    mqtt_init(srv);
+    mqttClientWanted = true;
+  }
+  // The client is created when no other heavy step is running and the gap has passed; never during an
+  // update check or download (#127)
+  if( heavyGate.stuck(now, 30000UL) ) heavyGate.done(now);
+  if( mqttClientWanted && otaIsIdle() && heavyGate.allow(now) ) {
+    mqttClientWanted = false;
+    heavyGate.start(now);
+    mqtt_init(mqttFailover.activeServer());
   }
 
   // Failover is held while the policy still has a mode to try
@@ -1443,6 +1480,7 @@ Version :   V2.1: ESP-IDF MQTT client, reconnects every MQTT_RETRY_TIMEOUT ms (#
   policy.connected = false;
   if( policy.isWaitingForTime(timeSynced()) ) {
     mqttWaitingForTime = true;
+    heavyGate.done(millis()); // No client, so no handshake to wait for (#127)
     return;
   }
   mqttWaitingForTime = false;
@@ -2444,6 +2482,7 @@ void handleApiStatus() {
     srv["host"] = mqtt_server_host(i);
     srv["port"] = mqtt_server_port_in_use(i);
     srv["tls"] = mqttTlsPolicy[i].stateName(timeSynced());
+    srv["tls_attempt"] = mqttTlsPolicy[i].retryingAttempt(); // Failed attempts while the next one is waiting, else 0
     srv["tls_warning"] = mqtt_tls_warning(i);
     MqttServerState st = mqttFailover.serverState(i);
     srv["state"] = st == MQTTF_CONNECTED ? "connected" : st == MQTTF_CONNECTING ? "connecting" : st == MQTTF_FAILED ? "failed"

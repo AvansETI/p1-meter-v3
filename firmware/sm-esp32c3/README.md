@@ -163,8 +163,11 @@ certificate bundle of the ESP32 core and the host name is checked too.
   but the server is not verified (a man in the middle could read the login). The status shows "certificate not
   verified" in the warning colour. The kit tries a verified connection again after 5 min, 10 min and then every 15 min.
 - **Fall back to plain MQTT.** With *Fall back to plain MQTT if TLS fails* (default on, `MQTT_TLS_FALLBACK`) the kit
-  uses the **plain port** (default 1883, `MQTT_PLAIN_PORT`) when no TLS connection can be made for 45 s (no TLS
-  listener, handshake or TCP error). A refused login is not a TLS failure. Plain MQTT is a warning in the status, and
+  uses the **plain port** (default 1883, `MQTT_PLAIN_PORT`) after 3 failed TLS attempts, 5 s apart (no TLS
+  listener, handshake or TCP error; a single hiccup no longer triggers the fallback). While the next attempt waits
+  `/api/status` shows `tls_attempt` (failed attempts so far) per server. The attempts of one round are also spaced
+  from the update check and the other heavy steps (1 s after the IP address, 1 s between steps) to keep the
+  current peaks on the P1 port apart (#127). A refused login is not a TLS failure. Plain MQTT is a warning in the status, and
   TLS is retried like above. Only when plain also fails is the server failed and the secondary tried (#12). With
   the fallback off the kit never sends plain on a TLS server. The mode is kept in RAM, so a restart starts with TLS.
 - **Clock needed.** With TLS on the kit starts the MQTT client only when the time is synchronised; the status shows

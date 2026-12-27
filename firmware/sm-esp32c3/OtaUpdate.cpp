@@ -16,6 +16,9 @@
 #include "esp_timer.h"
 #include "mbedtls/sha256.h"
 #include "sodium.h"
+#include "HeavyStepGate.h"
+
+extern HeavyStepGate heavyGate; // Defined in the sketch (#127)
 
 #ifndef FW_VERSION
 #define FW_VERSION "dev"
@@ -34,6 +37,7 @@
 #define OTA_VERIFY_STEP       16384
 #define OTA_PENDING_LIMIT_MS  (15UL * 60UL * 1000UL) // WiFi and P1/MQTT must be there within this
 #define OTA_GAP_WATCH_MS      15000
+#define OTA_HEAVY_TIMEOUT_MS  30000 // An update check that does not report its end releases the gate after this
 #define NTP_VALID_AFTER_S     1767225600UL // 2026-01-01 00:00:00 UTC, same as the sketch
 
 // The core marks an image valid at start-up unless the sketch defines this (C linkage in the core)
@@ -933,6 +937,8 @@ void otaStep(bool mqttConnected, bool publishBusy, bool p1Partial)
         nextTryMs = now + OTA_RETRY_MS;
         return;
       }
+      // Not together with an MQTT TLS handshake or another heavy step (#127)
+      if( !heavyGate.allow(millis()) ) return;
       bool manual = manualPending;
       manualPending = false;
       checkManual = manual;
@@ -943,7 +949,9 @@ void otaStep(bool mqttConnected, bool publishBusy, bool p1Partial)
         scheduleNextCheck();
         return;
       }
+      heavyGate.start(millis());
       runCheck(OTA_CHECK_BUDGET_MS);
+      heavyGate.done(millis());
       break;
     }
 

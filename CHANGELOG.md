@@ -12,6 +12,10 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Changed
+- MQTT with TLS: the kit tries a TLS connection 3 times, 5 s apart, before it falls back to plain MQTT (or marks the server failed), instead of falling back after 45 s without a connection. The log shows `TLS attempt n/3 failed` and `/api/status` has `tls_attempt` per server (#127).
+- The heavy start-up steps (update check, TLS handshake) follow each other: 1 s after the IP address and at least 1 s apart, also after a WiFi reconnect. A periodic update check does not start during an MQTT handshake and MQTT does not reconnect during an update (#127).
+
 ### Fixed
 - The `OTA gap` warning no longer fires on every normal telegram after a very short gap (a few ms, two telegrams handled back to back) became the reference interval; only gaps of 0.5-60 s count as a rhythm (#129).
 

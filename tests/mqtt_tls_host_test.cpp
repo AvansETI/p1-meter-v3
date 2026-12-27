@@ -63,6 +63,29 @@ static MqttTlsAction act(MqttTlsPolicy &p, uint32_t t, bool synced = true)
   return p.update(t, synced).action;
 }
 
+#define GAP MQTT_TLS_ATTEMPT_GAP_MS
+
+// Three failed TLS attempts, each new attempt 5 s after the previous failure and failing 1 s later.
+// Returns the time of the third failure; the decision (fallback or failure) follows from update().
+static uint32_t failRound(MqttTlsPolicy &p, uint32_t t)
+{
+  p.onTlsTransportFailure(t);
+  CHECK(p.retryingAttempt() == 1);
+  CHECK(act(p, t + GAP - 1) == MQTTT_NONE);
+  t += GAP;
+  CHECK(act(p, t) == MQTTT_RECONNECT);
+  t += S;
+  p.onTlsTransportFailure(t);
+  CHECK(p.retryingAttempt() == 2);
+  CHECK(act(p, t + GAP - 1) == MQTTT_NONE);
+  t += GAP;
+  CHECK(act(p, t) == MQTTT_RECONNECT);
+  t += S;
+  p.onTlsTransportFailure(t);
+  CHECK(p.retryingAttempt() == 0);
+  return t;
+}
+
 static void testStrictAndPlainChosen()
 {
   MqttTlsPolicy p;
@@ -138,10 +161,8 @@ static void testTransportFallback(uint32_t t0)
 {
   MqttTlsPolicy p;
   p.begin(true, true, t0);
-  p.onTlsTransportFailure(t0 + 1 * S);
-  CHECK(act(p, t0 + MQTT_FAIL_AFTER_MS - 1) == MQTTT_NONE);
-  MqttTlsDecision d = p.update(t0 + MQTT_FAIL_AFTER_MS, true);
-  uint32_t t = t0 + MQTT_FAIL_AFTER_MS;
+  uint32_t t = failRound(p, t0 + 1 * S);
+  MqttTlsDecision d = p.update(t, true); // Third failed attempt: fallback at once
   CHECK(d.action == MQTTT_RECONNECT && d.mode == MQTTT_PLAIN_FALLBACK && !p.serverFailed());
   CHECK(p.getReason() == MQTTT_REASON_NO_TLS && strcmp(p.stateName(true), "plain_fallback") == 0);
   p.onConnected(t + 1 * S);
@@ -165,9 +186,9 @@ static void testProbeFromPlainWithCertificateProblem()
 {
   MqttTlsPolicy p;
   p.begin(true, true, 0);
-  p.onTlsTransportFailure(0);
-  p.update(MQTT_FAIL_AFTER_MS, true);
-  uint32_t t = MQTT_FAIL_AFTER_MS + 5 * MIN;
+  uint32_t t = failRound(p, 0);
+  p.update(t, true);
+  t += 5 * MIN;
   CHECK(act(p, t) == MQTTT_RECONNECT);
   p.onTlsCertificateFailure(MQTT_TLS_BADCERT_EXPIRED, t + S);
   MqttTlsDecision d = p.update(t + S, true);
@@ -178,11 +199,10 @@ static void testFallbackOff()
 {
   MqttTlsPolicy p;
   p.begin(true, false, 0);
-  p.onTlsTransportFailure(1 * S);
-  CHECK(act(p, MQTT_FAIL_AFTER_MS - 1) == MQTTT_NONE && !p.serverFailed());
-  MqttTlsDecision d = p.update(MQTT_FAIL_AFTER_MS, true);
+  uint32_t t = failRound(p, 1 * S);
+  MqttTlsDecision d = p.update(t, true);
   CHECK(d.action == MQTTT_NONE && d.mode == MQTTT_STRICT && p.serverFailed());
-  p.onConnected(MQTT_FAIL_AFTER_MS + S);
+  p.onConnected(t + S);
   CHECK(!p.serverFailed());
 
   // Refused login (no transport failure reported) never fails TLS
@@ -217,8 +237,93 @@ static void testTimeWait(uint32_t t0)
   d = p.update(t0 + 9 * MIN, true);
   CHECK(d.action == MQTTT_NONE && d.mode == MQTTT_STRICT && !d.waitingForTime);
   p.onTlsTransportFailure(t0 + 9 * MIN + S);
-  CHECK(act(p, t0 + 9 * MIN + MQTT_FAIL_AFTER_MS - 1) == MQTTT_NONE);
-  CHECK(act(p, t0 + 9 * MIN + MQTT_FAIL_AFTER_MS) == MQTTT_RECONNECT);
+  CHECK(act(p, t0 + 9 * MIN + S + GAP - 1) == MQTTT_NONE);
+  CHECK(act(p, t0 + 9 * MIN + S + GAP) == MQTTT_RECONNECT);
+}
+
+
+// #127: success on the second or third attempt keeps TLS and resets the counter
+static void testAttemptsSucceed(uint32_t t0)
+{
+  MqttTlsPolicy p;
+  p.begin(true, true, t0);
+  p.onTlsTransportFailure(t0 + S);
+  CHECK(act(p, t0 + S + GAP) == MQTTT_RECONNECT);
+  p.onConnected(t0 + S + GAP + S);
+  CHECK(strcmp(p.stateName(true), "tls_verified") == 0 && p.retryingAttempt() == 0);
+  CHECK(act(p, t0 + 10 * MIN) == MQTTT_NONE);
+
+  // After a disconnect the counter starts at 1 again: two failures and a success on the third attempt
+  uint32_t t = t0 + 10 * MIN;
+  p.onDisconnected(t);
+  p.onTlsTransportFailure(t + S);
+  CHECK(act(p, t + S + GAP) == MQTTT_RECONNECT);
+  p.onTlsTransportFailure(t + 2 * S + GAP);
+  CHECK(act(p, t + 2 * S + 2 * GAP) == MQTTT_RECONNECT);
+  p.onConnected(t + 3 * S + 2 * GAP);
+  CHECK(strcmp(p.stateName(true), "tls_verified") == 0 && p.retryingAttempt() == 0);
+  p.onDisconnected(t + 20 * S);
+  p.onTlsTransportFailure(t + 21 * S);
+  CHECK(p.retryingAttempt() == 1); // Not 3: the counter was reset by the connection
+}
+
+// A certificate warning and a refused login are no failed attempt
+static void testAttemptsNotCounted()
+{
+  MqttTlsPolicy p;
+  p.begin(true, true, 0);
+  p.onTlsCertificateFailure(MQTT_TLS_BADCERT_NOT_TRUSTED, S);
+  MqttTlsDecision d = p.update(S, true);
+  CHECK(d.action == MQTTT_RECONNECT && d.mode == MQTTT_LENIENT && p.retryingAttempt() == 0);
+  CHECK(act(p, 10 * MIN) == MQTTT_RECONNECT); // The probe, no retry
+  p.begin(true, true, 0);
+  CHECK(act(p, 5 * MIN) == MQTTT_NONE && p.retryingAttempt() == 0); // Refused login reports nothing
+}
+
+// A probe from the fallback gets its own three attempts; a failing round returns to the fallback
+static void testProbeAttempts()
+{
+  MqttTlsPolicy p;
+  p.begin(true, true, 0);
+  uint32_t t = failRound(p, S);
+  p.update(t, true);
+  p.onConnected(t + S);
+  uint32_t at = t + 5 * MIN;
+  CHECK(act(p, at) == MQTTT_RECONNECT && p.isProbing());
+  p.onDisconnected(at);
+  p.onTlsTransportFailure(at + 1 * S);
+  CHECK(p.isProbing() && p.retryingAttempt() == 1);
+  CHECK(act(p, at + 1 * S + GAP) == MQTTT_RECONNECT && p.isProbing());
+  p.onTlsTransportFailure(at + 2 * S + GAP);
+  CHECK(p.isProbing() && p.retryingAttempt() == 2);
+  // The probe timeout (15 s) is shorter than three attempts that take their time: back to the fallback
+  MqttTlsDecision d = p.update(at + MQTT_PROBE_TIMEOUT_MS, true);
+  CHECK(d.action == MQTTT_RECONNECT && d.mode == MQTTT_PLAIN_FALLBACK && !p.isProbing());
+  CHECK(p.retryingAttempt() == 0);
+
+  // Next probe: the counter starts at 1 again
+  uint32_t next = at + MQTT_PROBE_TIMEOUT_MS + 10 * MIN;
+  CHECK(act(p, next) == MQTTT_RECONNECT && p.isProbing());
+  p.onTlsTransportFailure(next + S);
+  CHECK(p.retryingAttempt() == 1);
+
+  // Three quick failures in a probe end it at once
+  p.onDisconnected(next);
+  CHECK(act(p, next + S + GAP) == MQTTT_RECONNECT);
+  p.onTlsTransportFailure(next + S + GAP + 1);
+  CHECK(act(p, next + S + 2 * GAP + 1) == MQTTT_RECONNECT);
+  p.onTlsTransportFailure(next + S + 2 * GAP + 2);
+  d = p.update(next + S + 2 * GAP + 2, true);
+  CHECK(d.mode == MQTTT_PLAIN_FALLBACK && !p.isProbing());
+}
+
+// Plain modes ignore a TCP error
+static void testPlainIgnoresFailures()
+{
+  MqttTlsPolicy p;
+  p.begin(false, true, 0);
+  p.onTlsTransportFailure(S);
+  CHECK(p.retryingAttempt() == 0 && act(p, 10 * MIN) == MQTTT_NONE);
 }
 
 int main()
@@ -234,6 +339,11 @@ int main()
   testTransportFallback(0xFFFFFFFFUL - 20 * S);
   testProbeFromPlainWithCertificateProblem();
   testFallbackOff();
+  testAttemptsSucceed(1000);
+  testAttemptsSucceed(0xFFFFFFFFUL - 20 * S);
+  testAttemptsNotCounted();
+  testProbeAttempts();
+  testPlainIgnoresFailures();
   testTimeWait(1000);
   testTimeWait(0xFFFFFFFFUL - 5 * MIN);
   if( failed ) printf("%d checks failed\n", failed);
