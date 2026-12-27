@@ -190,6 +190,20 @@ static void testHexAndGap()
   CHECK(!otaGapExceeded(3000, 1000));
   CHECK(otaGapExceeded(3001, 1000));
   CHECK(!otaGapExceeded(60000, 0)); // interval not known yet
+
+  // #129: a gap of a few ms is no rhythm; it never warns and never becomes the reference
+  CHECK(!otaPlausibleGap(7));
+  CHECK(!otaPlausibleGap(499));
+  CHECK(otaPlausibleGap(500));
+  CHECK(otaPlausibleGap(60000));
+  CHECK(!otaPlausibleGap(60001));
+  CHECK(!otaGapExceeded(7, 1));
+  CHECK(!otaGapExceeded(400, 100));
+  // DSMR 4 (10 s) and DSMR 5 (1 s) meters
+  CHECK(!otaGapExceeded(10000, 10000));
+  CHECK(otaGapExceeded(30001, 10000));
+  CHECK(!otaGapExceeded(3000, 1000));
+  CHECK(otaGapExceeded(3001, 1000));
 }
 
 static void testRollbackBlock()

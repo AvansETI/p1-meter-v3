@@ -398,8 +398,8 @@ function showClock(){
 }
 
 var CH=[
- {title:'Power (kW)',t:'p_times',s:[['p_net']],v:[['p_net','kW']]},
- {title:'Energy per quarter (kWh)',t:'q_times',bars:1,s:[['q_delivery','--c1'],['q_ret_neg','--c2']],v:[['q_delivery','kWh'],['q_ret_neg','kWh']]}
+ {title:'Power (kW)',t:'p_times',s:[['p_net']],v:[['p_now','kW']]},
+ {title:'Energy per hour (kWh)',t:'h_times',bars:1,s:[['h_delivery','--c1'],['h_ret_neg','--c2']],v:[['h_delivery','kWh'],['h_ret_neg','kWh']]}
 ];
 var CAP=[['+ delivery (from the grid)','--c1'],['- return delivery (to the grid)','--c2']];
 function sg(v,p){return (v>0?'+':'')+(p===undefined?v:v.toFixed(p))}
@@ -422,15 +422,16 @@ function buildCharts(){
 }
 function hhmm(u){var t=new Date((u+tzShift*60)*1000);return ('0'+t.getUTCHours()).slice(-2)+':'+('0'+t.getUTCMinutes()).slice(-2)}
 function prep(d){
- var a=d.power_consumption||[],b=d.power_production||[];
- d.p_times=d.sample_unix||[];
- d.p_net=a.map(function(v,i){return v===null||b[i]===null||b[i]===undefined?null:Math.round((v-b[i])*1e3)/1e3});
- var q=d.quarters;
- if(q){
-  d.q_delivery=q.delivery;
-  d.q_ret_neg=q.return_delivery.map(function(v){return v===null?null:-v});
-  d.q_times=q.delivery.map(function(v,i){return q.start+900*i});
- }else{d.q_delivery=[];d.q_ret_neg=[];d.q_times=[]}
+ var a=d.power_consumption||[],b=d.power_production||[],l=a.length-1;
+ d.p_now=l<0||a[l]===null||b[l]===null||b[l]===undefined?[]:[Math.round((a[l]-b[l])*1e3)/1e3];
+ var p=d.power,q=d.hours;
+ d.p_net=p?p.net:[];
+ d.p_times=d.p_net.map(function(v,i){return p.start+p.step*(i+0.5)});
+ d.h_delivery=q?q.delivery:[];
+ d.h_ret_neg=q?q.return_delivery.map(function(v){return v===null?null:-v}):[];
+ d.h_times=d.h_delivery.map(function(v,i){return q.start+3600*i});
+ // Both charts show the same 24 hours: up to the kit time, else up to the newest data
+ d.end=d.time_synced&&d.unix?d.unix:Math.max(p?p.start+p.step*d.p_net.length:0,q?q.start+3600*d.h_delivery.length:0);
 }
 function draw(c,d){
  var cv=c.cv,dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;
@@ -448,7 +449,7 @@ function draw(c,d){
  });
  var m=getComputedStyle(document.documentElement),C=function(k){return m.getPropertyValue(k)};
  g.font='11px system-ui,sans-serif';g.textBaseline='middle';
- if(n<(c.bars?1:2)||!any){g.fillStyle=C('--mut');g.fillText(c.bars?'No complete quarter yet':'No data yet',8,h/2);return}
+ if(!any){g.fillStyle=C('--mut');g.fillText(c.bars?'No complete hour yet':'No data yet',8,h/2);return}
  if(hi===lo)hi=1;
  var padL=46,padR=6,padT=8,padB=22,pw=w-padL-padR,ph=h-padT-padB;
  var ys=function(v){return padT+ph*(1-(v-lo)/(hi-lo))},y0=ys(0),dp=hi-lo<10?2:0;
@@ -461,29 +462,28 @@ function draw(c,d){
  g.strokeStyle=C('--fg');g.lineWidth=2;
  g.beginPath();g.moveTo(padL,y0);g.lineTo(w-padR,y0);g.stroke();
  g.fillText('0',2,y0);g.lineWidth=1;
- var xs=function(j){return c.bars?padL+pw*(j+0.5)/n:padL+pw*j/(n-1)};
- // Time axis: labels at whole hours for the bars, evenly spread for the line chart
- var T=d[c.t]||[];
- if(T.length===n&&T[0]){
-  g.textAlign='center';g.strokeStyle=C('--line');g.fillStyle=C('--mut');
-  var step=Math.max(1,Math.ceil(n/Math.max(2,Math.floor(pw/48))));
-  var lastX=-99;
-  for(var j=0;j<n;j++){
-   var onHour=c.bars?((T[j]+tzShift*60)%3600===0):(j%step===0);
-   if(!onHour)continue;
-   var x=xs(j);if(x-lastX<44||x<padL+14||x>w-padR-14)continue;
-   g.fillText(hhmm(T[j]),x,h-8);lastX=x;
-   g.beginPath();g.moveTo(x,padT+ph);g.lineTo(x,padT+ph+3);g.stroke();
-  }
-  g.textAlign='left';
+ var t0=d.end-86400,T=d[c.t],xs=function(t){return padL+pw*Math.min(1,Math.max(0,(t-t0)/86400))};
+ // Time axis: whole local hours, the same in both charts
+ var every=[1,2,3,4,6,12].filter(function(k){return pw*k/24>=44})[0]||12,lastX=-99;
+ g.textAlign='center';g.strokeStyle=C('--line');g.fillStyle=C('--mut');
+ for(var u=Math.ceil((t0+tzShift*60)/3600)*3600-tzShift*60;u<=d.end;u+=3600){
+  if(((u+tzShift*60)/3600)%every)continue;
+  var x=xs(u);if(x-lastX<40||x<padL+14||x>w-padR-14)continue;
+  g.fillText(hhmm(u),x,h-8);lastX=x;
+  g.beginPath();g.moveTo(x,padT+ph);g.lineTo(x,padT+ph+3);g.stroke();
  }
+ g.textAlign='left';
  if(c.bars){
-  var bw=Math.max(1,Math.min(14,pw/n*0.8));
+  var gap=pw/24*0.1;
   c.s.forEach(function(s){
    g.fillStyle=C(s[1]);
-   (d[s[0]]||[]).forEach(function(v,j){
-    if(v===null)return;
-    var y=ys(v);g.fillRect(xs(j)-bw/2,Math.min(y,y0),bw,Math.max(1,Math.abs(y0-y)));
+   d[s[0]].forEach(function(v,j){
+    if(v===null||T[j]+3600<=t0)return;
+    var x1=xs(T[j]),x2=xs(T[j]+3600);
+    if(T[j]>t0)x1+=gap;
+    if(T[j]+3600<d.end)x2-=gap;
+    if(x2<=x1)return;
+    var y=ys(v);g.fillRect(x1,Math.min(y,y0),Math.max(1,x2-x1),Math.max(1,Math.abs(y0-y)));
    });
   });
   return;
@@ -493,8 +493,8 @@ function draw(c,d){
  };
  g.lineWidth=1.5;
  a.forEach(function(v,j){
-  var p=a[j-1];if(!j||v===null||p===null)return;
-  var x1=xs(j-1),x2=xs(j),y1=ys(p),y2=ys(v);
+  var p=a[j-1];if(!j||v===null||p===null||T[j]<t0)return;
+  var x1=xs(T[j-1]),x2=xs(T[j]),y1=ys(p),y2=ys(v);
   if(p*v<0){
    var xc=x1+(x2-x1)*p/(p-v);
    seg(x1,y1,xc,y0,p>0);seg(xc,y0,x2,y2,v>0);
