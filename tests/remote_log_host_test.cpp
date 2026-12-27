@@ -97,16 +97,20 @@ static void testLimiter()
 {
   RemoteLogLimiter lim;
   uint32_t t = 1000;
-  CHECK(lim.allow(t) && lim.allow(t) && lim.allow(t));
-  CHECK(!lim.allow(t + 100));              // burst used up
+  CHECK(lim.allow(t));                     // a single send is not delayed
+  CHECK(!lim.allow(t + SEND_GAP_MS - 1));  // queued sends are spaced
+  CHECK(lim.allow(t + SEND_GAP_MS) && lim.allow(t + 2 * SEND_GAP_MS));
+  CHECK(!lim.allow(t + 3 * SEND_GAP_MS));  // burst used up
   CHECK(!lim.allow(t + 1999));
   CHECK(lim.allow(t + 2000));              // one token after the interval
   CHECK(!lim.allow(t + 2001));
-  CHECK(lim.allow(t + 100000) && lim.allow(t + 100000) && lim.allow(t + 100000)); // refilled to the burst, not more
-  CHECK(!lim.allow(t + 100000));
+  int n = 0;                               // refilled to the burst, not more
+  for( uint32_t u = t + 100000; u < t + 101500; u += SEND_GAP_MS ) if( lim.allow(u) ) n++;
+  CHECK(n == REMOTE_LOG_BURST);
   RemoteLogLimiter wrap;                   // millis() wrap-around
   uint32_t near = 0xFFFFFF00u;
-  CHECK(wrap.allow(near) && wrap.allow(near) && wrap.allow(near) && !wrap.allow(near + 10));
+  CHECK(wrap.allow(near) && !wrap.allow(near + 10));
+  CHECK(wrap.allow(near + SEND_GAP_MS) && wrap.allow(near + 2 * SEND_GAP_MS) && !wrap.allow(near + 3 * SEND_GAP_MS));
   CHECK(wrap.allow(near + 2000));
 }
 
