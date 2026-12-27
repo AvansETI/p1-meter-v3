@@ -12,6 +12,10 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Changed
+- The WiFi TX power follows the signal strength (5, 8.5 or 11 dBm, with hysteresis), with full power after a failed or lost connection. Setting "Adapt TX power to signal" (default on); `/api/status` has `wifi.tx_power_dbm` and `wifi.rssi_avg` (#130).
+- Sends that would follow each other directly (event log upload, periodic update check) are spaced at least 250 ms; the log upload also waits after a TLS handshake or update check (#130).
+
 ## [2026.12.13b2] - 2026-12-27
 
 ### Changed

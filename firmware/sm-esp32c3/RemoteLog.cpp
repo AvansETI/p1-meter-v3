@@ -173,6 +173,7 @@ size_t remoteLogBuildPayload(char *out, size_t outSize, const char *signature, i
 
 bool RemoteLogLimiter::allow(uint32_t nowMs)
 {
+  if( sent && nowMs - sentMs < SEND_GAP_MS ) return false; // No token used
   uint32_t elapsed = nowMs - refilledMs;
   if( tokens < REMOTE_LOG_BURST && elapsed >= REMOTE_LOG_INTERVAL_MS ) {
     uint32_t add = elapsed / REMOTE_LOG_INTERVAL_MS;
@@ -183,5 +184,7 @@ bool RemoteLogLimiter::allow(uint32_t nowMs)
   }
   if( tokens == 0 ) return false;
   tokens--;
+  sent = true;
+  sentMs = nowMs;
   return true;
 }

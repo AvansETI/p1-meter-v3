@@ -11,6 +11,7 @@
 #define REMOTE_LOG_BURST         3     // Messages that may follow each other without a pause
 #define REMOTE_LOG_INTERVAL_MS   2000  // After the burst: one message per interval
 #define REMOTE_LOG_DATA_GRACE_MS 500   // No log message this soon after a data message (data has priority)
+#define SEND_GAP_MS              250   // Between sends that would follow each other directly (#130)
 
 // Level numbers: 0 debug, 1 info, 2 warning, 3 error (same order as ENUM_SM_LOG_LEVEL)
 const char *remoteLogLevelName(int level);                  // "debug".."error", "error" when out of range
@@ -38,9 +39,11 @@ void remoteLogSanitize(const char *in, char *out, size_t outSize);
 size_t remoteLogBuildPayload(char *out, size_t outSize, const char *signature, int level, const char *message,
                              uint32_t uptimeMs, uint32_t timestamp, const char *fw);
 
-// Token bucket: REMOTE_LOG_BURST messages at once, then one per REMOTE_LOG_INTERVAL_MS
+// Token bucket: REMOTE_LOG_BURST messages SEND_GAP_MS apart, then one per REMOTE_LOG_INTERVAL_MS
 struct RemoteLogLimiter {
   uint8_t tokens = REMOTE_LOG_BURST;
   uint32_t refilledMs = 0;
+  bool sent = false;
+  uint32_t sentMs = 0;
   bool allow(uint32_t nowMs);
 };
