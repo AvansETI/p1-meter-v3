@@ -31,6 +31,16 @@ after each other) pull the 3V3 rail down together with that peak.
 3. `SEND_GAP_MS` stays 250 ms; a slower emptying of the QoS 1 queue after a long outage is accepted.
 4. Order: build after #127 (same start-up code and `HeavyStepGate`).
 
+## As built
+
+- "Up at once" uses the smoothed RSSI without waiting; the 60 s minimum applies to going down only.
+- The level of a set-up attempt applies until MQTT is connected. After a lost WiFi connection or a failed MQTT connect
+  the kit then holds 11 dBm for 10 min (Safety).
+- A level counts as stable, and is stored as `tx_last`, after 5 min connected without a change.
+- QoS 1 messages that are resent after a reconnect are sent by the ESP-IDF MQTT client itself, which the sketch cannot
+  space. Nothing is queued while disconnected, so this is at most the messages that were in flight.
+- The measurement below is still open.
+
 ## Measurement
 
 On a v3.1.1 kit on a meter: minimum of 3V3 and the current during a reconnect with a queue and during the log

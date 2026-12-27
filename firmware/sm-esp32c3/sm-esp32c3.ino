@@ -121,6 +121,7 @@
 // MQTT over TLS (#76)
 #include "MqttTls.h"
 #include "HeavyStepGate.h"
+#include "TxPowerPolicy.h"
 #include "esp_crt_bundle.h"
 #include "mbedtls/ssl.h"
 #include "WebUi.h"
@@ -258,6 +259,11 @@ esp_mqtt_client_handle_t mqttClient = NULL;
 MqttFailover mqttFailover; // Which server the client uses, fed from loop() and mqtt_heartbeat()
 MqttLastStatus mqttLastStatus; // Latest connection event per server for the status page (#90)
 HeavyStepGate heavyGate; // Spreads the update check and the MQTT TLS handshakes (#127)
+static TxPowerPolicy txPolicy; // WiFi TX power that follows the RSSI (#130)
+static volatile uint32_t txWifiDrops = 0; // Disconnect events, counted in the WiFi event task
+static uint32_t txWifiDropsSeen = 0;
+static volatile bool txInSetup = false;   // Connecting in setup(): a failed attempt goes to 11 dBm at once
+static uint8_t txStored = 255;            // Start level in NVS, 255 = none
 static uint8_t mqttLastAttempts[2] = {0, 0}; // Failed TLS attempts of the last round, for the fallback log (#127)
 static bool mqttClientWanted = false; // A new MQTT client is wanted, waiting for the heavy step gate (#127)
 MqttTlsPolicy mqttTlsPolicy[2]; // TLS mode per server (#76), fed from loop() only
@@ -544,7 +550,6 @@ Version :      V2.0: ESP32-C3 port
 // Start-up on a weak supply (USB only, no buffer capacitor, meter attached): wait a moment so the
 // supply settles and keep the WiFi transmit power low. A brown-out is logged at the next start.
 #define WIFI_START_DELAY_MS 1500UL
-#define WIFI_TX_POWER       WIFI_POWER_11dBm
 #define STARTUP_LED_COLORS  256
 
 static void startupDelayWithLed()
@@ -570,6 +575,75 @@ short:         first action of setup(): wait STARTUP_DELAY_MS while the onboard 
     delay(( STARTUP_DELAY_MS * ( i + 1UL ) ) / STARTUP_LED_COLORS - ( STARTUP_DELAY_MS * i ) / STARTUP_LED_COLORS);
   }
   rgbLedWrite(ONBOARD_RGB_PIN, 0, 0, 0);
+}
+
+// TX power in use according to the policy (#130); the configuration portal has its own fixed 8.5 dBm
+static wifi_power_t txWifiPower(void)
+{
+  switch( txPolicy.level() ) {
+    case TXP_5DBM:   return WIFI_POWER_5dBm;
+    case TXP_8_5DBM: return WIFI_POWER_8_5dBm;
+    default:         return WIFI_POWER_11dBm;
+  }
+}
+
+static const char *txDbmText(wifi_power_t power)
+{
+  return power == WIFI_POWER_5dBm ? "5" : ( power == WIFI_POWER_8_5dBm ? "8.5" : "11" );
+}
+
+// Setting and start level, stored next to the other WiFi settings
+static void txPowerBegin(void)
+{
+  Preferences prefs;
+  bool adapt = true;
+  if( prefs.begin("net", true) ) {
+    adapt = prefs.getBool("tx_adapt", true);
+    txStored = prefs.getUChar("tx_last", 255);
+    prefs.end();
+  }
+  txPolicy.begin(txStored, adapt, millis());
+}
+
+// Feeds the policy and sets the power; called from loop()
+static void txPowerLoop(void)
+{
+  static uint32_t checkedMs = 0;
+  static wifi_power_t logged = WIFI_POWER_11dBm;
+  uint32_t now = millis();
+
+  uint32_t drops = txWifiDrops;
+  if( drops != txWifiDropsSeen ) {
+    txWifiDropsSeen = drops;
+    if( !wifiChangeActive() ) txPolicy.onWifiDisconnect(now);
+  } else if( now - checkedMs < 1000 ) {
+    return;
+  }
+  checkedMs = now;
+
+  if( wifiChangeActive() ) txPolicy.fail(now); // A new network is tried at full power
+  if( WiFi.status() == WL_CONNECTED ) txPolicy.update(WiFi.RSSI(), now);
+
+  if( !otaIsIdle() ) return; // An update check or download keeps its own power
+  wifi_power_t wanted = txWifiPower();
+  if( WiFi.getTxPower() != wanted ) WiFi.setTxPower(wanted);
+  if( wanted != logged ) {
+    logged = wanted;
+    if( txPolicy.haveRssi() ) {
+      smLog(SM_LOG_INFO, "WiFi TX power %s dBm (RSSI average %d dBm)", txDbmText(wanted), txPolicy.rssiAverage());
+    } else {
+      smLog(SM_LOG_INFO, "WiFi TX power %s dBm", txDbmText(wanted));
+    }
+  }
+  // Remember a stable level as the start level of the next start-up (only on change, to spare the flash)
+  if( txPolicy.enabled && txPolicy.stable(now) && txStored != (uint8_t) txPolicy.current ) {
+    Preferences prefs;
+    if( prefs.begin("net", false) ) {
+      txStored = (uint8_t) txPolicy.current;
+      prefs.putUChar("tx_last", txStored);
+      prefs.end();
+    }
+  }
 }
 
 // Waits until a heavy network step may start (HeavyStepGate), without blocking the watchdog (#127)
@@ -649,12 +723,19 @@ Version :      DMK, Initial code
   // The portal only asks for the WiFi network; MQTT servers, baud rate and update settings are set in the web interface
 
   // No 802.11b rates, also while connecting and for the configuration portal (see below)
+  txPowerBegin();
+  txInSetup = true;
   WiFi.onEvent([](arduino_event_id_t event, arduino_event_info_t info) {
-    if( event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED ) wifiLastReason = info.wifi_sta_disconnected.reason;
+    if( event != ARDUINO_EVENT_WIFI_STA_DISCONNECTED ) return;
+    wifiLastReason = info.wifi_sta_disconnected.reason;
+    if( info.wifi_sta_disconnected.reason == WIFI_REASON_ASSOC_LEAVE ) return; // Our own disconnect
+    txWifiDrops = txWifiDrops + 1;
+    // Connecting at start-up failed: the next attempt at full power (not in the portal, which has its own)
+    if( txInSetup && WiFi.getMode() == WIFI_STA ) WiFi.setTxPower(WIFI_POWER_11dBm);
   });
   delay(WIFI_START_DELAY_MS);
   WiFi.mode(WIFI_STA);
-  WiFi.setTxPower(WIFI_TX_POWER);
+  WiFi.setTxPower(txWifiPower());
   esp_wifi_config_11b_rate(WIFI_IF_STA, true);
   wifiManager.setAPCallback(configPortalStarted);
   // A failed connection is retried before the portal opens (a router may still hold the old association
@@ -729,7 +810,12 @@ Version :      DMK, Initial code
   // Power save (modem sleep) is off: with it on the MQTT connection dropped and DNS/NTP answers came late.
   // The average WiFi current is higher then (see hardware/docs/verification.md).
   WiFi.setSleep(false);
-  WiFi.setTxPower(WIFI_TX_POWER); // Back from the configuration portal power (8.5 dBm)
+  txInSetup = false;
+  if( txWifiDrops != 0 ) {
+    txPolicy.set(TXP_11DBM, millis()); // An attempt failed: the rest of the set-up at full power
+    txWifiDropsSeen = txWifiDrops;
+  }
+  WiFi.setTxPower(txWifiPower()); // Also back from the configuration portal power (8.5 dBm)
   esp_wifi_config_11b_rate(WIFI_IF_STA, true);
   heavyGate.reset(millis());
   smLogSsid(SM_LOG_INFO, "WiFi connected to " REMOTE_LOG_SSID_BEGIN "%s" REMOTE_LOG_SSID_END ", IP %s, RSSI %d dBm",
@@ -895,6 +981,8 @@ Version :      DMK, Initial code
   }
   timeSyncLoop(otaDownloading);
 
+  txPowerLoop();
+
   // Log WiFi loss and recovery (the ESP32 reconnects by itself)
   bool wifiConnected = ( WiFi.status() == WL_CONNECTED );
   if( wifiChangeActive() ) {
@@ -1000,7 +1088,8 @@ Version :      DMK, Initial code
 
   // Over-the-air update, in small steps. Only starts or reboots with no publish in flight and
   // no partial P1 telegram in the buffer.
-  otaStep(mqttConnected, mqttClient != NULL && esp_mqtt_client_get_outbox_size(mqttClient) > 0,
+  otaStep(mqttConnected, ( mqttClient != NULL && esp_mqtt_client_get_outbox_size(mqttClient) > 0 ) ||
+          ( mqttLastPublishMs != 0 && millis() - mqttLastPublishMs < SEND_GAP_MS ),
           p1_msg_state != P1_MSG_S0 || Serial1.available() > 0);
 
   //
@@ -1172,6 +1261,12 @@ Version :   V2.1
     return;
   }
   mqttEventFlags &= ~flags;
+
+  // TX power (#130): a failed or dropped connection means full power; a WiFi loss is handled by its own event
+  if( ( flags & ( MQTT_EV_DISCONNECTED | MQTT_EV_ERROR ) ) && WiFi.status() == WL_CONNECTED ) {
+    txPolicy.onMqttFailure(millis());
+  }
+  if( ( flags & MQTT_EV_CONNECTED ) && mqttConnected ) txPolicy.onMqttConnected(millis());
 
   uint8_t srv = mqttFailover.activeServer();
   MqttTlsPolicy &policy = mqttTlsPolicy[srv];
@@ -2190,6 +2285,7 @@ void mqtt_heartbeat(void) {
       mqttLastPublishMs = millis() | 1; // never 0 once published
     }
     if( published ) {
+      txPolicy.onPublished(millis());
       mqttLastStatus.record(mqttFailover.activeServer(), MQTTL_TELEGRAM_SENT, millis());
     }
 
@@ -2465,6 +2561,8 @@ void handleApiStatus() {
   wifi["connected"] = ( WiFi.status() == WL_CONNECTED );
   wifi["ssid"] = WiFi.SSID();
   wifi["rssi"] = WiFi.RSSI();
+  if( txPolicy.haveRssi() ) wifi["rssi_avg"] = txPolicy.rssiAverage();
+  wifi["tx_power_dbm"] = serialized(txDbmText(WiFi.getTxPower()));
   wifi["ip"] = WiFi.localIP().toString();
   wifi["gateway"] = WiFi.gatewayIP().toString();
   JsonArray wifiDns = wifi["dns"].to<JsonArray>(); // DNS servers in use (0.0.0.0 = not set, left out)
@@ -2664,6 +2762,7 @@ void handleApiSettings() {
   doc["updates"]["enabled"] = otaEnabled();
   doc["updates"]["channel"] = otaChannel();
   doc["wifi"]["ssid"] = WiFi.SSID();
+  doc["wifi"]["tx_adapt"] = txPolicy.enabled;
   doc["wifi"]["password"]["set"] = ( WiFi.psk().length() > 0 );
   String json;
   serializeJson(doc, json);
@@ -3134,6 +3233,32 @@ void handleApiSettingsDns() {
   webSendOk();
 }
 
+void handleApiSettingsTxPower() {
+  if( !webCheckPost() || !webRequireAuth() ) {
+    return;
+  }
+  JsonDocument body;
+  if( !webReadBody(body) ) {
+    return;
+  }
+  if( !body["adapt"].is<bool>() ) {
+    webSendError(400, "adapt must be true or false");
+    return;
+  }
+  bool adapt = body["adapt"].as<bool>();
+  Preferences prefs;
+  if( !prefs.begin("net", false) || prefs.putBool("tx_adapt", adapt) == 0 ) {
+    prefs.end();
+    smLog(SM_LOG_ERROR, "Could not save the configuration");
+    webSendError(500, "could not save the settings");
+    return;
+  }
+  prefs.end();
+  txPolicy.enabled = adapt;
+  smLog(SM_LOG_INFO, "Adapt WiFi TX power to signal: %s", adapt ? "on" : "off");
+  webSendOk();
+}
+
 void handleApiSettingsUpdates() {
   if( !webCheckPost() || !webRequireAuth() ) {
     return;
@@ -3237,6 +3362,7 @@ void webApiBegin() {
   server.on("/api/settings", HTTP_GET, handleApiSettings);
   server.on("/api/settings/mqtt", HTTP_POST, handleApiSettingsMqtt);
   server.on("/api/settings/wifi", HTTP_POST, handleApiSettingsWifi);
+  server.on("/api/settings/txpower", HTTP_POST, handleApiSettingsTxPower);
   server.on("/api/settings/p1", HTTP_POST, handleApiSettingsP1);
   server.on("/api/settings/tcp", HTTP_POST, handleApiSettingsTcp);
   server.on("/api/settings/log", HTTP_POST, handleApiSettingsLog);
@@ -3486,6 +3612,7 @@ Version :   V2.5
   if( smLogTotal - smLogPublished > SM_LOG_SIZE ) smLogPublished = smLogTotal - SM_LOG_SIZE;
   uint32_t now = millis();
   if( mqttLastPublishMs != 0 && now - mqttLastPublishMs < REMOTE_LOG_DATA_GRACE_MS ) return;
+  if( !heavyGate.allow(now) ) return; // Not during or right after a handshake or update check (#127, #130)
 
   while( smLogPublished != smLogTotal ) {
     const SM_LOG_ENTRY_STRUCT *entry = &smLogEntries[smLogPublished % SM_LOG_SIZE];

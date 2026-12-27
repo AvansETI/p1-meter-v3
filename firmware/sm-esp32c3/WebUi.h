@@ -175,6 +175,12 @@ td.lv{white-space:nowrap}
 <button type="submit">Save WiFi</button>
 <div class="msg"></div>
 </form>
+<form id="fTx">
+<label><input id="txa" type="checkbox">Adapt TX power to signal</label>
+<div class="cap">The kit sends with less power when the WiFi signal is strong, which lowers the load on the P1 port. Off: always 11 dBm.</div>
+<button type="submit">Save TX power</button>
+<div class="msg"></div>
+</form>
 
 <h3>MQTT</h3>
 <form id="fMqtt">
@@ -591,7 +597,7 @@ function result(el,r,okText){
 }
 // dirty:begin
 // Save buttons are only enabled when the form differs from the stored state (#112)
-var DIRTY=['fWifi','fMqtt','fP1','fLog','fTcp','fDns','fUpd'],base={};
+var DIRTY=['fWifi','fTx','fMqtt','fP1','fLog','fTcp','fDns','fUpd'],base={};
 function snap(f){return [].map.call(f.querySelectorAll('input,select'),function(e){return e.type==='checkbox'?(e.checked?'1':'0'):e.value}).join('\u0001')}
 function isDirty(b,c){return b!==c}
 function subBtn(f){return f.querySelector('button[type=submit]')}
@@ -636,6 +642,7 @@ function loadSettings(){
   txt('m2pwnote',m2.host?(m2.password.set?'A password is stored; leave empty to keep it.':'No password stored.'):'');
   $('pbaud').value=String(s.p1.baud);
   $('llevelset').value=s.log?s.log.level:'warning';
+  $('txa').checked=!s.wifi||s.wifi.tx_adapt!==false;
   $('tport').value=s.tcp.port;$('dns1').value=s.dns.primary;$('dns2').value=s.dns.secondary;
   $('uen').checked=s.updates.enabled;$('uch').value=s.updates.channel;$('betaw').hidden=$('uch').value!='beta';
   rebase();
@@ -796,6 +803,10 @@ function init(){
  };
  $('m2rem').onclick=function(){
   post($('fMqtt'),'/api/settings/mqtt',mqttBody(false),'Secondary server removed.',function(){$('mpw').value='';$('m2pw').value='';loadSettings()});
+ };
+ $('fTx').onsubmit=function(e){
+  e.preventDefault();
+  post(this,'/api/settings/txpower',{adapt:$('txa').checked},'Saved. Applies immediately.',status);
  };
  $('fP1').onsubmit=function(e){
   e.preventDefault();
