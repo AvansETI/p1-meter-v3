@@ -1,6 +1,6 @@
-# SmartMeter firmware for the ESP32-C3 (hardware v3.0)
+# SmartMeter firmware for the ESP32-C3 (hardware v3.1.1)
 
-Port of `sm-esp8266` V1.7 to the SmartMeter hardware v3.0 with a LOLIN C3 Mini v2.1.0
+Port of `sm-esp8266` V1.7 to the SmartMeter hardware v3.1.1 with a LOLIN C3 Mini v2.1.0
 (ESP32-C3). The functionality is the same: P1 telegrams are read, published to the research
 MQTT server every 20 s, and offered locally through the web dashboard, the P1 data server
 (port 3141) and mDNS (`diy_smartmeter.local`).
@@ -28,7 +28,7 @@ Firmware V2.1:
 
 ## What changed compared to sm-esp8266
 
-| Topic | sm-esp8266 (rev 2.1) | sm-esp32c3 (v3.0) |
+| Topic | sm-esp8266 (rev 2.1) | sm-esp32c3 (v3.1.1) |
 |---|---|---|
 | Board | WeMos D1 mini (lite) | LOLIN C3 Mini v2.1.0 |
 | P1 input | UART0 after `Serial.swap()`, inverted by a transistor | UART1 RX on GPIO10, inverted by the UART (`invert = true`) |
@@ -60,14 +60,18 @@ Still to verify on hardware (not done yet):
 - [ ] Measured average current with the led in each colour (value: _tbd_ mA).
 - [ ] Colours clearly distinguishable through enclosure v4.6; raise or lower `ONBOARD_LED_LEVEL` if not.
 
-## Pins (LOLIN C3 Mini on SmartMeter v3.0)
+## Pins (LOLIN C3 Mini on SmartMeter v3.1.1)
+
+Hardware v3.0 and v3.1 are not released; v3.1.1 is. The ESP is fed through the 3V3 pin by an own LDO behind the
+buffer capacitor (from the P1 port); on USB only, the regulator of the LOLIN powers it and the buffer capacitor is not
+charged. Data Request is fed by the hardware, without a GPIO. IO0, IO1 and IO3 are free. Details: `hardware/README.md`.
 
 | GPIO | Function |
 |---|---|
 | 10 | P1 data (RXD), inverted |
 | 7 | WS2812 on the board (status led) |
 | 9 | Board button: factory reset (hold 5 s) |
-| EN | Supervisor MCP130-300 / MCP120-300 |
+| EN | Supervisor MCP120-300 on the 3V3 net, holds EN low below 3.0 V |
 
 ## Local web API
 
