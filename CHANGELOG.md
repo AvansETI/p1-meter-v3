@@ -12,6 +12,9 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Added
+- Timed telegrams are kept on the kit (48 KB, about 10 minutes) until the broker has acknowledged them, and are sent in order after an outage. Setting "Delivery" (at least once, default, or once); `/api/status` has `mqtt.queued`, `dropped`, `untimed` and `last_ack_s` (#14).
+
 ### Changed
 - The WiFi TX power follows the signal strength (5, 8.5 or 11 dBm, with hysteresis), with full power after a failed or lost connection. Setting "Adapt TX power to signal" (default on); `/api/status` has `wifi.tx_power_dbm` and `wifi.rssi_avg` (#130).
 - Sends that would follow each other directly (event log upload, periodic update check) are spaced at least 250 ms; the log upload also waits after a TLS handshake or update check (#130).
