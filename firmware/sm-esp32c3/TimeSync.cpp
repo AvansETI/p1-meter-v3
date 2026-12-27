@@ -1,4 +1,5 @@
 // SNTP client with drift monitoring, see TimeSync.h and docs/design/2026-12-02-ntp-time-sync.md.
+#include "LogFormat.h"
 #include "TimeSync.h"
 
 #if defined(ARDUINO) || defined(ESP_PLATFORM)
@@ -59,10 +60,10 @@ static bool reportedSynced = false;
 
 static void tsLog(int level, const char *format, ...)
 {
-  char message[96];
+  char message[LOG_MESSAGE_SIZE];
   va_list args;
   va_start(args, format);
-  vsnprintf(message, sizeof(message), format, args);
+  logVFormat(message, sizeof(message), format, args);
   va_end(args);
   if( logCb ) logCb(level, message);
 }

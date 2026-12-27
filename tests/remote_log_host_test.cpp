@@ -15,7 +15,13 @@ static std::string san(const char *in) { char o[200]; remoteLogSanitize(in, o, s
 static void testSanitize()
 {
   CHECK(san("IP 192.168.1.20, RSSI -60") == "IP <ip>, RSSI -60");
-  CHECK(san("DNS 8.8.8.8 and 1.1.1.1") == "DNS <ip> and <ip>");
+  CHECK(san("NTP server pool.ntp.org is 162.159.200.1") == "NTP server pool.ntp.org is 162.159.200.1");
+  CHECK(san("MQTT primary 145.19.1.2:8883 error") == "MQTT primary 145.19.1.2:8883 error");
+  CHECK(san("172.16.0.1 172.32.0.1 100.64.0.1 169.254.1.1") == "<ip> 172.32.0.1 <ip> <ip>");
+  CHECK(san("gateway 192.168.1.1 mask 255.255.255.0") == "gateway <ip> mask <ip>");
+  CHECK(san("MAC aa:BB:cc:11:22:33 and AA-BB-CC-11-22-33") == "MAC <mac> and <mac>");
+  remoteLogRememberOwn("145.19.7.8");      // A public address of the own network is hidden too
+  CHECK(san("IP 145.19.7.8, NTP 145.19.7.80") == "IP <ip>, NTP 145.19.7.80");
   CHECK(san("version 2026.12.4") == "version 2026.12.4");
   CHECK(san("1.2.3") == "1.2.3");
   CHECK(san("999.1.1.1") == "999.1.1.1");
@@ -24,6 +30,14 @@ static void testSanitize()
   char small[8];
   remoteLogSanitize("192.168.1.1 abcdefgh", small, sizeof(small));
   CHECK(strlen(small) < 8);
+}
+
+static void format(char *out, size_t size, const char *fmt, ...)
+{
+  va_list args;
+  va_start(args, fmt);
+  logVFormat(out, size, fmt, args);
+  va_end(args);
 }
 
 static void testPayload()
@@ -46,6 +60,23 @@ static void testPayload()
   CHECK(n > 0 && n < sizeof(small));
   CHECK(small[n - 1] == '}' && small[n - 2] == '}' && strstr(small, "\"fw\":\"dev\"") != NULL);
   CHECK(remoteLogBuildPayload(small, 20, "SIG", 2, "x", 1, 0, "dev") == 0);
+  char medium[130];
+  remoteLogBuildPayload(medium, sizeof(medium), "SIG", 2, "a long message that does not fit in this buffer either, not by far", 1, 0, "dev");
+  CHECK(strstr(medium, "...\",\"uptime_ms\"") != NULL); // Shortened on purpose, not silently
+  // A message longer than the log buffer ends in "..."
+  char msg[LOG_MESSAGE_SIZE];
+  std::string tooLong(LOG_MESSAGE_SIZE + 40, 'a');
+  format(msg, sizeof(msg), "%s", tooLong.c_str());
+  CHECK(strlen(msg) == LOG_MESSAGE_SIZE - 1 && strcmp(msg + LOG_MESSAGE_SIZE - 4, "...") == 0);
+  char tiny[8];
+  format(tiny, sizeof(tiny), "%s", "abc\xc3\xa9zzzz");    // No half UTF-8 character
+  CHECK(strcmp(tiny, "abc...") == 0);
+  format(tiny, sizeof(tiny), "%s", "fits");
+  CHECK(strcmp(tiny, "fits") == 0);
+  // The fallback warning with a long server name keeps the port
+  format(msg, sizeof(msg), "MQTT %s: plain MQTT on port %s, TLS failed %dx (%s), retried later (%s)", "secondary", "11883", 3,
+         "TLS handshake failed", std::string(63, 'h').c_str());
+  CHECK(strstr(msg, "port 11883") != NULL);
   // Worst case message of the ring buffer fits the maximum payload
   std::string longMsg(REMOTE_LOG_MESSAGE_MAX - 1, '"');
   n = remoteLogBuildPayload(out, sizeof(out), "2026-MNEXT-EMON-V02-AABBCC-DDEEFF", 2, longMsg.c_str(), 4294967295u, 1765190000, "2026.12.12b4");

@@ -1,6 +1,6 @@
-# SmartMeter firmware for the ESP32-C3 (hardware v3.0)
+# SmartMeter firmware for the ESP32-C3 (hardware v3.1.1)
 
-Port of `sm-esp8266` V1.7 to the SmartMeter hardware v3.0 with a LOLIN C3 Mini v2.1.0
+Port of `sm-esp8266` V1.7 to the SmartMeter hardware v3.1.1 with a LOLIN C3 Mini v2.1.0
 (ESP32-C3). The functionality is the same: P1 telegrams are read, published to the research
 MQTT server every 20 s, and offered locally through the web dashboard, the P1 data server
 (port 3141) and mDNS (`diy_smartmeter.local`).
@@ -28,7 +28,7 @@ Firmware V2.1:
 
 ## What changed compared to sm-esp8266
 
-| Topic | sm-esp8266 (rev 2.1) | sm-esp32c3 (v3.0) |
+| Topic | sm-esp8266 (rev 2.1) | sm-esp32c3 (v3.1.1) |
 |---|---|---|
 | Board | WeMos D1 mini (lite) | LOLIN C3 Mini v2.1.0 |
 | P1 input | UART0 after `Serial.swap()`, inverted by a transistor | UART1 RX on GPIO10, inverted by the UART (`invert = true`) |
@@ -45,8 +45,49 @@ The WiFi settings follow the power budget of the hardware design: the P1 port su
 most 250 mA and the buffer capacitor only bridges short transmit bursts, so long 802.11b
 frames are avoided and the status led is kept at low brightness (see [Status led](#status-led)).
 
-The receiving side only needs `datagram.signature` and `datagram.p1` (`datagram.timestamp` is optional) (as in
-`Software/Example_Emon2Influx.py` with `Software/mqtt.py`); new attributes can be added to `datagram` later.
+
+## MQTT payload
+
+The kit publishes at most once every 20 s on the topic `smartmeter/raw`. This is the contract for consumers:
+
+```json
+{"datagram":{"signature":"2026-MNEXT-EMON-V02-A1B2C3-000000","timestamp":1796220200,"p1":"<P1 telegram>"}}
+```
+
+| Attribute | Contents |
+|---|---|
+| `signature` | `2026-MNEXT-EMON-V02-<MAC[0..2]>-<MAC[3..5]>`, the full station MAC address in hex |
+| `timestamp` | Unix time (UTC, whole seconds) at which the telegram was received; left out while the clock is not synchronised. Use it instead of the time inside the telegram, which is not reliable |
+| `p1` | The P1 telegram as text, shortened and averaged (below) |
+
+New attributes may be added to `datagram`; existing ones do not change. A consumer only needs `signature` and `p1`.
+The same topic also carries event log messages with the single top-level key `log`
+(`docs/design/2026-12-08-remote-log.md`): skip messages without `datagram`.
+
+### Removed and changed fields
+
+| Field | Change | Reason |
+|---|---|---|
+| `s0`, `s1` (next to `p1` in sm-esp8266) | Removed | Empty stubs, always 0, and no consumer used them |
+| `0-0:96.1.1` in the telegram (electricity meter identifier, EAN) | Line removed | Privacy: it identifies the connection point and so the household |
+| `0-n:96.1.0` in the telegram (identifiers of M-Bus devices such as the gas meter) | Line removed | Privacy, as above |
+| Instantaneous values (power, voltage, current) | Mean over the 20 s window | A meter sends up to every second; one sample per 20 s would miss what happened in between |
+
+The meter type stays recognisable, meter readings are the last known values and the CRC is recalculated. The web
+interface and the TCP server on the local network still give the complete telegram.
+
+### Checking the payload
+
+Do this after a change to the publish code:
+
+1. Read one message of a test kit: `mosquitto_sub -h <broker> -t smartmeter/raw -C 1` (add the port, TLS options
+   and credentials of the broker).
+2. The top-level key is `datagram`, with exactly `signature`, `timestamp` (integer, within 5 s of now) and `p1`.
+3. `p1` starts with `/`, ends with `!` and the CRC (DSMR 4 and 5), and has no `96.1.1` or `96.1.0` lines.
+4. The consumer stores the reading under the signature of the kit.
+
+The removal of identifiers and the averaging have host tests (`tests/p1_mask_host_test.cpp`,
+`tests/p1_average_host_test.cpp`).
 
 ## Status led
 
@@ -60,14 +101,18 @@ Still to verify on hardware (not done yet):
 - [ ] Measured average current with the led in each colour (value: _tbd_ mA).
 - [ ] Colours clearly distinguishable through enclosure v4.6; raise or lower `ONBOARD_LED_LEVEL` if not.
 
-## Pins (LOLIN C3 Mini on SmartMeter v3.0)
+## Pins (LOLIN C3 Mini on SmartMeter v3.1.1)
+
+Hardware v3.0 and v3.1 are not released; v3.1.1 is. The ESP is fed through the 3V3 pin by an own LDO behind the
+buffer capacitor (from the P1 port); on USB only, the regulator of the LOLIN powers it and the buffer capacitor is not
+charged. Data Request is fed by the hardware, without a GPIO. IO0, IO1 and IO3 are free. Details: `hardware/README.md`.
 
 | GPIO | Function |
 |---|---|
 | 10 | P1 data (RXD), inverted |
 | 7 | WS2812 on the board (status led) |
 | 9 | Board button: factory reset (hold 5 s) |
-| EN | Supervisor MCP130-300 / MCP120-300 |
+| EN | Supervisor MCP120-300 on the 3V3 net, holds EN low below 3.0 V |
 
 ## Local web API
 

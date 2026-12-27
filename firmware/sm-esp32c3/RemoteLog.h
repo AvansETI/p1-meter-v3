@@ -5,9 +5,10 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include "LogFormat.h"
 
-#define REMOTE_LOG_PAYLOAD_MAX   384   // Maximum size of a published log message (bytes, with terminator)
-#define REMOTE_LOG_MESSAGE_MAX   96    // Same as SM_LOG_MESSAGE_SIZE
+#define REMOTE_LOG_PAYLOAD_MAX   448   // Maximum size of a published log message (bytes, with terminator)
+#define REMOTE_LOG_MESSAGE_MAX   LOG_MESSAGE_SIZE
 #define REMOTE_LOG_BURST         3     // Messages that may follow each other without a pause
 #define REMOTE_LOG_INTERVAL_MS   2000  // After the burst: one message per interval
 #define REMOTE_LOG_DATA_GRACE_MS 500   // No log message this soon after a data message (data has priority)
@@ -30,7 +31,11 @@ void remoteLogExtractSsid(char *message, uint8_t *start, uint8_t *len);
 // Copies in to out with the span (start, len) replaced by the placeholder; len 0 copies unchanged.
 void remoteLogRedactSsid(const char *in, uint8_t start, uint8_t len, char *out, size_t outSize);
 
-// Copies in to out and replaces every IPv4 address with "<ip>". out is always terminated.
+// Remembers an address of the kit's own network (IP, gateway), also when it is a public one
+void remoteLogRememberOwn(const char *address);
+
+// Copies in to out and replaces private, local and own IPv4 addresses with "<ip>" and MAC addresses with "<mac>".
+// Public server addresses (NTP, MQTT) stay readable (#126). out is always terminated.
 void remoteLogSanitize(const char *in, char *out, size_t outSize);
 
 // Builds {"log":{"signature":..,"level":..,"message":..,"uptime_ms":..,["timestamp":..,]"fw":..}}.

@@ -1,4 +1,5 @@
 // Automatic over-the-air updates, see OtaUpdate.h and docs/design/2026-12-02-ota-updates.md.
+#include "LogFormat.h"
 #include "OtaUpdate.h"
 #include "OtaVersion.h"
 #include "OtaCerts.h"
@@ -125,10 +126,10 @@ static uint64_t lastActivityMs = 0;
 static void otaLog(int level, const char *format, ...)
 {
   if( logFn == NULL ) return;
-  char message[96];
+  char message[LOG_MESSAGE_SIZE];
   va_list args;
   va_start(args, format);
-  vsnprintf(message, sizeof(message), format, args);
+  logVFormat(message, sizeof(message), format, args);
   va_end(args);
   logFn(level, message);
 }

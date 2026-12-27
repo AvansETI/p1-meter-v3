@@ -35,8 +35,10 @@ single top-level key `log` (meter data uses `datagram`):
 
 ## Privacy
 - `smLogLocal()` marks events that are only for the local log: everything with the WiFi name.
-- Every published message passes `remoteLogSanitize()`, which replaces IPv4 addresses with `<ip>` (DNS servers,
-  client addresses of a failed web login, own IP).
+- Every published message passes `remoteLogSanitize()`, which replaces private, local and reserved IPv4 addresses and
+  the kit's own IP and gateway (also when public) with `<ip>`, and MAC addresses with `<mac>`. Public server addresses
+  (NTP, MQTT, DNS) are published unchanged (#126).
+- A log message is at most 159 bytes; a longer one ends in `...` (`LogFormat.h`, #126).
 - The WiFi name may be published in redacted form (#96): the caller wraps it in `REMOTE_LOG_SSID_BEGIN` /
   `REMOTE_LOG_SSID_END` and logs with `smLogSsid()`. The ring stores the readable text and the position of the name;
   locally the name is shown, a published message carries `<wifi ssid>` instead. Used for "WiFi connected to ..." and

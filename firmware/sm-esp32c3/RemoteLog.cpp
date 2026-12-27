@@ -1,5 +1,6 @@
 #include "RemoteLog.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -23,7 +24,7 @@ bool remoteLogLevelFromName(const char *name, int *level)
 }
 
 // Length of a dotted IPv4 address (four groups of 1-3 digits, each <= 255) at text, 0 = none
-static size_t ipv4Length(const char *text)
+static size_t ipv4Length(const char *text, int octets[4])
 {
   size_t pos = 0;
   for( int group = 0; group < 4; group++ ) {
@@ -38,9 +39,51 @@ static size_t ipv4Length(const char *text)
       digits++;
     }
     if( digits == 0 || value > 255 ) return 0;
+    octets[group] = value;
   }
   if( text[pos] >= '0' && text[pos] <= '9' ) return 0; // More digits: not an address
   return pos;
+}
+
+#define OWN_ADDRESSES 4
+static char ownAddresses[OWN_ADDRESSES][16]; // Latest distinct ones, so a changed network stays covered
+static uint8_t ownNext = 0;
+
+void remoteLogRememberOwn(const char *address)
+{
+  if( address == NULL || address[0] == '\0' || strlen(address) >= sizeof(ownAddresses[0]) ) return;
+  for( int i = 0; i < OWN_ADDRESSES; i++ ) {
+    if( strcmp(ownAddresses[i], address) == 0 ) return;
+  }
+  strcpy(ownAddresses[ownNext], address);
+  ownNext = (uint8_t) ( ( ownNext + 1 ) % OWN_ADDRESSES );
+}
+
+// Private, shared (CGNAT), loopback, link-local, multicast and reserved ranges, and the kit's own addresses
+static bool addressHidden(const char *text, size_t len, const int o[4])
+{
+  if( o[0] == 0 || o[0] == 10 || o[0] == 127 || o[0] >= 224 ) return true;
+  if( o[0] == 100 && o[1] >= 64 && o[1] <= 127 ) return true;
+  if( o[0] == 169 && o[1] == 254 ) return true;
+  if( o[0] == 172 && o[1] >= 16 && o[1] <= 31 ) return true;
+  if( o[0] == 192 && o[1] == 168 ) return true;
+  for( int i = 0; i < OWN_ADDRESSES; i++ ) {
+    if( strlen(ownAddresses[i]) == len && strncmp(ownAddresses[i], text, len) == 0 ) return true;
+  }
+  return false;
+}
+
+// Length of a MAC address (aa:bb:cc:dd:ee:ff or with dashes) at text, 0 = none
+static size_t macLength(const char *text)
+{
+  for( int i = 0; i < 17; i++ ) {
+    if( i % 3 == 2 ) {
+      if( ( text[i] != ':' && text[i] != '-' ) || text[i] != text[2] ) return 0;
+    } else if( !isxdigit((unsigned char) text[i]) ) {
+      return 0;
+    }
+  }
+  return 17;
 }
 
 void remoteLogExtractSsid(char *message, uint8_t *start, uint8_t *len)
@@ -95,11 +138,20 @@ void remoteLogSanitize(const char *in, char *out, size_t outSize)
   if( in != NULL ) {
     for( size_t i = 0; in[i] != '\0' && o + 1 < outSize; ) {
       bool boundary = ( i == 0 ) || !( in[i - 1] >= '0' && in[i - 1] <= '9' ) ;
-      size_t len = boundary ? ipv4Length(in + i) : 0;
+      int octets[4];
+      const char *repl = NULL;
+      size_t len = macLength(in + i);
       if( len > 0 ) {
-        const char *repl = "<ip>";
+        repl = "<mac>";
+      } else if( boundary ) {
+        len = ipv4Length(in + i, octets);
+        if( len > 0 && addressHidden(in + i, len, octets) ) repl = "<ip>";
+      }
+      if( repl != NULL ) {
         for( size_t r = 0; repl[r] != '\0' && o + 1 < outSize; r++ ) out[o++] = repl[r];
         i += len;
+      } else if( boundary && len > 0 ) {
+        while( len-- > 0 && o + 1 < outSize ) out[o++] = in[i++]; // A public address stays as a whole
       } else {
         out[o++] = in[i++];
       }
@@ -160,7 +212,11 @@ size_t remoteLogBuildPayload(char *out, size_t outSize, const char *signature, i
   size_t fwLen = fw != NULL ? strlen(fw) : 0;
   size_t reserve = (size_t) tailLen + fwLen * 6 + 3 + 1;
   if( pos + reserve > outSize ) return 0;
-  appendEscaped(out, outSize - reserve, &pos, clean); // The message is shortened when it does not fit
+  // A message that does not fit is shortened and ends in "..."
+  if( !appendEscaped(out, outSize - reserve - 3, &pos, clean) && pos + reserve + 3 <= outSize ) {
+    memcpy(out + pos, "...", 3);
+    pos += 3;
+  }
   memcpy(out + pos, tail, (size_t) tailLen);
   pos += (size_t) tailLen;
   if( !appendEscaped(out, outSize - 3, &pos, fw != NULL ? fw : "") ) return 0;

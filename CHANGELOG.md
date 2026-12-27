@@ -15,6 +15,10 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 ### Changed
 - The WiFi TX power follows the signal strength (5, 8.5 or 11 dBm, with hysteresis), with full power after a failed or lost connection. Setting "Adapt TX power to signal" (default on); `/api/status` has `wifi.tx_power_dbm` and `wifi.rssi_avg` (#130).
 - Sends that would follow each other directly (event log upload, periodic update check) are spaced at least 250 ms; the log upload also waits after a TLS handshake or update check (#130).
+- The remote event log shows public server IP addresses (NTP, MQTT, DNS). Private addresses, the kit's own IP and gateway, MAC addresses and the WiFi name are still hidden (#126).
+
+### Fixed
+- Event log messages were cut off at 95 characters (the TLS fallback warning lost the port). The limit is 159 and a longer message ends in `...`; long messages put the server name last (#126).
 
 ## [2026.12.13b2] - 2026-12-27
 
