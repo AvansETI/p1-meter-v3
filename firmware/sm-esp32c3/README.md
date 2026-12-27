@@ -20,7 +20,7 @@ Firmware V2.1:
 - New attribute `timestamp` in the MQTT payload: the Unix time (UTC, whole seconds) at which the
   P1 telegram was received, taken from NTP (`pool.ntp.org`, `time.google.com`). The attribute is
   omitted while the time is not synchronised yet.
-- Messages with a `timestamp` are published with QoS 1, messages without with QoS 0.
+- Messages with a `timestamp` are published with QoS 1 and kept until the broker acknowledges them, messages without with QoS 0 (see "Delivery and buffering").
 - The MQTT client switched from PubSubClient to the ESP-IDF MQTT client (part of the esp32
   core; no extra library). It runs in its own task and reconnects every 60 s by itself.
   The unused subscription to the own topic is dropped.
@@ -152,6 +152,21 @@ matching HTTP code (400 invalid input, 401 login needed, 403 CSRF/Origin, 429 lo
 - **Forgotten password: factory reset** (hold the button 5 s). It erases the WiFi settings, the
   config and the NVS namespaces `web`, `ota` and `time`; the kit is back at the default (no password).
 - Host test: `g++ -std=c++17 -Ifirmware/sm-esp32c3 tests/web_logic_host_test.cpp firmware/sm-esp32c3/WebLogic.cpp -o /tmp/web_logic_test && /tmp/web_logic_test`.
+
+## Delivery and buffering
+
+Design: `docs/design/2026-12-27-mqtt-buffer.md`.
+
+- A telegram with a `timestamp` is kept in a 48 KB buffer in RAM until the broker acknowledges it (PUBACK): at least 23
+  telegrams of the maximum size, usually about 10 minutes. It is sent oldest first, one at a time, at least 250 ms
+  apart, and sent again after a reconnect or 20 s without acknowledgement. When the buffer is full the oldest is dropped.
+- A telegram without a `timestamp` is sent once with QoS 0 and never kept.
+- The setting "Delivery" (`qos` in `POST /api/settings/mqtt`, default 1) set to 0 sends everything once without buffer.
+- `/api/status`, `mqtt`: `queued`, `dropped` and `untimed` (since start-up) and `last_ack_s`.
+- The buffer is empty after a restart, power loss or update.
+- A telegram can arrive twice (lost PUBACK); it has the same `signature` and `timestamp`.
+- To keep messages on the broker while a consumer is offline, the consumer needs a persistent session (fixed client ID,
+  clean session off) and a QoS 1 subscription, and the broker needs queue limits that cover the outage.
 
 ## MQTT over TLS
 

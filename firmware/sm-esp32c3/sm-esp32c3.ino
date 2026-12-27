@@ -122,6 +122,7 @@
 #include "MqttTls.h"
 #include "HeavyStepGate.h"
 #include "TxPowerPolicy.h"
+#include "PublishBuffer.h"
 #include "esp_crt_bundle.h"
 #include "mbedtls/ssl.h"
 #include "WebUi.h"
@@ -238,6 +239,7 @@ typedef struct {
    bool     mqtt2_tls;
    bool     mqtt2_tls_fallback;
    char     mqtt2_plain_port[MQTT_REMOTE_PORT_LENGTH];
+   uint8_t  mqtt_qos; // Delivery of timed telegrams: 1 = at least once, 0 = once (#14)
    char     p1_baudrate[P1_BAUDRATE_LENGTH];
    uint16_t tcp_port;  // Key TCP_PORT of the config file, missing = TCP_PORT_DEFAULT
    uint8_t  log_level; // Lowest level published to MQTT (0 debug .. 3 error), key LOG_LEVEL, missing = warning
@@ -302,6 +304,15 @@ volatile int mqttErrorTlsErr = 0;     // esp_tls_stack_err
 volatile int mqttErrorVerifyFlags = 0; // esp_tls_cert_verify_flags (MBEDTLS_X509_BADCERT_*)
 volatile bool mqttErrorSeen = false;   // An MQTT error happened since start-up (for /api/status)
 volatile uint32_t mqttLastPublishMs = 0; // millis() of the last queued publish, 0 = none yet
+
+// Timed telegrams wait here until the broker has acknowledged them (#14)
+static PublishBuffer publishBuffer;
+volatile int mqttAckedId = -1;          // Message id of the last PUBACK, set by the MQTT task
+static uint32_t mqttLastAckMs = 0;      // 0 = none yet
+static uint32_t mqttUntimedCount = 0;   // Sent without a timestamp (QoS 0)
+static bool mqttBuffering = false;      // A backlog is being kept or sent
+static uint32_t mqttBufferSent = 0;     // Acknowledged since the backlog started
+static uint32_t mqttBufferDroppedAtStart = 0;
 
 // TCP/IP server to implement the P1 datagram provider variables
 WiFiServer tcpServer; // TCP/IP server, started in setup() on app_config.tcp_port
@@ -382,6 +393,7 @@ void idle_post(void);
 
 void mqtt_pre(void);
 void mqtt_heartbeat(void);
+void mqtt_buffer_step(void);
 void mqtt_post(void);
 
 void mqtt_init(uint8_t server);
@@ -706,6 +718,7 @@ Version :      DMK, Initial code
     app_config.mqtt_tls = MQTT_REMOTE_TLS;
     app_config.mqtt_tls_fallback = MQTT_TLS_FALLBACK_DEFAULT;
     strcpy(app_config.mqtt_plain_port, MQTT_PLAIN_PORT_DEFAULT);
+    app_config.mqtt_qos = 1;
     app_config.mqtt2_tls = false;
     app_config.mqtt2_tls_fallback = MQTT_TLS_FALLBACK_DEFAULT;
     strcpy(app_config.mqtt2_plain_port, MQTT_PLAIN_PORT_DEFAULT);
@@ -1003,6 +1016,7 @@ Version :      DMK, Initial code
     // The MQTT client runs in its own task and reconnects by itself; only log its events here
     mqtt_log_events();
     mqtt_failover_update();
+    mqtt_buffer_step();
 
     // Handle HTTP web server (mDNS runs in its own task on the ESP32)
     server.handleClient(); // Listen for HTTP requests from clients
@@ -1089,7 +1103,7 @@ Version :      DMK, Initial code
   // Over-the-air update, in small steps. Only starts or reboots with no publish in flight and
   // no partial P1 telegram in the buffer.
   otaStep(mqttConnected, ( mqttClient != NULL && esp_mqtt_client_get_outbox_size(mqttClient) > 0 ) ||
-          ( mqttLastPublishMs != 0 && millis() - mqttLastPublishMs < SEND_GAP_MS ),
+          ( mqttLastPublishMs != 0 && millis() - mqttLastPublishMs < SEND_GAP_MS ) || ( mqttConnected && publishBuffer.count() > 0 ),
           p1_msg_state != P1_MSG_S0 || Serial1.available() > 0);
 
   //
@@ -1239,6 +1253,10 @@ Version :   V2.1
         mqttErrorSeen = true;
         mqttEventFlags |= MQTT_EV_ERROR;
       }
+      break;
+
+    case MQTT_EVENT_PUBLISHED:
+      mqttAckedId = event->msg_id;
       break;
 
     default:
@@ -1575,6 +1593,8 @@ Version :   V2.1: ESP-IDF MQTT client, reconnects every MQTT_RETRY_TIMEOUT ms (#
   }
   mqttConnected = false;
   mqttEventFlags = 0;
+  mqttAckedId = -1;
+  publishBuffer.abortSend(); // A new client: the message in flight is sent again (#14)
 
   MqttTlsPolicy &policy = mqttTlsPolicy[server];
   policy.connected = false;
@@ -1676,6 +1696,7 @@ Version :      V2.6
   app_config->mqtt_tls = doc["MQTT_TLS"] | false;
   app_config->mqtt2_tls = doc["MQTT2_TLS"] | false;
   app_config->mqtt_tls_fallback = doc["MQTT_TLS_FALLBACK"] | MQTT_TLS_FALLBACK_DEFAULT;
+  app_config->mqtt_qos = ( doc["MQTT_QOS"] | 1 ) != 0 ? 1 : 0;
   app_config->mqtt2_tls_fallback = doc["MQTT2_TLS_FALLBACK"] | MQTT_TLS_FALLBACK_DEFAULT;
   strlcpy(app_config->mqtt_plain_port, doc["MQTT_PLAIN_PORT"] | MQTT_PLAIN_PORT_DEFAULT, MQTT_REMOTE_PORT_LENGTH);
   strlcpy(app_config->mqtt2_plain_port, doc["MQTT2_PLAIN_PORT"] | MQTT_PLAIN_PORT_DEFAULT, MQTT_REMOTE_PORT_LENGTH);
@@ -1795,6 +1816,7 @@ Version :      DMK, Initial code
   doc["MQTT_TLS"] = app_config->mqtt_tls;
   doc["MQTT_TLS_FALLBACK"] = app_config->mqtt_tls_fallback;
   doc["MQTT_PLAIN_PORT"] = app_config->mqtt_plain_port;
+  doc["MQTT_QOS"] = app_config->mqtt_qos;
   doc["MQTT2_TLS"] = app_config->mqtt2_tls;
   doc["MQTT2_TLS_FALLBACK"] = app_config->mqtt2_tls_fallback;
   doc["MQTT2_PLAIN_PORT"] = app_config->mqtt2_plain_port;
@@ -2225,6 +2247,109 @@ void mqtt_pre(void){
 }
 
 /******************************************************************/
+// MQTT payload: {"datagram":{"signature":"...","timestamp":1767225600,"p1":"..."}}
+static String mqttPayload(int64_t timestamp, const char *telegram)
+{
+  JsonDocument doc;
+  JsonObject datagram = doc["datagram"].to<JsonObject>();
+  datagram["signature"] = app_config.mqtt_id;
+  if( timestamp != 0 ) {
+    datagram["timestamp"] = timestamp;
+  }
+  datagram["p1"] = telegram;
+  String payload = "";
+  serializeJson(doc, payload);
+  return payload;
+}
+
+// Enqueue does not block; returns the message id, negative on failure
+static int mqttEnqueue(const String &payload, int qos)
+{
+  int id = esp_mqtt_client_enqueue(mqttClient, mqtt_topic, payload.c_str(), payload.length(), qos, 0, true);
+  if( id < 0 ) {
+    smLog(SM_LOG_ERROR, "MQTT enqueue failed (%u bytes, qos %d, connected %d)", (unsigned) payload.length(), qos, (int) mqttConnected);
+  }
+  mqttLastPublishMs = millis() | 1; // never 0 once published
+  return id;
+}
+
+static void mqttTelegramDelivered(void)
+{
+  txPolicy.onPublished(millis());
+  mqttLastStatus.record(mqttFailover.activeServer(), MQTTL_TELEGRAM_SENT, millis());
+}
+
+// Without a timestamp, or with delivery "once": QoS 0, never buffered or resent (#14)
+static void mqttPublishOnce(int64_t timestamp, const char *telegram)
+{
+  String payload = mqttPayload(timestamp, telegram);
+  bool published = false;
+  if( !mqttConnected ) {
+    smLog(SM_LOG_ERROR, "MQTT publish failed (%u bytes, not connected)", (unsigned) payload.length());
+  } else {
+    published = mqttEnqueue(payload, 0) >= 0;
+  }
+  mqttFailover.onPublishResult(published);
+  if( published ) {
+    if( timestamp == 0 ) mqttUntimedCount++;
+    mqttTelegramDelivered();
+  }
+}
+
+static void mqttBufferTelegram(int64_t timestamp, const char *telegram)
+{
+  if( !mqttBuffering && ( !mqttConnected || publishBuffer.count() > 0 ) ) {
+    mqttBuffering = true;
+    mqttBufferSent = 0;
+    mqttBufferDroppedAtStart = publishBuffer.dropped();
+    smLog(SM_LOG_WARNING, "MQTT not delivering, keeping telegrams until the server is back");
+  }
+  if( !publishBuffer.push(timestamp, telegram) ) {
+    smLog(SM_LOG_ERROR, "MQTT telegram too large for the buffer");
+  }
+}
+
+// Called from loop(): handles the PUBACK and sends the oldest buffered telegram (#14)
+void mqtt_buffer_step(void)
+{
+  uint32_t now = millis();
+  int acked = mqttAckedId;
+  if( acked >= 0 ) {
+    mqttAckedId = -1;
+    if( publishBuffer.acknowledge(acked) ) {
+      mqttLastAckMs = now | 1;
+      mqttBufferSent++;
+      mqttFailover.onPublishResult(true);
+      mqttTelegramDelivered();
+      if( mqttBuffering && publishBuffer.count() == 0 ) {
+        mqttBuffering = false;
+        smLog(SM_LOG_INFO, "MQTT buffer sent: %u telegrams, %u dropped", (unsigned) mqttBufferSent,
+              (unsigned) (publishBuffer.dropped() - mqttBufferDroppedAtStart));
+      }
+    }
+  }
+  if( !mqttConnected || mqttClient == NULL ) {
+    publishBuffer.abortSend();
+    return;
+  }
+  if( publishBuffer.timedOut(now) ) {
+    static uint32_t loggedAt = 0;
+    mqttFailover.onPublishResult(false);
+    if( loggedAt == 0 || now - loggedAt >= 60000UL ) {
+      loggedAt = now | 1;
+      smLog(SM_LOG_WARNING, "MQTT no acknowledgement within %u s, sending again", (unsigned) (PUBLISH_ACK_TIMEOUT_MS / 1000));
+    }
+  }
+  if( !publishBuffer.readyToSend(now, mqttLastPublishMs, SEND_GAP_MS) ) return;
+  int id = mqttEnqueue(mqttPayload(publishBuffer.frontTimestamp(), publishBuffer.frontTelegram()), 1);
+  if( id >= 0 ) {
+    publishBuffer.sent(id, now);
+  } else {
+    mqttFailover.onPublishResult(false);
+  }
+}
+
+/******************************************************************/
 void mqtt_heartbeat(void) {
   DEBUG_PRINTF("%s:\n\r", __FUNCTION__);
 
@@ -2238,17 +2363,8 @@ void mqtt_heartbeat(void) {
     //
     mqtt_throttle_prev = mqtt_throttle_cur;
 
-    // Construct json object and publish: {"datagram":{"signature":"...","timestamp":1767225600,"p1":"..."}}
     // V2.0: the unused s0/s1 stubs of V1.x are gone; add attributes when they are needed.
     // V2.1: timestamp (Unix time of the telegram) only when the time was synchronised.
-    JsonDocument doc;
-    JsonObject root = doc.to<JsonObject>();
-
-    JsonObject datagram = root["datagram"].to<JsonObject>();
-    datagram["signature"] = app_config.mqtt_id;
-    if( p1_time != 0 ) {
-      datagram["timestamp"] = p1_time;
-    }
     // The published telegram holds the 20 s means of the instantaneous values (#100) and has no meter
     // identifiers (#99); p1_buf stays complete for the local users. Without a sample in the window
     // the last telegram is published unchanged. The unmasked telegram is never published.
@@ -2264,29 +2380,11 @@ void mqtt_heartbeat(void) {
       raiseEvent(EV_IDLE);
       return;
     }
-    datagram["p1"] = p1_masked;
-
-    String payload = "";
-    serializeJson(doc, payload);
-    // QoS 1 for timed messages, QoS 0 otherwise. Enqueue does not block; nothing is queued
-    // while disconnected, so no stale QoS 1 messages pile up in memory.
-    int qos = ( p1_time != 0 ) ? 1 : 0;
-    bool published = false;
-    if( !mqttConnected ) {
-      smLog(SM_LOG_ERROR, "MQTT publish failed (%u bytes, not connected)", (unsigned) payload.length());
-    } else if( esp_mqtt_client_enqueue(mqttClient, mqtt_topic, payload.c_str(), payload.length(), qos, 0, true) < 0 ) {
-      smLog(SM_LOG_ERROR, "MQTT enqueue failed (%u bytes, qos %d, connected %d)", (unsigned) payload.length(), qos, (int) mqttConnected);
+    // Timed messages with QoS 1 go through the buffer and leave it at their PUBACK (#14)
+    if( p1_time != 0 && app_config.mqtt_qos != 0 ) {
+      mqttBufferTelegram((int64_t) p1_time, p1_masked);
     } else {
-      published = true;
-    }
-    mqttFailover.onPublishResult(published);
-
-    if( mqttConnected ) {
-      mqttLastPublishMs = millis() | 1; // never 0 once published
-    }
-    if( published ) {
-      txPolicy.onPublished(millis());
-      mqttLastStatus.record(mqttFailover.activeServer(), MQTTL_TELEGRAM_SENT, millis());
+      mqttPublishOnce((int64_t) p1_time, p1_masked);
     }
 
     // Flash LED
@@ -2610,6 +2708,14 @@ void handleApiStatus() {
   } else {
     mqtt["last_publish_s"] = nullptr;
   }
+  mqtt["queued"] = (uint32_t) publishBuffer.count();
+  mqtt["dropped"] = publishBuffer.dropped();
+  mqtt["untimed"] = mqttUntimedCount;
+  if( mqttLastAckMs != 0 ) {
+    mqtt["last_ack_s"] = ( millis() - mqttLastAckMs ) / 1000;
+  } else {
+    mqtt["last_ack_s"] = nullptr;
+  }
   // Seconds until the next MQTT publish (the 20 s throttle in mqtt_heartbeat)
   {
     uint32_t sincePublish = millis() - mqtt_throttle_prev;
@@ -2745,6 +2851,7 @@ void handleApiSettings() {
   mqtt["tls"] = app_config.mqtt_tls;
   mqtt["tls_fallback"] = app_config.mqtt_tls_fallback;
   mqtt["plain_port"] = atoi(app_config.mqtt_plain_port);
+  mqtt["qos"] = app_config.mqtt_qos;
   JsonObject mqtt2 = doc["mqtt2"].to<JsonObject>();
   mqtt2["host"] = app_config.mqtt2_remote_host;
   mqtt2["port"] = atoi(app_config.mqtt2_remote_port);
@@ -2817,6 +2924,11 @@ void handleApiSettingsMqtt() {
   bool newUser = body["user"].is<const char *>();
   const char *user = body["user"] | "";
   const char *password = body["password"] | "";
+  long newQos = app_config.mqtt_qos; // Omitted = unchanged
+  if( !body["qos"].isUnbound() && ( !webJsonUint(body["qos"], &newQos) || newQos > 1 ) ) {
+    webSendError(400, "invalid qos");
+    return;
+  }
   if( !webValidMqttUser(user) ) {
     webSendError(400, "invalid user");
     return;
@@ -2907,6 +3019,7 @@ void handleApiSettingsMqtt() {
   snprintf(app_config.mqtt_remote_port, MQTT_REMOTE_PORT_LENGTH, "%ld", port);
   app_config.mqtt_tls = newTls;
   app_config.mqtt_tls_fallback = newFallback;
+  app_config.mqtt_qos = (uint8_t) newQos;
   snprintf(app_config.mqtt_plain_port, MQTT_REMOTE_PORT_LENGTH, "%ld", plainPort);
   if( newUser ) {
     strlcpy(app_config.mqtt_username, user, MQTT_USERNAME_LENGTH);
@@ -2921,6 +3034,10 @@ void handleApiSettingsMqtt() {
     return;
   }
   smLog(SM_LOG_INFO, "MQTT settings changed");
+  if( app_config.mqtt_qos == 0 ) { // Delivery "once" keeps no backlog (#14)
+    publishBuffer.clear();
+    mqttBuffering = false;
+  }
   mqttErrorSeen = false;
   mqttLastPublishMs = 0;
   mqttLastStatus.reset();

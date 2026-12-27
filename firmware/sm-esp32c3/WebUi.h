@@ -96,6 +96,7 @@ td.lv{white-space:nowrap}
 <dl>
 <dt>Encryption</dt><dd id="mtlss">-</dd>
 <dt>Next publish</dt><dd id="mnext">-</dd>
+<dt>Waiting to be sent</dt><dd id="mqueue">-</dd>
 </dl>
 <table id="mtab"><thead><tr><th>Server</th><th>State</th><th>Last status</th></tr></thead><tbody></tbody></table>
 <h3>Meter data</h3>
@@ -195,6 +196,8 @@ td.lv{white-space:nowrap}
 <label for="muser">User</label><input id="muser" type="text" maxlength="63" autocomplete="off">
 <label for="mpw">Password</label><input id="mpw" type="password" maxlength="63" autocomplete="new-password">
 <div class="cap" id="mpwnote"></div>
+<label for="mqos">Delivery</label><select id="mqos"><option value="1">At least once (QoS 1)</option><option value="0">Once (QoS 0)</option></select>
+<div class="cap">At least once keeps about 10 minutes of telegrams while the server is not reachable.</div>
 <h4>Secondary server (optional)</h4>
 <div class="cap">Used when the primary server is not reachable. The kit goes back to the primary when it works again.</div>
 <label for="m2host">Host</label><input id="m2host" type="text" maxlength="127" autocomplete="off">
@@ -344,6 +347,7 @@ function status(){
   if(c)txt('wchg',(c.result==='ok'?'succeeded':'failed, back on the old network ('+c.reason+')')+', '+dur(s.uptime_s-c.at_s)+' ago');
   var m=s.mqtt;
   tlsLine(m);
+  txt('mqueue',(m.queued||0)+' telegrams'+(m.dropped?', '+m.dropped+' dropped since start':''));
   tgAt=s.p1.last_telegram_s===null?null:Date.now()-s.p1.last_telegram_s*1000;tgBaudSet=s.p1.baud_set;
   var mt=$('mtab').tBodies[0];mt.textContent='';
   (m.servers||[]).forEach(function(x){
@@ -635,6 +639,7 @@ function loadSettings(){
   $('mtls').checked=!!s.mqtt.tls;$('mfb').checked=s.mqtt.tls_fallback!==false;$('mplain').value=s.mqtt.plain_port||1883;
   $('mtlsw').classList.toggle('hide',!s.mqtt.tls);
   txt('mpwnote',s.mqtt.password.set?'A password is stored; leave empty to keep it.':'No password stored.');
+  $('mqos').value=s.mqtt.qos===0?'0':'1';
   var m2=s.mqtt2||{host:'',port:0,user:'',password:{set:false}};
   $('m2host').value=m2.host;$('m2port').value=m2.host?m2.port:'';$('m2user').value=m2.user;
   $('m2tls').checked=m2.host?!!m2.tls:true;$('m2fb').checked=m2.tls_fallback!==false;$('m2plain').value=m2.plain_port||1883;
@@ -793,7 +798,7 @@ function init(){
  $('mtls').onchange=function(){tlsToggle(this.checked,$('mport'),$('mtlsw'))};
  $('m2tls').onchange=function(){tlsToggle(this.checked,$('m2port'),$('m2tlsw'))};
  function mqttBody(sec){
-  var b={host:$('mhost').value,port:parseInt($('mport').value,10),tls:$('mtls').checked,tls_fallback:$('mfb').checked,plain_port:parseInt($('mplain').value,10),user:$('muser').value,password:$('mpw').value};
+  var b={host:$('mhost').value,port:parseInt($('mport').value,10),tls:$('mtls').checked,tls_fallback:$('mfb').checked,plain_port:parseInt($('mplain').value,10),user:$('muser').value,password:$('mpw').value,qos:parseInt($('mqos').value,10)};
   b.secondary=sec?{host:$('m2host').value,port:parseInt($('m2port').value,10),tls:$('m2tls').checked,tls_fallback:$('m2fb').checked,plain_port:parseInt($('m2plain').value,10),user:$('m2user').value,password:$('m2pw').value}:null;
   return b;
  }
