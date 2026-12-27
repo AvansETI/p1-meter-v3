@@ -1,6 +1,6 @@
 # Keep timed telegrams on the kit until the broker has acknowledged them (#14)
 
-Status: proposed. Related: #8 (payload), #12 (two servers), #13 (timestamps), #126 (log), #130 (send spacing).
+Status: approved 2026-12-27, built; not yet tested on a kit. Related: #8 (payload), #12 (two servers), #13 (timestamps), #126 (log), #130 (send spacing).
 
 ## Current behaviour
 
