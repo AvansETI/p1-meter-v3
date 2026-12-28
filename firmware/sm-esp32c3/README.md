@@ -124,7 +124,7 @@ charged. Data Request is fed by the hardware, without a GPIO. IO0, IO1 and IO3 a
 | `POST /api/mqtt/reconnect` | Drop the MQTT connection and connect again at once, primary server and TLS first (202; 409 without WiFi or during an installation, 429 within 10 s). Needs the CSRF token and the password when set. |
 | `POST /update/check` | Look in the selected channel for a newer firmware and report its version, without installing (202 queued, 409 with the reason when not possible); `POST /update/install` installs the version that check found (409 when none is known); needs the password when one is set and the `X-CSRF` header |
 | `POST /api/settings/network`, `/network/confirm` | `{mode: "dhcp"\|"fixed", ip, mask, gateway, dns1, dns2}`; a change of address is undone after 2 minutes unless confirmed (confirming needs no login) |
-| `POST /api/settings/txpower` | `{"adapt": true}`: adapt the WiFi TX power to the signal (default), `false` = the chosen power, `"level_dbm"`: 5, 8.5 or 11 (default) |
+| `POST /api/settings/txpower` | `{"adapt": true}`: adapt the WiFi TX power to the signal (default), `false` = the chosen power, `"level_dbm"`: 2, 5, 8.5, 11 (default), 13, 15, 16.5, 18 or 20; from 16.5 use an external USB supply; saving also lifts the limit set after a brown-out |
 | `GET /api/status` | Public status: `signature`, `wifi` (incl. `rssi`, `rssi_avg`, `tx_power_dbm`), `mqtt` (`connected`, `qos`, `port` in use, `tls`: `tls_verified`, `tls_unverified`, `plain`, `plain_fallback` or `waiting_time`, `tls_warning`, `servers` with the same `tls` fields, `last_publish_s`, `last_error`), `p1` (`last_telegram_s`, `baud`, `telegrams`, `meter_brand`, `meter_model`, `dsmr`), `tcp` (`port`, `clients`, `list` of client addresses, `names`: their DNS names or ""), `firmware`, `uptime_s`, `time`, `ota`, `password_set`, `wifi_change` (`null` or `{result: ok\|failed, reason, at_s}`, `at_s` = uptime) |
 | `GET /api/session` | `{password_set, logged_in, csrf}`; the `csrf` token goes in the `X-CSRF` header of every POST |
 | `POST /api/login`, `/api/logout` | Start or end a session (`{"password":"..."}`) |
@@ -344,7 +344,7 @@ default of `build.sh`) never update themselves; set `VERSION=YEAR.MONTH.N` to te
   `-DHW_REVISION=\"v3.1\"`) listed in the manifest, version newer than the running one, running
   version not below `min_upgrade_from`, version newer than a rolled back one; only https URLs on
   `avanseti.github.io`, TLS verified against the pinned roots ISRG Root X1 and GTS Root R1 (`OtaCerts.h`).
-- **Install:** 4 KB reads with short pauses (about 40 KB/s) and WiFi TX power capped at 11 dBm,
+- **Install:** 4 KB reads with short pauses (about 40 KB/s) and no change of the WiFi TX power,
   from the main loop, so P1 reading and MQTT go on. It starts and reboots only with no publish in
   flight and no partial telegram; gaps over 3 telegram intervals are logged (`OTA gap`). SHA-256
   and the Ed25519 signature (key in `OtaKey.h`, from `release-signing.pub`) are verified over the
