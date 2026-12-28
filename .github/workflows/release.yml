@@ -21,6 +21,8 @@ env:
   ESP32_CORE_VERSION: "3.3.12"
   WIFIMANAGER_VERSION: "2.0.17"
   ARDUINOJSON_VERSION: "7.4.3"
+  # "false" builds with the stock ESP32 core, 16 KB TLS send buffer (docs/design/2026-12-28-small-tls-buffers.md)
+  SMALL_TLS: "true"
 
 jobs:
   # Approval gate: a final release needs an approved beta of the same release on the same commit.
@@ -147,7 +149,12 @@ jobs:
       - name: Compile
         run: |
           set -euo pipefail
-          arduino-cli compile --jobs 1 --fqbn esp32:esp32:lolin_c3_mini \
+          SDK=()
+          if [ "$SMALL_TLS" = "true" ]; then
+            SDK_PATH=$(python3 tools/small_tls_sdk.py "${RUNNER_TEMP}/sdk")
+            SDK=(--build-property "compiler.sdk.path=${SDK_PATH}")
+          fi
+          arduino-cli compile --jobs 1 --fqbn esp32:esp32:lolin_c3_mini "${SDK[@]}" \
             --build-property upload.maximum_size=1966080 \
             --build-property "compiler.cpp.extra_flags=-DFW_VERSION=\"${TAG}\"" \
             --format json --output-dir build firmware/sm-esp32c3 > compile.json
@@ -230,6 +237,11 @@ jobs:
             echo "WiFiManager: ${WIFIMANAGER_VERSION}"
             echo "ArduinoJson: ${ARDUINOJSON_VERSION}"
             echo
+            if [ "$SMALL_TLS" = "true" ]; then
+              echo "TLS send buffer of 4 KB: first run 'python3 tools/small_tls_sdk.py sdk' and add the option"
+              echo "--build-property compiler.sdk.path=\$PWD/sdk to the command below."
+              echo
+            fi
             echo "Rebuild (also with a modified core):"
             echo "arduino-cli compile --fqbn esp32:esp32:lolin_c3_mini --build-property upload.maximum_size=1966080 --build-property 'compiler.cpp.extra_flags=-DFW_VERSION=\"${TAG}\"' firmware/sm-esp32c3"
           } > out/LICENSES/SOURCE.txt

@@ -220,6 +220,9 @@ Design: `docs/design/2026-12-27-mqtt-buffer.md`.
 
 ## MQTT over TLS
 
+Releases are built with a 4 KB TLS send buffer (`tools/small_tls_sdk.py`, design
+`docs/design/2026-12-28-small-tls-buffers.md`). A build with the Arduino IDE uses the stock core with 16 KB.
+
 Each MQTT server has its own setting **Encrypt (TLS)** (`MQTT_TLS` / `MQTT2_TLS` in `config.json`). A new or reset kit
 connects to `mqtt.sendlab.nl` on port **8883** with TLS on. The certificate chain is checked against the
 Let's Encrypt roots in `MqttCerts.h` (ISRG Root X1 and X2) and the host name is checked too.

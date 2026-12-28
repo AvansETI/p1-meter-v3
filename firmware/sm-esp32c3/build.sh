@@ -31,8 +31,15 @@ arduino-cli lib install "WiFiManager@$WIFIMANAGER_VERSION" "ArduinoJson@$ARDUINO
 mkdir -p "$OUT_DIR"
 BUILD_DIR="$OUT_DIR/build"
 
+# TLS send buffer of 4 KB, as in the releases; SMALL_TLS=false builds with the stock ESP32 core
+SDK=()
+if [ "${SMALL_TLS:-true}" = "true" ]; then
+  SDK_PATH=$(python3 ../../tools/small_tls_sdk.py "$OUT_DIR/sdk")
+  SDK=(--build-property "compiler.sdk.path=$SDK_PATH")
+fi
+
 # One job: a parallel first build of the core was killed on a 4 GB machine
-arduino-cli compile --jobs 1 --fqbn "$FQBN" \
+arduino-cli compile --jobs 1 --fqbn "$FQBN" ${SDK[@]+"${SDK[@]}"} \
   --build-property upload.maximum_size=1966080 \
   --build-property "compiler.cpp.extra_flags=-DFW_VERSION=\"$VERSION\"" \
   --output-dir "$BUILD_DIR" --warnings default .
