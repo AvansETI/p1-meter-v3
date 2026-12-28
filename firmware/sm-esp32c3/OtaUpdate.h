@@ -53,3 +53,4 @@ void otaRollbackNow();
 // {"enabled":true,"channel":"stable","last_check":0,"latest":"","available":false,"busy":false,"state":"idle"}
 String otaStatusJson();
 bool otaIsIdle();                 // no check or download in progress
+bool otaIsInstalling();           // an install was accepted and is waiting, downloading or about to restart

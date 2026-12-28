@@ -267,6 +267,7 @@ static uint32_t txWifiDropsSeen = 0;
 static volatile bool txInSetup = false;   // Connecting in setup(): a failed attempt goes to 11 dBm at once
 static uint8_t txStored = 255;            // Start level in NVS, 255 = none
 static uint8_t mqttLastAttempts[2] = {0, 0}; // Failed TLS attempts of the last round, for the fallback log (#127)
+#define MQTT_RECONNECT_REQUEST_MS 10000UL // Between two reconnect requests (#141)
 static bool mqttClientWanted = false; // A new MQTT client is wanted, waiting for the heavy step gate (#127)
 MqttTlsPolicy mqttTlsPolicy[2]; // TLS mode per server (#76), fed from loop() only
 static bool mqttWaitingForTime = false; // The client is not created until the time is synchronised (TLS)
@@ -332,6 +333,7 @@ void handleNotFound(); // Handle not found page callback
 void handleLoggingApi(); // Handle logging api callback
 void handleUpdateCheck(); // Handle POST /update/check (manual update check)
 void handleUpdateInstall(); // Handle POST /update/install (install the version found by the check)
+void handleApiMqttReconnect(); // Handle POST /api/mqtt/reconnect (connect again now, #141)
 void handleApiTimeSync(); // Handle POST /api/time/sync (manual time sync)
 void handleApiRestart(); // Handle POST /api/restart (restart the kit)
 uint32_t webRestartAtMs = 0; // millis() at which loop() restarts the kit, 0 = no restart requested
@@ -2520,6 +2522,40 @@ void handleUpdateInstall() {
               ",\"message\":\"" + message + "\"}");
 }
 
+// Status page button: drop the connection and connect to the primary server again, TLS first (#141)
+void handleApiMqttReconnect() {
+  if( !webCheckPost() || !webRequireAuth() ) {
+    return;
+  }
+  static uint32_t requestedAt = 0; // 0 = not yet
+  uint32_t now = millis();
+  if( requestedAt != 0 && now - requestedAt < MQTT_RECONNECT_REQUEST_MS ) {
+    webSendErrorRetry(429, "wait a moment before trying again", MQTT_RECONNECT_REQUEST_MS / 1000);
+    return;
+  }
+  if( WiFi.status() != WL_CONNECTED ) {
+    webSendError(409, "no WiFi connection");
+    return;
+  }
+  if( otaIsInstalling() ) {
+    webSendError(409, "an update is being installed");
+    return;
+  }
+  requestedAt = now | 1;
+  smLog(SM_LOG_INFO, "MQTT reconnect requested");
+  mqttErrorSeen = false;
+  mqttFailover.init(mqtt_secondary_configured(), now);
+  mqtt_policy_begin();
+  if( otaIsIdle() ) {
+    mqttClientWanted = false;
+    heavyGate.start(now); // The handshake (#127)
+    mqtt_init(mqttFailover.activeServer());
+  } else {
+    mqttClientWanted = true; // An update check is running: connect right after it
+  }
+  server.send(202, "text/json", "{\"ok\":true}");
+}
+
 void handleApiTimeSync() {
   if( !webCheckPost() || !webRequireAuth() ) {
     return;
@@ -3478,6 +3514,7 @@ void webApiBegin() {
   server.on("/api/logout", HTTP_POST, handleApiLogout);
   server.on("/api/settings", HTTP_GET, handleApiSettings);
   server.on("/api/settings/mqtt", HTTP_POST, handleApiSettingsMqtt);
+  server.on("/api/mqtt/reconnect", HTTP_POST, handleApiMqttReconnect);
   server.on("/api/settings/wifi", HTTP_POST, handleApiSettingsWifi);
   server.on("/api/settings/txpower", HTTP_POST, handleApiSettingsTxPower);
   server.on("/api/settings/p1", HTTP_POST, handleApiSettingsP1);

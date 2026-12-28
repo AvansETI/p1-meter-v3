@@ -99,6 +99,8 @@ td.lv{white-space:nowrap}
 <dt>Waiting to be sent</dt><dd id="mqueue">-</dd>
 </dl>
 <table id="mtab"><thead><tr><th>Server</th><th>State</th><th>Last status</th></tr></thead><tbody></tbody></table>
+<button type="button" id="mre">Reconnect</button>
+<div class="msg" id="mremsg"></div>
 <h3>Meter data</h3>
 <dl>
 <dt>P1</dt><dd id="p1">-</dd>
@@ -675,6 +677,13 @@ function init(){
   var done=function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1500)};
   if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(done)}
   else{var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');done()}catch(e){}document.body.removeChild(a)}
+ };
+ $('mre').onclick=function(){
+  var el=$('mremsg'),b=$('mre');b.disabled=true;setMsg(el,'Reconnecting...',true);
+  api('POST','/api/mqtt/reconnect').then(function(r){
+   setMsg(el,r.ok?'Connecting again. The table shows the result.':(r.error||'Not possible'),!!r.ok);
+   setTimeout(function(){b.disabled=false;status()},r.ok?3000:0);
+  }).catch(function(){b.disabled=false;setMsg(el,'No connection to the meter.',false)});
  };
  $('chk').onclick=function(){
   var el=$('chkmsg'),b=$('chk');setMsg(el,'Checking...',true);
