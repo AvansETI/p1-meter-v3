@@ -369,6 +369,7 @@ WebHourHistory hourHistory;                       // Delivery and return deliver
 WebPowerHistory powerHistory;                           // Average net power per WEB_PW_STEP_S
 RTC_NOINIT_ATTR static HistoryKeep historyKeep;          // Both histories over a planned restart
 static bool historyKeepOff = false;                     // Factory reset: nothing is kept
+static TimeKeep keptTime = {};                          // Time sync state of before the restart
 
 uint32_t totalsLastConsWh = 0, totalsLastProdWh = 0;  // Meter totals (tariff 1 + 2) of the last telegram
 bool totalsValid = false;
@@ -703,7 +704,13 @@ static void heavyStepWait(void)
 // Runs inside esp_restart(): Restart button, update, rollback
 static void historyKeepOnRestart(void)
 {
-  if( !historyKeepOff ) historyKeepSave(historyKeep, powerHistory, hourHistory);
+  if( historyKeepOff ) return;
+  TimeKeep time = {};
+  bool ppmKnown = false;
+  if( timeSyncKeep(&time.ageS, &time.driftPpm, &ppmKnown) ) {
+    time.flags = TIME_KEEP_SYNCED | ( ppmKnown ? TIME_KEEP_DRIFT : 0 );
+  }
+  historyKeepSave(historyKeep, powerHistory, hourHistory, time);
 }
 
 /******************************************************************/
@@ -719,7 +726,7 @@ Version :      DMK, Initial code
                V2.0: ESP32-C3 port
 *******************************************************************/
 {
-  if( esp_reset_reason() == ESP_RST_SW ) historyKeepRestore(historyKeep, powerHistory, hourHistory);
+  if( esp_reset_reason() == ESP_RST_SW ) historyKeepRestore(historyKeep, powerHistory, hourHistory, keptTime);
   historyKeep.magic = 0; // Whatever is left belongs to an earlier start
   esp_register_shutdown_handler(historyKeepOnRestart);
   startupDelayWithLed();
@@ -889,6 +896,9 @@ Version :      DMK, Initial code
   initBlinkBegin();
   timeSyncSetWaitHook(initBlinkUpdate);
   timeSyncBegin(otaLogBridge);
+  if( keptTime.flags & TIME_KEEP_SYNCED ) {
+    timeSyncRestore(keptTime.ageS, keptTime.driftPpm, ( keptTime.flags & TIME_KEEP_DRIFT ) != 0);
+  }
   timeSyncStartup(10000, 5000);
 
   //

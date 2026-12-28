@@ -14,6 +14,7 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ### Added
 - The graphs keep their history over a restart with the Restart button or a firmware update (not without power).
+- After such a restart the time is known at once, without waiting for NTP.
 
 ### Fixed
 - With "Adapt TX power to signal" on, the greyed-out TX power list shows the power in use.
