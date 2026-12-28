@@ -14,6 +14,7 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ### Added
 - Choose DHCP or a fixed IP address in the settings, together with the DNS servers. A change of address is undone after 2 minutes unless it is confirmed on the new address (#160).
+- The Status page shows the MQTT QoS in use.
 - The Status page shows the DNS name of a connected TCP client behind its IP address, when the DNS server knows it (#158).
 - With "Adapt TX power to signal" off, choose 5, 8.5 or 11 dBm as transmit power (#156).
 
