@@ -97,6 +97,22 @@ static void run(uint32_t t0)
   CHECK(off.level() == TXP_11DBM);
   feed(off, t0, -40, 10);
   CHECK(off.level() == TXP_11DBM);
+
+  // A chosen level (#156): kept whatever the signal, 11 dBm for 10 minutes after a failure
+  TxPowerPolicy man = connected(t0, TXP_11DBM);
+  man.enabled = false;
+  man.manual = TXP_5DBM;
+  CHECK(man.level() == TXP_5DBM);
+  uint32_t m1 = feed(man, t0, -80, 10);
+  CHECK(man.level() == TXP_5DBM);
+  man.onMqttFailure(m1);
+  CHECK(man.level() == TXP_11DBM);
+  man.onMqttConnected(m1 + 1000);
+  man.onPublished(m1 + TXP_HOLD_MS);
+  man.update(-40, m1 + TXP_HOLD_MS);
+  CHECK(man.level() == TXP_5DBM);
+  man.onWifiDisconnect(m1 + TXP_HOLD_MS + 1000);
+  CHECK(man.level() == TXP_11DBM);
 }
 
 int main()

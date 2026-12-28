@@ -256,9 +256,11 @@ char p1_buf[P1_MAX_DATAGRAM_SIZE]; // Complete P1 telegram
 char *p1;
 uint32_t p1_time = 0; // Unix time (UTC, s) at which p1_buf was received, 0 = time not synchronised
 
-// ESP-IDF MQTT client. Its in and out buffers must hold the JSON payload: the telegram plus the
-// escaping of the line endings (\r\n) can take up to twice P1_MAX_DATAGRAM_SIZE.
-#define MQTT_CLIENT_BUFFER_SIZE (2 * P1_MAX_DATAGRAM_SIZE + 256)
+// ESP-IDF MQTT client. Its out buffer must hold the JSON payload: the telegram plus the escaping of the
+// line endings (\r\n) can take up to twice P1_MAX_DATAGRAM_SIZE. The kit subscribes to nothing, so the in
+// buffer only receives acknowledgements.
+#define MQTT_CLIENT_OUT_BUFFER_SIZE (2 * P1_MAX_DATAGRAM_SIZE + 256)
+#define MQTT_CLIENT_IN_BUFFER_SIZE  512
 esp_mqtt_client_handle_t mqttClient = NULL;
 MqttFailover mqttFailover; // Which server the client uses, fed from loop() and mqtt_heartbeat()
 MqttLastStatus mqttLastStatus; // Latest connection event per server for the status page (#90)
@@ -623,11 +625,14 @@ static void txPowerBegin(void)
 {
   Preferences prefs;
   bool adapt = true;
+  uint8_t manual = TXP_11DBM;
   if( prefs.begin("net", true) ) {
     adapt = prefs.getBool("tx_adapt", true);
+    manual = prefs.getUChar("tx_manual", TXP_11DBM);
     txStored = prefs.getUChar("tx_last", 255);
     prefs.end();
   }
+  txPolicy.manual = manual <= TXP_11DBM ? (TxLevel) manual : TXP_11DBM;
   txPolicy.begin(txStored, adapt, millis());
 }
 
@@ -1776,8 +1781,8 @@ Version :   V2.1: ESP-IDF MQTT client, reconnects every MQTT_RETRY_TIMEOUT ms (#
     cfg.network.timeout_ms = mqttFailover.networkTimeoutMs(); // Short connect timeout only with a secondary; one server stays as before
   }
   cfg.network.reconnect_timeout_ms = mqttFailover.reconnectTimeoutMs();
-  cfg.buffer.size = MQTT_CLIENT_BUFFER_SIZE;
-  cfg.buffer.out_size = MQTT_CLIENT_BUFFER_SIZE;
+  cfg.buffer.size = MQTT_CLIENT_IN_BUFFER_SIZE;
+  cfg.buffer.out_size = MQTT_CLIENT_OUT_BUFFER_SIZE;
 
   mqttClient = esp_mqtt_client_init(&cfg);
   if( mqttClient == NULL ) {
@@ -2516,23 +2521,22 @@ void mqtt_heartbeat(void) {
     // The published telegram holds the 20 s means of the instantaneous values (#100) and has no meter
     // identifiers (#99); p1_buf stays complete for the local users. Without a sample in the window
     // the last telegram is published unchanged. The unmasked telegram is never published.
-    static char p1_averaged[P1_MAX_DATAGRAM_SIZE];
-    static char p1_masked[P1_MAX_DATAGRAM_SIZE];
+    static char p1_out[P1_MAX_DATAGRAM_SIZE]; // Averaged, then masked in place
     const char *p1_source = p1_buf;
-    if( p1Average.hasWindow() && p1Average.build(p1_averaged, sizeof(p1_averaged)) > 0 ) {
-      p1_source = p1_averaged;
+    if( p1Average.hasWindow() && p1Average.build(p1_out, sizeof(p1_out)) > 0 ) {
+      p1_source = p1_out;
     }
     p1Average.reset(); // every publish attempt starts a new window, success or not
-    if( p1MaskIds(p1_source, p1_masked, sizeof(p1_masked)) == 0 ) {
+    if( p1MaskIds(p1_source, p1_out, sizeof(p1_out)) == 0 ) {
       smLog(SM_LOG_ERROR, "MQTT publish skipped, telegram could not be masked");
       raiseEvent(EV_IDLE);
       return;
     }
     // Timed messages with QoS 1 go through the buffer and leave it at their PUBACK (#14)
     if( p1_time != 0 && app_config.mqtt_qos != 0 ) {
-      mqttBufferTelegram((int64_t) p1_time, p1_masked);
+      mqttBufferTelegram((int64_t) p1_time, p1_out);
     } else {
-      mqttPublishOnce((int64_t) p1_time, p1_masked);
+      mqttPublishOnce((int64_t) p1_time, p1_out);
     }
 
     // Flash LED
@@ -3056,6 +3060,7 @@ void handleApiSettings() {
   doc["updates"]["channel"] = otaChannel();
   doc["wifi"]["ssid"] = WiFi.SSID();
   doc["wifi"]["tx_adapt"] = txPolicy.enabled;
+  doc["wifi"]["tx_manual_dbm"] = txPolicy.manual == TXP_5DBM ? 5.0 : ( txPolicy.manual == TXP_8_5DBM ? 8.5 : 11.0 );
   doc["wifi"]["password"]["set"] = ( WiFi.psk().length() > 0 );
   String json;
   serializeJson(doc, json);
@@ -3549,8 +3554,19 @@ void handleApiSettingsTxPower() {
     return;
   }
   bool adapt = body["adapt"].as<bool>();
+  TxLevel manual = txPolicy.manual;
+  if( !body["level_dbm"].isNull() ) {
+    float dbm = body["level_dbm"].as<float>(); // 0 when it is not a number
+    if( dbm == 5.0f ) manual = TXP_5DBM;
+    else if( dbm == 8.5f ) manual = TXP_8_5DBM;
+    else if( dbm == 11.0f ) manual = TXP_11DBM;
+    else {
+      webSendError(400, "level_dbm must be 5, 8.5 or 11");
+      return;
+    }
+  }
   Preferences prefs;
-  if( !prefs.begin("net", false) || prefs.putBool("tx_adapt", adapt) == 0 ) {
+  if( !prefs.begin("net", false) || prefs.putBool("tx_adapt", adapt) == 0 || prefs.putUChar("tx_manual", manual) == 0 ) {
     prefs.end();
     smLog(SM_LOG_ERROR, "Could not save the configuration");
     webSendError(500, "could not save the settings");
@@ -3558,7 +3574,13 @@ void handleApiSettingsTxPower() {
   }
   prefs.end();
   txPolicy.enabled = adapt;
-  smLog(SM_LOG_INFO, "Adapt WiFi TX power to signal: %s", adapt ? "on" : "off");
+  txPolicy.manual = manual;
+  if( adapt ) {
+    smLog(SM_LOG_INFO, "Adapt WiFi TX power to signal: on");
+  } else {
+    smLog(SM_LOG_INFO, "Adapt WiFi TX power to signal: off, chosen %s dBm",
+          manual == TXP_5DBM ? "5" : ( manual == TXP_8_5DBM ? "8.5" : "11" ));
+  }
   webSendOk();
 }
 

@@ -421,6 +421,7 @@ jobs:
           mkdir -p "$fw" _site/ota _site/licenses
           cp assets/sm-esp32c3.app.bin assets/sm-esp32c3.merged.bin assets/sm-esp32c3.app.bin.sig assets/SHA256SUMS assets/manifest.json assets/release-notes.md "$fw/"
           cp assets/LICENSES/* _site/licenses/
+          cp assets/LICENSES/SOURCE.txt assets/LICENSES/components.txt "$fw/"
           # Plain .txt copies so that browsers show them instead of downloading them
           cp assets/LICENSES/LICENSE _site/licenses/LICENSE.txt
           cp assets/LICENSES/NOTICE _site/licenses/NOTICE.txt
@@ -486,40 +487,76 @@ jobs:
                   chosen[channel] = t
                   break
 
-          # Flasher manifests for the install page: one per channel, full image (erases the flash).
-          # A beta is only offered when it is newer than the newest stable release.
+          # Flasher manifests for the install page, full image (erases the flash): the three newest releases
+          # and the three newest betas, listed in versions.json; manifest-stable/beta.json are the newest of each.
           if "stable" not in chosen:
               if is_beta(tag):
                   raise SystemExit("There is no final release yet; a beta cannot be the stable install")
               chosen["stable"] = tag
-          if chosen.get("beta") == chosen["stable"]:
-              chosen.pop("beta", None)
-          for channel, t in chosen.items():
+          if "beta" in chosen and not is_beta(chosen["beta"]):
+              del chosen["beta"]
+
+          def flasher_manifest(name, t):
+              with open(f"_site/{name}", "w") as f:
+                  json.dump({
+                      "name": "MNEXT P1 Smart Meter (ESP32-C3, hardware v3.0 and v3.1)",
+                      "version": t,
+                      "new_install_prompt_erase": True,
+                      "builds": [{"chipFamily": "ESP32-C3",
+                                  "parts": [{"path": f"firmware/{t}/sm-esp32c3.merged.bin", "offset": 0}]}],
+                  }, f, indent=2)
+                  f.write("\n")
+
+          def offer(t):
               d = f"_site/firmware/{t}"
               if t != tag:
-                  subprocess.check_call(["gh", "release", "download", t, "--dir", d, "--clobber",
-                                         "--pattern", "sm-esp32c3.merged.bin"])
-              names_out = {"stable": ["manifest.json", "manifest-stable.json"],
-                           "beta": ["manifest-beta.json"]}[channel]
-              for n in names_out:
-                  with open(f"_site/{n}", "w") as f:
-                      json.dump({
-                          "name": "MNEXT P1 Smart Meter (ESP32-C3, hardware v3.0 and v3.1)",
-                          "version": t,
-                          "new_install_prompt_erase": True,
-                          "builds": [{"chipFamily": "ESP32-C3",
-                                      "parts": [{"path": f"firmware/{t}/sm-esp32c3.merged.bin", "offset": 0}]}],
-                      }, f, indent=2)
-                      f.write("\n")
+                  if load(t) is None:
+                      return None
+                  cmd = ["gh", "release", "download", t, "--dir", d, "--clobber"]
+                  for n in ("sm-esp32c3.merged.bin", "SOURCE.txt", "components.txt"):
+                      cmd += ["--pattern", n]
+                  subprocess.check_call(cmd)
+              source = open(f"{d}/SOURCE.txt").read()
+              entry = {"version": t, "beta": is_beta(t)}
+              for key, label in (("core", "esp32 core"), ("wifimanager", "WiFiManager"), ("arduinojson", "ArduinoJson")):
+                  value = re.search(rf"^{label}: *([0-9]+(?:\.[0-9]+)*)(?: |$)", source, re.M)
+                  if value is None:
+                      raise SystemExit(f"No {label} version in SOURCE.txt of {t}")
+                  entry[key] = value.group(1)
+              flasher_manifest(f"manifest-{t}.json", t)
+              return entry
+
+          versions = []
+          for beta in (False, True):
+              found = []
+              for t in order:
+                  if len(found) == 3:
+                      break
+                  if pre[t] != beta:
+                      continue
+                  entry = offer(t)
+                  if entry is not None:
+                      found.append(entry)
+              versions += found
+          with open("_site/versions.json", "w") as f:
+              json.dump(versions, f, indent=2)
+              f.write("\n")
+          flasher_manifest("manifest.json", chosen["stable"])
+          flasher_manifest("manifest-stable.json", chosen["stable"])
+          if "beta" in chosen:
+              flasher_manifest("manifest-beta.json", chosen["beta"])
           open("_site/.stable", "w").write(chosen["stable"])
           open("_site/.beta", "w").write(chosen.get("beta", ""))
           PY
 
-          stable=$(cat _site/.stable); beta=$(cat _site/.beta); rm _site/.stable _site/.beta
+          stable=$(cat _site/.stable); rm _site/.stable _site/.beta
+          stable_value() { sed -n "s/^$1: *//p" "_site/firmware/$stable/SOURCE.txt" | head -n 1 | cut -d' ' -f1; }
+          core=$(stable_value "esp32 core")
+          wifimanager=$(stable_value "WiFiManager")
+          arduinojson=$(stable_value "ArduinoJson")
           repo_url="${SERVER_URL}/${GH_REPO}"
-          sed -e "s|@VERSION@|${TAG}|g" \
+          sed -e "s|@VERSION@|${stable}|g" \
               -e "s|@STABLE@|${stable}|g" \
-              -e "s|@BETA@|${beta}|g" \
               -e "s|@RELEASE_URL@|${repo_url}/releases/tag/${stable}|g" \
               -e "s|@SOURCE_URL@|${repo_url}/tree/${stable}|g" \
               -e "s|@CORE_VERSION@|${core}|g" \

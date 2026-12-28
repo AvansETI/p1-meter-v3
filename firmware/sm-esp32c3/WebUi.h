@@ -182,7 +182,8 @@ td.lv{white-space:nowrap}
 </form>
 <form id="fTx">
 <label><input id="txa" type="checkbox">Adapt TX power to signal</label>
-<div class="cap">The kit sends with less power when the WiFi signal is strong, which lowers the load on the P1 port. Off: always 11 dBm.</div>
+<label for="txl">TX power</label><select id="txl"><option value="5">5 dBm</option><option value="8.5">8.5 dBm</option><option value="11">11 dBm</option></select>
+<div class="cap">The kit sends with less power when the WiFi signal is strong, which lowers the load on the P1 port. Off: the chosen power; after a failed connection 11 dBm for 10 minutes.</div>
 <button type="submit">Save TX power</button>
 <div class="msg"></div>
 </form>
@@ -280,6 +281,7 @@ td.lv{white-space:nowrap}
 'use strict';
 var $=function(i){return document.getElementById(i)};
 var csrf='',sess={password_set:false,logged_in:false},clockBase=null,clockAt=0,tzShift=0,nextAt=null,tgAt=null,tgBaudSet=false;
+$('txa').addEventListener('change',function(){$('txl').disabled=this.checked});
 $('uch').addEventListener('change',function(){$('betaw').hidden=this.value!='beta'});
 // Editing a field after a save: the old "Saved." no longer applies (it stays 60 s otherwise)
 ['input','change'].forEach(function(ev){document.addEventListener(ev,function(e){var f=e.target.closest&&e.target.closest('form');if(!f)return;var m=f.querySelector('.msg.ok');if(m)setMsg(m,'',true)})});
@@ -654,6 +656,7 @@ function loadSettings(){
   $('pbaud').value=String(s.p1.baud);
   $('llevelset').value=s.log?s.log.level:'warning';
   $('txa').checked=!s.wifi||s.wifi.tx_adapt!==false;
+  $('txl').value=String(s.wifi&&s.wifi.tx_manual_dbm||11);$('txl').disabled=$('txa').checked;
   $('tport').value=s.tcp.port;$('dns1').value=s.dns.primary;$('dns2').value=s.dns.secondary;
   $('uen').checked=s.updates.enabled;$('uch').value=s.updates.channel;$('betaw').hidden=$('uch').value!='beta';
   rebase();
@@ -825,7 +828,7 @@ function init(){
  };
  $('fTx').onsubmit=function(e){
   e.preventDefault();
-  post(this,'/api/settings/txpower',{adapt:$('txa').checked},'Saved. Applies immediately.',status);
+  post(this,'/api/settings/txpower',{adapt:$('txa').checked,level_dbm:+$('txl').value},'Saved. Applies immediately.',status);
  };
  $('fP1').onsubmit=function(e){
   e.preventDefault();
