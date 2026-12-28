@@ -12,6 +12,8 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.13b5] - 2026-12-28
+
 ### Added
 - Status page and `/api/status` show the free memory and the largest free block; a failed update check or
   download and the fallback to plain MQTT log them (#144).
