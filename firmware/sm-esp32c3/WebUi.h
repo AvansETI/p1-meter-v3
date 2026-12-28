@@ -1,5 +1,6 @@
 // Self-contained web page of the smart meter (issue #9): no external resources, inline CSS and
 // vanilla JS. All dynamic text goes in with textContent, never innerHTML.
+// Not compiled: after a change run python3 tools/gzip_web_ui.py, which writes the compressed WebUiGz.h.
 #ifndef WEBUI_H
 #define WEBUI_H
 

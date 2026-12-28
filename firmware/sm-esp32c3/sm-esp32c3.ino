@@ -126,9 +126,9 @@
 #include "ReverseDns.h"
 #include "NetSettings.h"
 #include <WiFiUdp.h>
-#include "esp_crt_bundle.h"
+#include "MqttCerts.h"
 #include "mbedtls/ssl.h"
-#include "WebUi.h"
+#include "WebUiGz.h"
 
 // Release version (YEAR.MONTH.N), set by the release build with -DFW_VERSION
 #ifndef FW_VERSION
@@ -1729,10 +1729,28 @@ Version :   V2.5
   mqtt_init(to);
 }
 
-// Lenient TLS: the certificate chain is checked against the bundle, but a failure does not end the handshake
-static esp_err_t mqtt_lenient_bundle_attach(void *conf)
+// Trust anchors for MQTT over TLS: only the roots in MqttCerts.h, not the full CA bundle of the core (flash).
+// Parsed on the first TLS connection and then kept.
+static esp_err_t mqtt_ca_attach(void *conf)
 {
-  esp_err_t err = esp_crt_bundle_attach(conf);
+  static mbedtls_x509_crt roots;
+  static bool parsed = false;
+  if( !parsed ) {
+    mbedtls_x509_crt_init(&roots);
+    if( mbedtls_x509_crt_parse(&roots, (const unsigned char *) MQTT_ROOT_CA_PEM, sizeof(MQTT_ROOT_CA_PEM)) != 0 ) {
+      mbedtls_x509_crt_free(&roots);
+      return ESP_FAIL;
+    }
+    parsed = true;
+  }
+  mbedtls_ssl_conf_ca_chain((mbedtls_ssl_config *) conf, &roots, NULL);
+  return ESP_OK;
+}
+
+// Lenient TLS: the certificate chain is checked, but a failure does not end the handshake
+static esp_err_t mqtt_lenient_ca_attach(void *conf)
+{
+  esp_err_t err = mqtt_ca_attach(conf);
   if( err == ESP_OK ) {
     mbedtls_ssl_conf_authmode((mbedtls_ssl_config *) conf, MBEDTLS_SSL_VERIFY_OPTIONAL);
   }
@@ -1782,7 +1800,7 @@ Version :   V2.1: ESP-IDF MQTT client, reconnects every MQTT_RETRY_TIMEOUT ms (#
   }
   if( tls ) {
     cfg.broker.address.transport = MQTT_TRANSPORT_OVER_SSL;
-    cfg.broker.verification.crt_bundle_attach = ( policy.mode == MQTTT_STRICT ) ? esp_crt_bundle_attach : mqtt_lenient_bundle_attach;
+    cfg.broker.verification.crt_bundle_attach = ( policy.mode == MQTTT_STRICT ) ? mqtt_ca_attach : mqtt_lenient_ca_attach;
   } else {
     cfg.broker.address.transport = MQTT_TRANSPORT_OVER_TCP;
   }
@@ -2694,7 +2712,8 @@ void mqtt_post(void){
 void handleRoot() {
   // V2.4: self-contained page from flash, no external resources
   server.sendHeader("Cache-Control", "no-cache");
-  server.send_P(200, "text/html", WEB_UI_HTML);
+  server.sendHeader("Content-Encoding", "gzip");
+  server.send_P(200, "text/html", (PGM_P) WEB_UI_GZ, sizeof(WEB_UI_GZ));
 }
 
 /******************************************************************/
