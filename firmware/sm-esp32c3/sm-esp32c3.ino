@@ -123,6 +123,8 @@
 #include "HeavyStepGate.h"
 #include "TxPowerPolicy.h"
 #include "PublishBuffer.h"
+#include "ReverseDns.h"
+#include <WiFiUdp.h>
 #include "esp_crt_bundle.h"
 #include "mbedtls/ssl.h"
 #include "WebUi.h"
@@ -254,9 +256,11 @@ char p1_buf[P1_MAX_DATAGRAM_SIZE]; // Complete P1 telegram
 char *p1;
 uint32_t p1_time = 0; // Unix time (UTC, s) at which p1_buf was received, 0 = time not synchronised
 
-// ESP-IDF MQTT client. Its in and out buffers must hold the JSON payload: the telegram plus the
-// escaping of the line endings (\r\n) can take up to twice P1_MAX_DATAGRAM_SIZE.
-#define MQTT_CLIENT_BUFFER_SIZE (2 * P1_MAX_DATAGRAM_SIZE + 256)
+// ESP-IDF MQTT client. Its out buffer must hold the JSON payload: the telegram plus the escaping of the
+// line endings (\r\n) can take up to twice P1_MAX_DATAGRAM_SIZE. The kit subscribes to nothing, so the in
+// buffer only receives acknowledgements.
+#define MQTT_CLIENT_OUT_BUFFER_SIZE (2 * P1_MAX_DATAGRAM_SIZE + 256)
+#define MQTT_CLIENT_IN_BUFFER_SIZE  512
 esp_mqtt_client_handle_t mqttClient = NULL;
 MqttFailover mqttFailover; // Which server the client uses, fed from loop() and mqtt_heartbeat()
 MqttLastStatus mqttLastStatus; // Latest connection event per server for the status page (#90)
@@ -321,6 +325,12 @@ static uint32_t mqttBufferDroppedAtStart = 0;
 // TCP/IP server to implement the P1 datagram provider variables
 WiFiServer tcpServer; // TCP/IP server, started in setup() on app_config.tcp_port
 WiFiClient tcpServerClient[TCP_DATA_SERVER_MAX_CLIENTS]; // TCP/IP connected clients
+// DNS name of each TCP client, for the status page only (#158): never logged or published
+static struct {
+  uint32_t ip;               // 0 = no client
+  bool done;                 // Looked up, with or without result
+  char name[RDNS_NAME_SIZE]; // "" = unknown
+} tcpNames[TCP_DATA_SERVER_MAX_CLIENTS];
 
 // HTTP Web server variables
 #define WEBSERVERDATALENGTH HTTP_SERVER_DATA_LENGTH // Data points that will be stored
@@ -404,6 +414,7 @@ void mqtt_post(void);
 void mqtt_init(uint8_t server);
 void tcpKeepAlive(WiFiClient &client);
 void tcpClientsMaintain();
+static void tcpNamesLoop(void);
 const char *mqtt_role(uint8_t server);
 const char *mqtt_server_host(uint8_t server);
 const char *mqtt_server_port(uint8_t server);
@@ -614,11 +625,14 @@ static void txPowerBegin(void)
 {
   Preferences prefs;
   bool adapt = true;
+  uint8_t manual = TXP_11DBM;
   if( prefs.begin("net", true) ) {
     adapt = prefs.getBool("tx_adapt", true);
+    manual = prefs.getUChar("tx_manual", TXP_11DBM);
     txStored = prefs.getUChar("tx_last", 255);
     prefs.end();
   }
+  txPolicy.manual = manual <= TXP_11DBM ? (TxLevel) manual : TXP_11DBM;
   txPolicy.begin(txStored, adapt, millis());
 }
 
@@ -1028,6 +1042,7 @@ Version :      DMK, Initial code
 
     // Handle the TCP data server clients
     tcpClientsMaintain();
+    tcpNamesLoop();
     uint8_t i = 0;
     bool foundOpenWiFiClient = false;
     WiFiClient client = tcpServer.accept();
@@ -1171,6 +1186,92 @@ Version :   V2.5
     if( !tcpServerClient[i].connected() ) {
       tcpServerClient[i].stop();
     }
+  }
+}
+
+/******************************************************************/
+static void tcpNamesLoop(void)
+/*
+short:      Look up the DNS name of each TCP data client with a PTR query (#158)
+inputs:
+outputs:    tcpNames
+notes:      Called from loop(), never waits. One query at a time: two attempts of 2 s at the DNS server in
+            use, then the same at the second one.
+Version :   V2.5
+*******************************************************************/
+{
+  static WiFiUDP udp;
+  static int8_t slot = -1; // Client being looked up
+  static uint8_t server = 0, attempt = 0;
+  static uint32_t sentMs = 0;
+  static uint8_t query[RDNS_QUERY_SIZE];
+  static size_t queryLen = 0;
+  bool send = false, next = false;
+
+  for( uint8_t i = 0; i < TCP_DATA_SERVER_MAX_CLIENTS; i++ ) {
+    uint32_t ip = tcpServerClient[i].connected() ? (uint32_t) tcpServerClient[i].remoteIP() : 0;
+    if( ip == tcpNames[i].ip ) continue;
+    tcpNames[i].ip = ip;
+    tcpNames[i].done = ip == 0;
+    tcpNames[i].name[0] = '\0';
+    if( slot == i ) { udp.stop(); slot = -1; }
+  }
+
+  if( slot < 0 ) {
+    for( uint8_t i = 0; i < TCP_DATA_SERVER_MAX_CLIENTS && slot < 0; i++ ) {
+      if( !tcpNames[i].done ) slot = i;
+    }
+    if( slot < 0 ) return;
+    server = 0;
+    attempt = 0;
+    IPAddress client(tcpNames[slot].ip);
+    const uint8_t octets[4] = {client[0], client[1], client[2], client[3]};
+    queryLen = rdnsBuildQuery(query, sizeof(query), (uint16_t) esp_random(), octets);
+    send = true;
+  } else if( udp.parsePacket() > 0 ) {
+    uint8_t packet[RDNS_PACKET_SIZE];
+    int len = udp.read(packet, sizeof(packet));
+    if( len > 0 && udp.remoteIP() == WiFi.dnsIP(server) && udp.remotePort() == 53 ) {
+      RdnsResult result = rdnsParse(packet, (size_t) len, query, queryLen, tcpNames[slot].name, RDNS_NAME_SIZE);
+      if( result == RDNS_FOUND ) {
+        tcpNames[slot].done = true;
+        udp.stop();
+        slot = -1;
+        return;
+      }
+      next = result == RDNS_NONE;
+    }
+  }
+
+  if( !send && !next && millis() - sentMs >= 2000 ) {
+    if( attempt == 0 ) {
+      attempt = 1;
+      send = true;
+    } else {
+      next = true;
+    }
+  }
+  if( next ) {
+    server++;
+    attempt = 0;
+    send = true;
+  }
+  if( !send ) return;
+
+  // Skip a server that is not set, or the same one twice
+  while( server < 2 && ((uint32_t) WiFi.dnsIP(server) == 0 || (server == 1 && WiFi.dnsIP(1) == WiFi.dnsIP(0))) ) {
+    server++;
+  }
+  if( server >= 2 ) {
+    tcpNames[slot].done = true;
+    udp.stop();
+    slot = -1;
+    return;
+  }
+  sentMs = millis(); // A failed send times out like a lost packet
+  if( udp.beginPacket(WiFi.dnsIP(server), 53) ) {
+    udp.write(query, queryLen);
+    udp.endPacket();
   }
 }
 
@@ -1680,8 +1781,8 @@ Version :   V2.1: ESP-IDF MQTT client, reconnects every MQTT_RETRY_TIMEOUT ms (#
     cfg.network.timeout_ms = mqttFailover.networkTimeoutMs(); // Short connect timeout only with a secondary; one server stays as before
   }
   cfg.network.reconnect_timeout_ms = mqttFailover.reconnectTimeoutMs();
-  cfg.buffer.size = MQTT_CLIENT_BUFFER_SIZE;
-  cfg.buffer.out_size = MQTT_CLIENT_BUFFER_SIZE;
+  cfg.buffer.size = MQTT_CLIENT_IN_BUFFER_SIZE;
+  cfg.buffer.out_size = MQTT_CLIENT_OUT_BUFFER_SIZE;
 
   mqttClient = esp_mqtt_client_init(&cfg);
   if( mqttClient == NULL ) {
@@ -2420,23 +2521,22 @@ void mqtt_heartbeat(void) {
     // The published telegram holds the 20 s means of the instantaneous values (#100) and has no meter
     // identifiers (#99); p1_buf stays complete for the local users. Without a sample in the window
     // the last telegram is published unchanged. The unmasked telegram is never published.
-    static char p1_averaged[P1_MAX_DATAGRAM_SIZE];
-    static char p1_masked[P1_MAX_DATAGRAM_SIZE];
+    static char p1_out[P1_MAX_DATAGRAM_SIZE]; // Averaged, then masked in place
     const char *p1_source = p1_buf;
-    if( p1Average.hasWindow() && p1Average.build(p1_averaged, sizeof(p1_averaged)) > 0 ) {
-      p1_source = p1_averaged;
+    if( p1Average.hasWindow() && p1Average.build(p1_out, sizeof(p1_out)) > 0 ) {
+      p1_source = p1_out;
     }
     p1Average.reset(); // every publish attempt starts a new window, success or not
-    if( p1MaskIds(p1_source, p1_masked, sizeof(p1_masked)) == 0 ) {
+    if( p1MaskIds(p1_source, p1_out, sizeof(p1_out)) == 0 ) {
       smLog(SM_LOG_ERROR, "MQTT publish skipped, telegram could not be masked");
       raiseEvent(EV_IDLE);
       return;
     }
     // Timed messages with QoS 1 go through the buffer and leave it at their PUBACK (#14)
     if( p1_time != 0 && app_config.mqtt_qos != 0 ) {
-      mqttBufferTelegram((int64_t) p1_time, p1_masked);
+      mqttBufferTelegram((int64_t) p1_time, p1_out);
     } else {
-      mqttPublishOnce((int64_t) p1_time, p1_masked);
+      mqttPublishOnce((int64_t) p1_time, p1_out);
     }
 
     // Flash LED
@@ -2849,10 +2949,12 @@ void handleApiStatus() {
   uint8_t clients = 0;
   JsonObject tcp = doc["tcp"].to<JsonObject>();
   JsonArray tcpList = tcp["list"].to<JsonArray>(); // IP address of each connected client
+  JsonArray tcpNameList = tcp["names"].to<JsonArray>(); // DNS name in the same order, "" when unknown
   for( uint8_t i = 0; i < TCP_DATA_SERVER_MAX_CLIENTS; i++ ) {
     if( tcpServerClient[i].connected() ) {
       clients++;
       tcpList.add(tcpServerClient[i].remoteIP().toString());
+      tcpNameList.add(tcpNames[i].ip == (uint32_t) tcpServerClient[i].remoteIP() ? (const char *) tcpNames[i].name : "");
     }
   }
   tcp["port"] = app_config.tcp_port;
@@ -2958,6 +3060,7 @@ void handleApiSettings() {
   doc["updates"]["channel"] = otaChannel();
   doc["wifi"]["ssid"] = WiFi.SSID();
   doc["wifi"]["tx_adapt"] = txPolicy.enabled;
+  doc["wifi"]["tx_manual_dbm"] = txPolicy.manual == TXP_5DBM ? 5.0 : ( txPolicy.manual == TXP_8_5DBM ? 8.5 : 11.0 );
   doc["wifi"]["password"]["set"] = ( WiFi.psk().length() > 0 );
   String json;
   serializeJson(doc, json);
@@ -3451,8 +3554,19 @@ void handleApiSettingsTxPower() {
     return;
   }
   bool adapt = body["adapt"].as<bool>();
+  TxLevel manual = txPolicy.manual;
+  if( !body["level_dbm"].isNull() ) {
+    float dbm = body["level_dbm"].as<float>(); // 0 when it is not a number
+    if( dbm == 5.0f ) manual = TXP_5DBM;
+    else if( dbm == 8.5f ) manual = TXP_8_5DBM;
+    else if( dbm == 11.0f ) manual = TXP_11DBM;
+    else {
+      webSendError(400, "level_dbm must be 5, 8.5 or 11");
+      return;
+    }
+  }
   Preferences prefs;
-  if( !prefs.begin("net", false) || prefs.putBool("tx_adapt", adapt) == 0 ) {
+  if( !prefs.begin("net", false) || prefs.putBool("tx_adapt", adapt) == 0 || prefs.putUChar("tx_manual", manual) == 0 ) {
     prefs.end();
     smLog(SM_LOG_ERROR, "Could not save the configuration");
     webSendError(500, "could not save the settings");
@@ -3460,7 +3574,13 @@ void handleApiSettingsTxPower() {
   }
   prefs.end();
   txPolicy.enabled = adapt;
-  smLog(SM_LOG_INFO, "Adapt WiFi TX power to signal: %s", adapt ? "on" : "off");
+  txPolicy.manual = manual;
+  if( adapt ) {
+    smLog(SM_LOG_INFO, "Adapt WiFi TX power to signal: on");
+  } else {
+    smLog(SM_LOG_INFO, "Adapt WiFi TX power to signal: off, chosen %s dBm",
+          manual == TXP_5DBM ? "5" : ( manual == TXP_8_5DBM ? "8.5" : "11" ));
+  }
   webSendOk();
 }
 
