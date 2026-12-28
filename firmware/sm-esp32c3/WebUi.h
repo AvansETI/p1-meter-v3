@@ -204,6 +204,8 @@ td.lv{white-space:nowrap}
 
 <h3>Network</h3>
 <form id="fNet">
+<label for="nname">Device name</label><input id="nname" type="text" maxlength="31" autocomplete="off" autocapitalize="none" spellcheck="false">
+<div class="cap" id="nurl"></div>
 <label for="nmode">IP address</label><select id="nmode"><option value="dhcp">DHCP (from the router)</option><option value="fixed">fixed</option></select>
 <div id="nfix" class="hide">
 <label for="nip">IP address</label><input id="nip" type="text" maxlength="15" autocomplete="off">
@@ -212,7 +214,7 @@ td.lv{white-space:nowrap}
 </div>
 <label for="dns1">Primary DNS server</label><input id="dns1" type="text" maxlength="15" placeholder="from DHCP" autocomplete="off">
 <label for="dns2">Secondary DNS server</label><input id="dns2" type="text" maxlength="15" placeholder="from DHCP" autocomplete="off">
-<div class="msg">With DHCP, empty DNS fields use the servers of the router (a change applies after a reconnect or reboot). Public DNS servers do not know local names.</div>
+<div class="cap">With DHCP, empty DNS fields use the servers of the router (a change applies after a reconnect or reboot). Public DNS servers do not know local names.</div>
 <button type="submit">Save network</button>
 <div class="msg"></div>
 </form>
@@ -316,7 +318,7 @@ function netMode(){
 }
 function netShow(left,ip,applied){
   netEnd=Date.now()+left*1000;
-  var url='http://'+(ip||'p1-meter.local')+'/';
+  var url='http://'+(ip||((lastStatus&&lastStatus.name)||'p1-meter')+'.local')+'/';
   $('neth').textContent='Confirm the new network settings';
   $('nettext').textContent=applied?'Click "Keep these settings" within 2 minutes of the change, otherwise the previous settings come back.':
    'Open the kit on the new address within 2 minutes and click "Keep these settings" there, otherwise the previous settings come back.'+(ip?'':' If the link does not open, look up the address of the kit in your router.');
@@ -339,6 +341,8 @@ function netState(s){
 }
 setInterval(netTick,1000);
 $('nmode').addEventListener('change',netMode);
+function netUrl(){var n=$('nname').value.trim().toLowerCase();$('nurl').textContent=n?'Address: http://'+n+'.local':''}
+$('nname').addEventListener('input',netUrl);
 $('netclose').onclick=function(){netShut=true;$('netpop').classList.add('hide')};
 $('netkeep').onclick=function(){
   var m=$('netmsg');
@@ -730,7 +734,7 @@ function loadSettings(){
   $('txa').checked=!s.wifi||s.wifi.tx_adapt!==false;
   $('txl').value=String(s.wifi&&s.wifi.tx_manual_dbm||11);$('txl').disabled=$('txa').checked;
   $('tport').value=s.tcp.port;$('dns1').value=s.dns.primary;$('dns2').value=s.dns.secondary;
-  $('nmode').value=s.net.mode;$('nip').value=s.net.ip;$('nmask').value=s.net.mask;$('ngw').value=s.net.gateway;netMode();
+  $('nname').value=s.net.name;netUrl();$('nmode').value=s.net.mode;$('nip').value=s.net.ip;$('nmask').value=s.net.mask;$('ngw').value=s.net.gateway;netMode();
   $('uen').checked=s.updates.enabled;$('uch').value=s.updates.channel;$('betaw').hidden=$('uch').value!='beta';
   rebase();
  }).catch(function(){});
@@ -917,7 +921,8 @@ function init(){
  };
  $('fNet').onsubmit=function(e){
   e.preventDefault();
-  post(this,'/api/settings/network',{mode:$('nmode').value,ip:$('nip').value,mask:$('nmask').value,gateway:$('ngw').value,dns1:$('dns1').value,dns2:$('dns2').value},'Saved.',function(r){
+  post(this,'/api/settings/network',{name:$('nname').value,mode:$('nmode').value,ip:$('nip').value,mask:$('nmask').value,gateway:$('ngw').value,dns1:$('dns1').value,dns2:$('dns2').value},'Saved.',function(r){
+   if(r.renamed){if(lastStatus)lastStatus.name=r.name;$('nname').value=r.name;netUrl();setMsg(msgOf($('fNet')),'Saved. The kit is now at http://'+r.name+'.local',true)}
    if(r.trial){netSince=Date.now();netShow(120,r.ip,false)}else status()});
  };
  $('fUpd').onsubmit=function(e){

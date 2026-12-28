@@ -61,6 +61,16 @@ int main()
   CHECK(netTrialLeft(1000, 1000 + NET_TRIAL_MS) == 0);
   CHECK(netTrialLeft(0xFFFFFFFFUL - 1000, 5000) == 114); // millis() wraps
 
+  char name[NET_NAME_SIZE] = "old";
+  CHECK(netName("p1-meter", name) && strcmp(name, "p1-meter") == 0);
+  CHECK(netName("Meter-2", name) && strcmp(name, "meter-2") == 0);
+  CHECK(netName("abcdefghijklmnopqrstuvwxyz01234", name)); // 31
+  CHECK(!netName("abcdefghijklmnopqrstuvwxyz012345", name)); // 32
+  strcpy(name, "old");
+  const char *badNames[] = { "", "-a", "a-", "a_b", "a.local", "a b", "\xc3\xa9" };
+  for( const char *b : badNames ) CHECK(!netName(b, name));
+  CHECK(strcmp(name, "old") == 0);
+
   if( failed ) return 1;
   printf("OK\n");
   return 0;
