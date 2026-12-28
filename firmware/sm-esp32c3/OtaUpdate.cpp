@@ -502,6 +502,7 @@ static void checkFailed(const char *reason)
 // Manifest check within budgetMs. Leaves state OTA_WAIT_START when an update was accepted.
 static void runCheck(uint32_t budgetMs)
 {
+  sketchFreeNetworkMemory();
   uint64_t startMs = uptimeMs();
   char err[48] = "";
   char url[96];
@@ -719,6 +720,7 @@ static void startDownload()
   }
   otaLog(OTA_LOG_INFO, "OTA download start %s (%lu bytes)", manifest.version, (unsigned long) manifest.size);
   setState("downloading 0%%");
+  sketchFreeNetworkMemory();
   prefs.remove("pending_ver");
   txCap();
 
@@ -997,7 +999,7 @@ void otaStep(bool mqttConnected, bool publishBusy, bool p1Partial)
       break;
 
     case OTA_REBOOT_WAIT:
-      if( !idle ) return;
+      if( !sketchFlushBeforeRestart() || p1Partial ) return;
       otaLog(OTA_LOG_INFO, "OTA reboot into %s", manifest.version);
       delay(200);
       WiFi.disconnect(true, false); // Tell the router the association ends (keeps the stored WiFi)

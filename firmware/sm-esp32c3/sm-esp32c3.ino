@@ -307,7 +307,10 @@ volatile bool mqttErrorSeen = false;   // An MQTT error happened since start-up 
 volatile uint32_t mqttLastPublishMs = 0; // millis() of the last queued publish, 0 = none yet
 
 // Timed telegrams wait here until the broker has acknowledged them (#14)
-static PublishBuffer publishBuffer;
+// The buffer only grows while this much memory stays free for a TLS connection and the web server (#144)
+#define PUBLISH_HEAP_RESERVE (60UL * 1024UL)
+// A lambda: a function here would move the generated prototypes above the types they use
+static PublishBuffer publishBuffer([]() { return ESP.getFreeHeap() >= PUBLISH_HEAP_RESERVE + PUBLISH_CHUNK_SIZE; });
 volatile int mqttAckedId = -1;          // Message id of the last PUBACK, set by the MQTT task
 static uint32_t mqttLastAckMs = 0;      // 0 = none yet
 static uint32_t mqttUntimedCount = 0;   // Sent without a timestamp (QoS 0)
@@ -1526,6 +1529,40 @@ Version :   V2.6 (#76)
 }
 
 /******************************************************************/
+#define MQTT_FLUSH_BEFORE_RESTART_MS 30000UL
+
+void sketchFreeNetworkMemory()
+{
+  if( mqttClient == NULL ) return;
+  smLog(SM_LOG_INFO, "MQTT paused for the update, telegrams are kept");
+  esp_mqtt_client_stop(mqttClient);
+  esp_mqtt_client_destroy(mqttClient);
+  mqttClient = NULL;
+  mqttConnected = false;
+  mqttEventFlags = 0;
+  mqttAckedId = -1;
+  publishBuffer.abortSend();
+  mqttFailover.onDisconnected(millis());
+  mqttClientWanted = true; // Created again when the update code is idle
+}
+
+// The update is installed: connect once more and send what waits, for a limited time (#144)
+bool sketchFlushBeforeRestart()
+{
+  static uint32_t startedAt = 0; // 0 = not started
+  if( publishBuffer.count() == 0 ) return true;
+  if( startedAt == 0 ) {
+    startedAt = millis() | 1;
+    smLog(SM_LOG_INFO, "Sending %u waiting telegrams before the restart", (unsigned) publishBuffer.count());
+    mqttClientWanted = false;
+    mqtt_init(mqttFailover.activeServer());
+    return false;
+  }
+  if( millis() - startedAt < MQTT_FLUSH_BEFORE_RESTART_MS ) return false;
+  smLog(SM_LOG_WARNING, "%u telegrams not sent, lost by the restart", (unsigned) publishBuffer.count());
+  return true;
+}
+
 void mqtt_failover_update(void)
 /*
 short:      Let the failover state machine decide and switch the client to the other server
@@ -1535,6 +1572,17 @@ notes:      Called from loop(); one log entry per switch with the reason
 Version :   V2.5
 *******************************************************************/
 {
+  // Paused for an update: the timers of the TLS policy and the failover start again afterwards (#144)
+  static bool paused = false;
+  if( mqttClient == NULL && !otaIsIdle() ) {
+    paused = true;
+    return;
+  }
+  if( paused ) {
+    paused = false;
+    mqtt_policy_resume(mqttFailover.activeServer());
+    mqttFailover.noConnSince = millis();
+  }
   mqtt_tls_update();
   MqttFailoverDecision d = mqttFailover.update(millis());
   if( d.action == MQTTF_NONE ) {

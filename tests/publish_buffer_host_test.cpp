@@ -45,28 +45,42 @@ int main()
   buffer.clear();
   CHECK(buffer.count() == 0);
 
-  // Largest telegram: at least 23 fit, then the oldest is dropped
+  CHECK(buffer.blocks() == 0);                   // Nothing to keep: no memory in use
+
+  // Largest telegram: two per block, 24 fit, then the oldest block is dropped
   std::string big(2047, 'x');
-  for( int i = 0; i < 23; i++ ) CHECK(buffer.push(i, big.c_str()));
-  CHECK(buffer.count() == 23 && buffer.dropped() == 0);
+  for( int i = 0; i < 24; i++ ) CHECK(buffer.push(i, big.c_str()));
+  CHECK(buffer.count() == 24 && buffer.dropped() == 0 && buffer.blocks() == PUBLISH_CHUNKS_MAX);
   buffer.sent(11, 1000);
-  CHECK(buffer.push(23, big.c_str()));
-  CHECK(buffer.count() == 23 && buffer.dropped() == 1 && buffer.frontTimestamp() == 1);
+  CHECK(buffer.push(24, big.c_str()));
+  CHECK(buffer.count() == 23 && buffer.dropped() == 2 && buffer.frontTimestamp() == 2);
   CHECK(!buffer.inFlight());                     // The record in flight was dropped
   CHECK(!buffer.acknowledge(11));
 
-  // Too large for the buffer: refused, content kept
-  std::string huge(PUBLISH_BUFFER_SIZE, 'y');
+  // Too large for a block: refused, content kept
+  std::string huge(PUBLISH_CHUNK_SIZE, 'y');
   CHECK(!buffer.push(99, huge.c_str()));
   CHECK(buffer.count() == 23);
 
-  // Drain completely
+  // Drain completely: the memory is given back
   for( int i = 0; i < 23; i++ ) {
-    CHECK(buffer.frontTimestamp() == i + 1);
+    CHECK(buffer.frontTimestamp() == i + 2);
     buffer.sent(100 + i, 1000);
     CHECK(buffer.acknowledge(100 + i));
   }
-  CHECK(buffer.count() == 0);
+  CHECK(buffer.count() == 0 && buffer.blocks() == 0);
+
+  // No memory to spare: one block, the oldest record goes
+  {
+    PublishBuffer small([]() { return false; });
+    std::string mid(1000, 'z');
+    for( int i = 0; i < 10; i++ ) CHECK(small.push(i, mid.c_str()));
+    CHECK(small.blocks() == 1 && small.count() == 4 && small.dropped() == 6);
+    CHECK(small.frontTimestamp() == 6 && std::string(small.frontTelegram()) == mid);
+    small.sent(1, 1000);
+    CHECK(small.acknowledge(1) && small.frontTimestamp() == 7);
+    CHECK(small.push(10, mid.c_str()) && small.count() == 4 && small.frontTimestamp() == 7);
+  }
 
   if( failures == 0 ) printf("All publish buffer tests passed\n");
   return failures ? 1 : 0;
