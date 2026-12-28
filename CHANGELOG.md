@@ -12,6 +12,8 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.13b7] - 2026-12-28
+
 ### Changed
 - The Status tab shows the current WiFi transmit power below the WiFi line (#149).
 - The kit keeps the last 20 events in memory instead of 40, to save memory (#149).
