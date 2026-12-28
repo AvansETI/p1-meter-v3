@@ -295,6 +295,7 @@ static char dnsPrimary[16] = DNS_DEFAULT_PRIMARY;
 static char dnsSecondary[16] = DNS_DEFAULT_SECONDARY;
 // DHCP or a fixed address (#160): a change of address is on trial until it is confirmed on the new address
 static NetConfig netConfig;
+static char deviceName[NET_NAME_SIZE] = NET_NAME_DEFAULT; // mDNS and DHCP host name (#173)
 static bool netTrial = false;
 static bool netPendingApply = false; // Applied from loop(), after the answer to the browser
 static uint32_t netTrialMs = 0;
@@ -777,10 +778,12 @@ Version :      DMK, Initial code
     if( txInSetup && WiFi.getMode() == WIFI_STA ) WiFi.setTxPower(WIFI_POWER_11dBm);
   });
   delay(WIFI_START_DELAY_MS);
+  netBoot(); // Device name and fixed address, before connecting
+  WiFi.setHostname(deviceName); // Before the station interface exists
   WiFi.mode(WIFI_STA);
   WiFi.setTxPower(txWifiPower());
   esp_wifi_config_11b_rate(WIFI_IF_STA, true);
-  netBoot(); // Fixed address before connecting
+  if( netConfig.fixed ) netApply(netConfig); // DHCP is what the core does by itself
   wifiManager.setAPCallback(configPortalStarted);
   // A failed connection is retried before the portal opens (a router may still hold the old association
   // after a restart, for instance after an update)
@@ -951,13 +954,13 @@ Version :      DMK, Initial code
   Serial.printf("\tP1 Baudrate     : %ld baud%s\n", p1EffectiveBaud(), app_config.p1_baudrate[0] == '\0' ? " (not set)" : "");
 
   // Setup mDNS Service
-  if ( MDNS.begin("p1-meter") ) {
+  if ( MDNS.begin(deviceName) ) {
     MDNS.addService("http", "tcp", 80);     // Webserver
     MDNS.addService("p1data", "tcp", app_config.tcp_port); // TCP/IP P1 data provider server
     Serial.printf("mDNS\n");
-    Serial.printf("\tmDNS URL        : %s\n", "p1-meter.local");
-    Serial.printf("\tWeb server      : %s\n", "p1-meter.local:80");
-    Serial.printf("\tData server     : p1-meter.local:%u\n", (unsigned) app_config.tcp_port);
+    Serial.printf("\tmDNS URL        : %s.local\n", deviceName);
+    Serial.printf("\tWeb server      : %s.local:80\n", deviceName);
+    Serial.printf("\tData server     : %s.local:%u\n", deviceName, (unsigned) app_config.tcp_port);
   } else {
     smLog(SM_LOG_ERROR, "Could not start the mDNS service");
   }
@@ -2310,13 +2313,13 @@ static void netBoot(void)
   Preferences prefs;
   bool unconfirmed = false;
   if( prefs.begin("net", true) ) {
+    netName(prefs.getString("name", NET_NAME_DEFAULT).c_str(), deviceName); // Unusable: stays the default
     unconfirmed = prefs.getUChar("trial", 0) == 1;
     prefs.end();
   }
   if( unconfirmed ) netGoBack("not confirmed before a restart");
   netRead(netConfig, "");
   if( netConfig.fixed && netCheck(netConfig) != NULL ) netConfig.fixed = false;
-  if( netConfig.fixed ) netApply(netConfig); // DHCP is what the core does by itself
 }
 
 static void netLoop(void)
@@ -2991,6 +2994,7 @@ void webSendLoginFailure(WebLoginResult result, uint32_t retryAfter, int badCode
 void handleApiStatus() {
   JsonDocument doc;
   doc["signature"] = app_config.mqtt_id;
+  doc["name"] = (const char *) deviceName;
 
   JsonObject wifi = doc["wifi"].to<JsonObject>();
   wifi["connected"] = ( WiFi.status() == WL_CONNECTED );
@@ -3215,6 +3219,7 @@ void handleApiSettings() {
   doc["p1"]["baud"] = app_config.p1_baudrate[0] == '\0' ? 0 : p1EffectiveBaud();
   doc["tcp"]["port"] = app_config.tcp_port;
   doc["log"]["level"] = remoteLogLevelName(app_config.log_level);
+  doc["net"]["name"] = (const char *) deviceName;
   doc["net"]["mode"] = netConfig.fixed ? "fixed" : "dhcp";
   doc["net"]["ip"] = netConfig.ip;
   doc["net"]["mask"] = netConfig.mask;
@@ -3706,6 +3711,25 @@ void handleApiSettingsNetwork() {
     webSendError(400, wrong);
     return;
   }
+  char name[NET_NAME_SIZE];
+  strlcpy(name, deviceName, sizeof(name));
+  String wanted = body["name"] | (const char *) deviceName; // Absent: keep the name
+  wanted.trim();
+  if( !netName(wanted.c_str(), name) ) {
+    webSendError(400, "device name: 1 to 31 letters, digits or -, not starting or ending with -");
+    return;
+  }
+  bool renamed = strcmp(name, deviceName) != 0;
+  if( renamed ) { // Not part of the trial: the kit stays reachable by address
+    Preferences prefs;
+    bool saved = prefs.begin("net", false) && prefs.putString("name", name) > 0;
+    prefs.end();
+    if( !saved ) {
+      smLog(SM_LOG_ERROR, "Could not save the configuration");
+      webSendError(500, "could not save the settings");
+      return;
+    }
+  }
   bool trial = netNeedsTrial(netConfig, now);
   if( ( trial && !netStore(netConfig, "old_", true) ) || !netStore(now, "", false) ) {
     smLog(SM_LOG_ERROR, "Could not save the configuration");
@@ -3722,15 +3746,23 @@ void handleApiSettingsNetwork() {
     smLog(SM_LOG_INFO, "Network settings changed to %s, waiting for confirmation", now.fixed ? "a fixed address" : "DHCP");
   } else {
     applyFixedDns(false);
-    smLog(SM_LOG_INFO, "DNS servers changed");
+    if( !renamed ) smLog(SM_LOG_INFO, "DNS servers changed");
+  }
+  if( renamed ) {
+    strlcpy(deviceName, name, sizeof(deviceName));
+    WiFi.STA.setHostname(deviceName); // The router sees it at the next connection
+    smLog(SM_LOG_INFO, "Device name changed"); // Without the name: the log is also sent to the server
   }
   JsonDocument answer;
   answer["ok"] = true;
   answer["trial"] = trial;
   answer["ip"] = now.fixed ? (const char *) now.ip : "";
+  answer["name"] = (const char *) deviceName;
+  answer["renamed"] = renamed;
   String json;
   serializeJson(answer, json);
   webSendJson(200, json);
+  if( renamed ) mdns_hostname_set(deviceName); // After the answer: the browser may be using the old name
 }
 
 void handleApiSettingsNetworkConfirm() {

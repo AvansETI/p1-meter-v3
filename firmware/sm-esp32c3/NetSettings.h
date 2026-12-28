@@ -6,6 +6,8 @@
 #include <string.h>
 
 #define NET_TRIAL_MS 120000UL // A change of address is undone unless confirmed within this time
+#define NET_NAME_DEFAULT "p1-meter"
+#define NET_NAME_SIZE 32 // 31 characters: the longest host name the core takes
 
 struct NetConfig {
   bool fixed = false;
@@ -15,6 +17,23 @@ struct NetConfig {
   char dns1[16] = ""; // With DHCP: optional override of the DHCP servers
   char dns2[16] = "";
 };
+
+// Device name (mDNS and DHCP host name, #173): a-z, 0-9 and "-", not at the start or end. Writes it in lower case to
+// out (NET_NAME_SIZE); false and out unchanged when the name cannot be used.
+static inline bool netName(const char *text, char *out)
+{
+  size_t len = strlen(text);
+  if( len == 0 || len >= NET_NAME_SIZE || text[0] == '-' || text[len - 1] == '-' ) return false;
+  char lower[NET_NAME_SIZE];
+  for( size_t i = 0; i <= len; i++ ) {
+    char c = text[i];
+    if( c >= 'A' && c <= 'Z' ) c = (char) (c - 'A' + 'a');
+    if( i < len && !( (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' ) ) return false;
+    lower[i] = c;
+  }
+  memcpy(out, lower, len + 1);
+  return true;
+}
 
 // Dotted quad to host order number; false for anything else
 static inline bool netParseIp(const char *text, uint32_t *out)

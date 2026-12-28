@@ -3,7 +3,7 @@
 Port of `sm-esp8266` V1.7 to the SmartMeter hardware v3.1.1 with a LOLIN C3 Mini v2.1.0
 (ESP32-C3). The functionality is the same: P1 telegrams are read, published to the research
 MQTT server every 20 s, and offered locally through the web dashboard, the P1 data server
-(port 3141) and mDNS (`p1-meter.local`).
+(port 3141) and mDNS (`p1-meter.local`, the name can be changed on the Settings page).
 
 ## What changed
 

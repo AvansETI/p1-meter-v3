@@ -12,6 +12,10 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Added
+- The name of the kit can be changed under Network on the Settings page (mDNS `<name>.local` and the host name
+  the router sees).
+
 ### Changed
 - The mDNS name of the kit is now `p1-meter.local` (was `diy_smartmeter.local`). Update bookmarks and
   integrations that use the old name.
