@@ -12,6 +12,8 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.13b11] - 2026-12-28
+
 ### Changed
 - On the Settings page the network settings are now between the WiFi and the MQTT settings.
 - The web interface is stored and sent compressed, which saves flash.
