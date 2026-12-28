@@ -2331,10 +2331,12 @@ static void netLoop(void)
     answeredMs = 0;
     netPendingApply = false;
     netApply(netConfig);
+    txPolicy.expectReconnect(millis()); // Own change: no reason for more TX power
     WiFi.reconnect();
   } else if( netTrial && netTrialLeft(netTrialMs, millis()) == 0 ) {
     netGoBack("not confirmed in time");
     netApply(netConfig);
+    txPolicy.expectReconnect(millis()); // Own change: no reason for more TX power
     WiFi.reconnect();
   }
 }

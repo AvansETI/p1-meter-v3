@@ -56,3 +56,9 @@ upload, before and after, at -45 dBm and at -75 dBm. The result goes into this n
 ## Documentation and release
 
 README (setting, status fields), CHANGELOG. First as a beta (`docs/releasing.md`).
+
+## Change 2026-12-28: own reconnect
+
+When the kit reconnects because its network settings changed, the lost WiFi and MQTT connection do not raise the
+power (`expectReconnect()`). Without MQTT within 60 s it counts as a failure after all. A new WiFi network is still
+tried at full power.
