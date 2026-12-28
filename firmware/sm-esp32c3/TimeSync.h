@@ -177,6 +177,11 @@ bool timeSyncRequestNow();
 // Settings: servers srv1..3 and zone name tz (NVS namespace "time"), used from the next start
 void timeSyncSaveSettings(const char *srv1, const char *srv2, const char *srv3, const char *zone);
 
+// Over a software restart the clock runs on. timeSyncKeep() before it: false when not synchronised.
+// timeSyncRestore() after timeSyncBegin() makes the clock count as synchronised again, ageS after its last sync.
+bool timeSyncKeep(uint32_t *ageS, float *ppm, bool *ppmKnown);
+void timeSyncRestore(uint32_t ageS, float ppm, bool ppmKnown);
+
 // Time is synchronised: last sync succeeded and is not older than the maximum age
 bool timeSynced();
 

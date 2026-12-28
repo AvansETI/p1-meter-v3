@@ -215,6 +215,28 @@ bool timeSynced()
   return (uint64_t) ( esp_timer_get_time() - mono ) / 1000000ULL <= maxAgeNow();
 }
 
+bool timeSyncKeep(uint32_t *ageS, float *ppm, bool *ppmKnown)
+{
+  if( !timeSynced() ) return false;
+  *ageS = (uint32_t) ( ( esp_timer_get_time() - hookMonoUs ) / 1000000LL );
+  *ppm = driftPpm;
+  *ppmKnown = driftKnown;
+  return true;
+}
+
+void timeSyncRestore(uint32_t ageS, float ppm, bool ppmKnown)
+{
+  uint32_t now = (uint32_t) time(nullptr);
+  if( now < TS_VALID_AFTER_S ) return; // The clock did not run on
+  driftPpm = ppm;
+  driftKnown = ppmKnown;
+  hookMonoUs = esp_timer_get_time() - (int64_t) ageS * 1000000LL; // Negative right after a start
+  hookUnix = now - ageS;
+  hookStepped = true; // No drift estimate over the restart
+  lastOk = true;
+  firstSyncDone = true;
+}
+
 uint32_t timeSyncUnix()
 {
   return timeSynced() ? (uint32_t) time(nullptr) : 0;
@@ -345,6 +367,9 @@ bool timeSyncStartup(uint32_t dnsMs, uint32_t attemptMs)
     deadlineActive = true;
   } else if( seq != hookSeq ) {
     tsLog(1, "Clock set at start-up after %lu ms", (unsigned long) ( millis() - t0 ));
+  } else { // Restored after a restart: the sync in the background still needs its time-out
+    deadlineMs = millis() + TS_TIMEOUT_MS;
+    deadlineActive = true;
   }
   return timeSynced();
 }

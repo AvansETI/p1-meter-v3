@@ -113,6 +113,26 @@ static void run(uint32_t t0)
   CHECK(man.level() == TXP_5DBM);
   man.onWifiDisconnect(m1 + TXP_HOLD_MS + 1000);
   CHECK(man.level() == TXP_11DBM);
+
+  // A reconnect the kit asked for (new network settings) keeps the level
+  TxPowerPolicy own = connected(t0, TXP_5DBM);
+  own.expectReconnect(t0 + 1000);
+  own.onWifiDisconnect(t0 + 1100);
+  own.onMqttFailure(t0 + 1200);
+  CHECK(own.level() == TXP_5DBM);
+  own.onMqttConnected(t0 + 5000);
+  CHECK(own.level() == TXP_5DBM && !own.holding);
+  own.onWifiDisconnect(t0 + 6000); // A later loss counts again
+  CHECK(own.level() == TXP_8_5DBM);
+
+  // MQTT does not come back after it: full power after all
+  TxPowerPolicy lost = connected(t0, TXP_5DBM);
+  lost.expectReconnect(t0);
+  lost.onWifiDisconnect(t0 + 100);
+  lost.update(-40, t0 + TXP_PLANNED_MS - 1);
+  CHECK(lost.level() == TXP_5DBM);
+  lost.update(-40, t0 + TXP_PLANNED_MS);
+  CHECK(lost.level() == TXP_11DBM);
 }
 
 int main()

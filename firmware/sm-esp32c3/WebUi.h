@@ -303,7 +303,11 @@ td.lv{white-space:nowrap}
 'use strict';
 var $=function(i){return document.getElementById(i)};
 var csrf='',sess={password_set:false,logged_in:false},clockBase=null,clockAt=0,tzShift=0,nextAt=null,tgAt=null,tgBaudSet=false;
-$('txa').addEventListener('change',function(){$('txl').disabled=this.checked});
+// Adapting: the disabled list shows the power in use, otherwise the chosen one
+var txMan='11',txNow='';
+function txShow(){var a=$('txa').checked;$('txl').disabled=a;$('txl').value=a&&txNow?txNow:txMan}
+$('txa').addEventListener('change',txShow);
+$('txl').addEventListener('change',function(){txMan=this.value});
 $('uch').addEventListener('change',function(){$('betaw').hidden=this.value!='beta'});
 // Editing a field after a save: the old "Saved." no longer applies (it stays 60 s otherwise)
 ['input','change'].forEach(function(ev){document.addEventListener(ev,function(e){var f=e.target.closest&&e.target.closest('form');if(!f)return;var m=f.querySelector('.msg.ok');if(m)setMsg(m,'',true)})});
@@ -420,6 +424,7 @@ function status(){
   txt('sig',s.signature);
   netState(s);
   var w=s.wifi;
+  txNow=w.tx_power_dbm!=null?String(w.tx_power_dbm):'';if($('txa').checked)txShow();
   txt('wifi',(w.connected?w.ssid:'not connected')+' ('+w.rssi+' dBm), '+w.ip);
   txt('txp',w.tx_power_dbm+' dBm');
   txt('gw',w.connected&&w.gateway?w.gateway:'-');
@@ -686,7 +691,7 @@ function result(el,r,okText){
 // dirty:begin
 // Save buttons are only enabled when the form differs from the stored state (#112)
 var DIRTY=['fWifi','fTx','fMqtt','fP1','fLog','fTcp','fNet','fUpd'],base={};
-function snap(f){return [].map.call(f.querySelectorAll('input,select'),function(e){return e.type==='checkbox'?(e.checked?'1':'0'):e.value}).join('\u0001')}
+function snap(f){return [].map.call(f.querySelectorAll('input,select'),function(e){return e.disabled?'':e.type==='checkbox'?(e.checked?'1':'0'):e.value}).join('\u0001')}
 function isDirty(b,c){return b!==c}
 function subBtn(f){return f.querySelector('button[type=submit]')}
 function refreshDirty(f){if(DIRTY.indexOf(f.id)<0)return;subBtn(f).disabled=!isDirty(base[f.id],snap(f))}
@@ -732,7 +737,7 @@ function loadSettings(){
   $('pbaud').value=String(s.p1.baud);
   $('llevelset').value=s.log?s.log.level:'warning';
   $('txa').checked=!s.wifi||s.wifi.tx_adapt!==false;
-  $('txl').value=String(s.wifi&&s.wifi.tx_manual_dbm||11);$('txl').disabled=$('txa').checked;
+  txMan=String(s.wifi&&s.wifi.tx_manual_dbm||11);txShow();
   $('tport').value=s.tcp.port;$('dns1').value=s.dns.primary;$('dns2').value=s.dns.secondary;
   $('nname').value=s.net.name;netUrl();$('nmode').value=s.net.mode;$('nip').value=s.net.ip;$('nmask').value=s.net.mask;$('ngw').value=s.net.gateway;netMode();
   $('uen').checked=s.updates.enabled;$('uch').value=s.updates.channel;$('betaw').hidden=$('uch').value!='beta';
@@ -905,7 +910,7 @@ function init(){
  };
  $('fTx').onsubmit=function(e){
   e.preventDefault();
-  post(this,'/api/settings/txpower',{adapt:$('txa').checked,level_dbm:+$('txl').value},'Saved. Applies immediately.',status);
+  post(this,'/api/settings/txpower',{adapt:$('txa').checked,level_dbm:+txMan},'Saved. Applies immediately.',status);
  };
  $('fP1').onsubmit=function(e){
   e.preventDefault();
