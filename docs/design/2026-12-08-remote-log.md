@@ -28,7 +28,7 @@ single top-level key `log` (meter data uses `datagram`):
   applies without a reboot.
 - **Reset reason** is logged with `smLogAlways()` (ignores the level) at start-up. It is published as soon as MQTT
   is connected, because events stay pending in the RAM ring until then. No flash is used.
-- **Offline**: events stay only in the RAM ring (40 entries) of #11. Events overwritten before MQTT came up are lost.
+- **Offline**: events stay only in the RAM ring (20 entries) of #11. Events overwritten before MQTT came up are lost.
 - **No blocking, data first**: `remoteLogLoop()` runs in `loop()`, publishes at most one message per pass with the
   non-blocking `esp_mqtt_client_enqueue`, not within 500 ms after a data message, with a token bucket of 3 messages
   and then one per 2 s. A failing log publication is not logged (no feedback loop).
