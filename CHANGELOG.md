@@ -12,6 +12,9 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Fixed
+- With "Adapt TX power to signal" on, the greyed-out TX power list shows the power in use.
+
 ## [2026.12.13b12] - 2026-12-28
 
 ### Added
