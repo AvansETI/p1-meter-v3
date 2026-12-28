@@ -306,7 +306,7 @@ $('uch').addEventListener('change',function(){$('betaw').hidden=this.value!='bet
 ['input','change'].forEach(function(ev){document.addEventListener(ev,function(e){var f=e.target.closest&&e.target.closest('form');if(!f)return;var m=f.querySelector('.msg.ok');if(m)setMsg(m,'',true)})});
 function txt(id,t){$(id).textContent=t}
 // A change of address is undone unless it is confirmed on the new address (#160)
-var lastStatus=null,netEnd=0,netSince=0;
+var lastStatus=null,netEnd=0,netSince=0,netKept=0,netShut=false;
 function netMode(){
   var fixed=$('nmode').value=='fixed';$('nfix').classList.toggle('hide',!fixed);
   var w=lastStatus&&lastStatus.wifi;if(!fixed||!w)return;
@@ -320,7 +320,8 @@ function netShow(left,ip,applied){
   $('nettext').textContent=applied?'Click "Keep these settings" within 2 minutes of the change, otherwise the previous settings come back.':
    'Open the kit on the new address within 2 minutes and click "Keep these settings" there, otherwise the previous settings come back.'+(ip?'':' If the link does not open, look up the address of the kit in your router.');
   $('netlink').href=url;$('netlink').textContent=applied?'':'Open '+url;
-  $('netkeep').classList.toggle('hide',!applied);$('netclose').classList.add('hide');
+  $('netkeep').classList.toggle('hide',!applied);
+  if($('netpop').classList.contains('hide')){$('netclose').classList.add('hide');setMsg($('netmsg'),'',true)}
   $('netpop').classList.remove('hide');netTick();
 }
 function netTick(){
@@ -331,15 +332,24 @@ function netTick(){
 }
 function netState(s){
   lastStatus=s;var t=s.net_trial;
-  if(t)netShow(t.left_s,t.ip,t.applied);
+  if(!t)netShut=false;
+  if(t){if(Date.now()-netKept>6000&&!netShut)netShow(t.left_s,t.ip,t.applied)}
   else if(netEnd&&Date.now()-netSince>3000){netEnd=0;$('netpop').classList.add('hide')}
 }
 setInterval(netTick,1000);
 $('nmode').addEventListener('change',netMode);
-$('netclose').onclick=function(){$('netpop').classList.add('hide')};
+$('netclose').onclick=function(){netShut=true;$('netpop').classList.add('hide')};
 $('netkeep').onclick=function(){
+  var m=$('netmsg');
+  function done(){netKept=Date.now();netEnd=0;setMsg(m,'',true);$('netpop').classList.add('hide')}
+  function lost(){if(!netEnd)return;setMsg(m,'No answer from the kit. Click again, or close and reload the page.',false);$('netclose').classList.remove('hide')}
+  var slow=setTimeout(lost,8000);
+  setMsg(m,'Confirming...',true);
   api('POST','/api/settings/network/confirm',{}).then(function(r){
-    if(result($('netmsg'),r,'Kept.')){netEnd=0;$('netpop').classList.add('hide')}});
+    clearTimeout(slow);
+    // 409: nothing left to confirm, an earlier click arrived after all
+    if(r.status===409||result(m,r,'Kept.'))done();else $('netclose').classList.remove('hide');
+  }).catch(function(){clearTimeout(slow);lost()});
 };
 function tlsLine(m){
   if(!m.tls)return;
@@ -368,8 +378,12 @@ function dur(s){
 }
 function pad(n){return (n<10?'0':'')+n}
 
+// Older browsers do not have AbortSignal.timeout: no limit there
+function timeLimit(ms){return window.AbortSignal&&AbortSignal.timeout?AbortSignal.timeout(ms):undefined}
 function api(method,url,body,retried){
  var o={method:method,headers:{},cache:'no-store'};
+ // Requests that hang (the kit changed address or reconnected) must not pile up in the browser
+ if(method==='GET')o.signal=timeLimit(10000);
  if(method==='POST'){
   o.headers['X-CSRF']=csrf;
   o.headers['Content-Type']='application/json';
@@ -396,7 +410,7 @@ function getSession(){
 }
 
 function status(){
- fetch('/api/status',{cache:'no-store'}).then(function(r){return r.json()}).then(function(s){
+ fetch('/api/status',{cache:'no-store',signal:timeLimit(8000)}).then(function(r){return r.json()}).then(function(s){
   $('offline').classList.add('hide');
   txt('sig',s.signature);
   netState(s);

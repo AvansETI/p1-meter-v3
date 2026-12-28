@@ -12,6 +12,9 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Fixed
+- The "Keep these settings" pop-up no longer stays open when requests to the kit hang: they now time out, the pop-up says when the kit does not answer, and it can be closed (#160).
+
 ## [2026.12.13b8] - 2026-12-28
 
 ### Added
