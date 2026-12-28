@@ -342,7 +342,7 @@ function status(){
   $('offline').classList.add('hide');
   txt('sig',s.signature);
   var w=s.wifi;
-  txt('wifi',(w.connected?w.ssid:'not connected')+' ('+w.rssi+' dBm), '+w.ip);
+  txt('wifi',(w.connected?w.ssid:'not connected')+' ('+w.rssi+' dBm, TX power '+w.tx_power_dbm+' dBm), '+w.ip);
   txt('gw',w.connected&&w.gateway?w.gateway:'-');
   txt('dnsl',w.connected&&w.dns&&w.dns.length?w.dns.join(', '):'-');
   var c=s.wifi_change;

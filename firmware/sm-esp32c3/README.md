@@ -38,7 +38,7 @@ Firmware V2.1:
 | WiFi | Defaults | Power save (modem sleep) off, 802.11b rates off (station and configuration portal) |
 | Signature | `2019-ETI-EMON-V01-<chip id>-<flash id>` | `2026-MNEXT-EMON-V02-<MAC[0..2]>-<MAC[3..5]>` (station MAC address) |
 | MQTT payload | `{"datagram":{"p1":…,"signature":…,"s0":{…},"s1":{…}}}` (s0/s1 always 0) | `{"datagram":{"signature":…,"timestamp":…,"p1":…}}` |
-| Event log | none (debug prints only) | ring buffer of the last 40 events (debug/info/warning/error), on USB serial and `GET /logging` |
+| Event log | none (debug prints only) | ring buffer of the last 20 events (debug/info/warning/error), on USB serial and `GET /logging` |
 | Start-up | `delay(2000)` for the serial swap | none; the MCP130/MCP120 supervisor holds the chip in reset until the buffer capacitor is charged |
 
 The WiFi settings follow the power budget of the hardware design: the P1 port supplies at
@@ -147,7 +147,7 @@ Logged events: start-up with reset reason (brown-out = warning, crash/watchdog =
 WiFi connected/lost/reconnected with RSSI, MQTT connected/disconnected/error (with error details)
 and failed publishes, P1 silence (>60 s) and recovery, truncated or incomplete telegrams,
 configuration file/LittleFS errors, mDNS failure and factory reset. The log lives in RAM
-(40 × 96 characters) and is lost on a restart; `total`/`dropped` show how many events did
+(20 × 96 characters) and is lost on a restart; `total`/`dropped` show how many events did
 not fit. The Logging tab has a Download button that saves the shown events (the same JSON as `/logging`) as `kit-log.json` for a support request. The log contains no passwords. The FSM trace (`DEBUG_PRINTF`) stays on the serial
 output only.
 

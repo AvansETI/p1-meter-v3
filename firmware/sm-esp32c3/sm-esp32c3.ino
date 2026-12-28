@@ -143,7 +143,7 @@
 // Event log (V2.0): the last SM_LOG_SIZE events in RAM, also printed on the USB serial output
 // and offered as JSON on /logging. The log is lost on a restart. DEBUG_PRINTF stays for the
 // FSM trace on the serial output only, so the log is not flooded every heartbeat.
-#define SM_LOG_SIZE         40
+#define SM_LOG_SIZE         20
 #define SM_LOG_MESSAGE_SIZE LOG_MESSAGE_SIZE // LogFormat.h
 typedef enum { SM_LOG_DEBUG, SM_LOG_INFO, SM_LOG_WARNING, SM_LOG_ERROR } ENUM_SM_LOG_LEVEL;
 const char *smLogLevelNames[] = { "debug", "info", "warning", "error" };
