@@ -12,6 +12,10 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Fixed
+- The download of an update starts in the first pause between telegrams, instead of trying again only every
+  30 seconds.
+
 ## [2026.12.13b13] - 2026-12-28
 
 ### Added
