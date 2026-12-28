@@ -35,6 +35,7 @@ extern HeavyStepGate heavyGate; // Defined in the sketch (#127)
 #define OTA_CHUNK_PAUSE_MS    100     // 4 KB per 100 ms = about 40 KB/s, tune on the prototype
 #define OTA_STALL_MS          15000
 #define OTA_RETRY_MS          30000   // Postponed while a publish or a partial telegram is pending
+#define OTA_START_RETRY_MS      200   // Same for an accepted update: start in the first gap between telegrams
 #define OTA_VERIFY_STEP       16384
 #define OTA_PENDING_LIMIT_MS  (15UL * 60UL * 1000UL) // WiFi and P1/MQTT must be there within this
 #define OTA_GAP_WATCH_MS      15000
@@ -980,7 +981,7 @@ void otaStep(bool mqttConnected, bool publishBusy, bool p1Partial)
         return;
       }
       if( !idle ) {
-        nextTryMs = now + OTA_RETRY_MS;
+        nextTryMs = now + OTA_START_RETRY_MS;
         return;
       }
       startDownload();

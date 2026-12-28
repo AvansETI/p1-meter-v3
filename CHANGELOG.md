@@ -12,6 +12,14 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Added
+- The Settings page can scan for WiFi networks, so the name does not have to be typed.
+
+### Fixed
+- The download of an update starts in the first pause between telegrams, instead of trying again only every
+  30 seconds.
+- The message after changing the WiFi network shows the name of the kit instead of `diy_smartmeter.local`.
+
 ## [2026.12.13b13] - 2026-12-28
 
 ### Added
