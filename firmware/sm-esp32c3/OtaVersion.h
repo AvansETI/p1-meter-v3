@@ -302,3 +302,30 @@ inline bool otaGapExceeded(uint32_t gap_ms, uint32_t interval_ms)
 {
   return interval_ms != 0 && gap_ms >= OTA_TELEGRAM_MIN_GAP_MS && gap_ms > 3UL * interval_ms;
 }
+
+// The telegram rhythm of the meter. Long gaps in a row of about the same length are a new rhythm,
+// so an interval learned too short (two telegrams shortly after each other) is corrected (#144).
+#define OTA_RHYTHM_RELEARN 3
+
+struct OtaRhythm {
+  uint32_t interval_ms = 0;
+  uint32_t long_ms = 0;  // Previous long gap
+  uint8_t longCount = 0; // Long gaps of about that length in a row
+
+  // True when this gap is to be reported
+  bool note(uint32_t gap_ms)
+  {
+    if( !otaGapExceeded(gap_ms, interval_ms) ) {
+      longCount = 0;
+      if( otaPlausibleGap(gap_ms) ) interval_ms = gap_ms;
+      return false;
+    }
+    bool alike = longCount > 0 && gap_ms > long_ms - long_ms / 4 && gap_ms < long_ms + long_ms / 4;
+    longCount = alike ? longCount + 1 : 1;
+    long_ms = gap_ms;
+    if( longCount < OTA_RHYTHM_RELEARN || !otaPlausibleGap(gap_ms) ) return true;
+    interval_ms = gap_ms;
+    longCount = 0;
+    return false;
+  }
+};

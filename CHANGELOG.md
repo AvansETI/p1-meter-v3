@@ -12,6 +12,14 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Added
+- Status page and `/api/status` show the free memory and the largest free block; a failed update check or
+  download and the fallback to plain MQTT log them (#144).
+
+### Fixed
+- No false "OTA gap" warnings with a meter that sends every 10 seconds (#144).
+- The page says "Waiting for the kit" instead of "The kit is restarting" while the download runs (#144).
+
 ## [2026.12.13b4] - 2026-12-28
 
 ### Added

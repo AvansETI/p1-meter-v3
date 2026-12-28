@@ -201,6 +201,23 @@ static void testHexAndGap()
   CHECK(!otaGapExceeded(400, 100));
   // DSMR 4 (10 s) and DSMR 5 (1 s) meters
   CHECK(!otaGapExceeded(10000, 10000));
+  {
+    // A 10 s meter after an interval learned as 1 s (#144)
+    OtaRhythm r;
+    CHECK(!r.note(1002));
+    CHECK(r.note(10000));
+    CHECK(r.note(10001));
+    CHECK(!r.note(9999));
+    CHECK(r.interval_ms == 9999);
+    CHECK(!r.note(10000));
+    // A single stall on a 1 s meter is reported and changes nothing
+    OtaRhythm s;
+    s.note(1000);
+    CHECK(s.note(20000));
+    CHECK(!s.note(1000));
+    CHECK(s.note(20000));
+    CHECK(s.interval_ms == 1000);
+  }
   CHECK(otaGapExceeded(30001, 10000));
   CHECK(!otaGapExceeded(3000, 1000));
   CHECK(otaGapExceeded(3001, 1000));

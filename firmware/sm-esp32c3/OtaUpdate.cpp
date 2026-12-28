@@ -120,7 +120,7 @@ static wifi_power_t txSaved = WIFI_POWER_19_5dBm;
 
 // Telegram gap watch
 static uint32_t lastTelegramMs = 0;
-static uint32_t telegramIntervalMs = 0;
+static OtaRhythm telegramRhythm;
 static uint64_t lastActivityMs = 0;
 
 static void otaLog(int level, const char *format, ...)
@@ -342,6 +342,14 @@ static void txRestore()
   }
 }
 
+// Memory and signal at the moment of a failed connection or download (#144)
+static void logResources()
+{
+  otaLog(OTA_LOG_INFO, "OTA memory free %lu, largest block %lu, lowest %lu bytes, RSSI %d dBm",
+         (unsigned long) ESP.getFreeHeap(), (unsigned long) ESP.getMaxAllocHeap(),
+         (unsigned long) ESP.getMinFreeHeap(), (int) WiFi.RSSI());
+}
+
 // HTTPS client with the pinned roots; redirects are not followed (same host rule)
 static void clientPrepare(WiFiClientSecure &client, HTTPClient &http, uint32_t budgetMs)
 {
@@ -372,6 +380,7 @@ static bool fetchText(const char *url, uint32_t budgetMs, size_t maxLen, String 
   if( code != HTTP_CODE_OK ) {
     if( code < 0 ) snprintf(err, errSize, "connection: %s", HTTPClient::errorToString(code).c_str());
     else snprintf(err, errSize, "HTTP %d", code);
+    logResources(); // While the connection still holds its memory
     http.end();
     return false;
   }
@@ -693,6 +702,7 @@ static void downloadCleanup()
 // Any failure leaves the running slot and otadata untouched
 static void downloadFailed(const char *reason)
 {
+  logResources(); // Before the buffers are freed
   downloadCleanup();
   checkFailed(reason);
 }
@@ -1004,10 +1014,9 @@ void otaNotifyTelegram()
   if( lastTelegramMs != 0 ) {
     uint32_t gap = now - lastTelegramMs;
     bool watching = ( state != OTA_IDLE ) || ( uptimeMs() - lastActivityMs < OTA_GAP_WATCH_MS );
-    if( otaGapExceeded(gap, telegramIntervalMs) ) {
-      if( watching ) otaLog(OTA_LOG_WARNING, "OTA gap %lu ms (interval %lu ms)", (unsigned long) gap, (unsigned long) telegramIntervalMs);
-    } else if( otaPlausibleGap(gap) ) {
-      telegramIntervalMs = gap;
+    uint32_t interval = telegramRhythm.interval_ms;
+    if( telegramRhythm.note(gap) && watching ) {
+      otaLog(OTA_LOG_WARNING, "OTA gap %lu ms (interval %lu ms)", (unsigned long) gap, (unsigned long) interval);
     }
   }
   lastTelegramMs = now;
