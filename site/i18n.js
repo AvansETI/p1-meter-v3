@@ -64,9 +64,9 @@
       "next.s3":
         "In the configuration portal, choose your WiFi network and enter its password.",
       "next.s4":
-        "Open the web interface of the kit (<code>http://diy_smartmeter.local</code>). The Status tab shows the EMON ID (<code>2026-MNEXT-EMON-V02-&hellip;</code>); the MQTT servers, the baud rate and the update settings are on the Settings tab.",
+        "Open the web interface of the kit (<code>http://p1-meter.local</code>, older firmware: <code>diy_smartmeter.local</code>). The Status tab shows the EMON ID (<code>2026-MNEXT-EMON-V02-&hellip;</code>); the MQTT servers, the baud rate and the update settings are on the Settings tab.",
       "next.s5":
-        "If <code>diy_smartmeter.local</code> does not open (for example on Windows without Bonjour or on some Android phones), use the IP address of the kit from your router instead.",
+        "If that address does not open (for example on Windows without Bonjour or on some Android phones), use the IP address of the kit from your router instead.",
       "lic.h": "Licenses and source",
       "lic.p1":
         "The firmware is licensed under the Apache License 2.0 and contains LGPL-2.1-or-later code from the Arduino core for ESP32 (<code>arduino-esp32</code>).",
@@ -145,9 +145,9 @@
       "next.s3":
         "Kies in het configuratieportaal je WiFi-netwerk en vul het wachtwoord in.",
       "next.s4":
-        "Open de webinterface van de kit (<code>http://diy_smartmeter.local</code>). Het tabblad Status toont het EMON-ID (<code>2026-MNEXT-EMON-V02-&hellip;</code>); de MQTT-servers, de baudrate en de update-instellingen staan op het tabblad Settings.",
+        "Open de webinterface van de kit (<code>http://p1-meter.local</code>, oudere firmware: <code>diy_smartmeter.local</code>). Het tabblad Status toont het EMON-ID (<code>2026-MNEXT-EMON-V02-&hellip;</code>); de MQTT-servers, de baudrate en de update-instellingen staan op het tabblad Settings.",
       "next.s5":
-        "Opent <code>diy_smartmeter.local</code> niet (bijvoorbeeld op Windows zonder Bonjour of op sommige Android-telefoons), gebruik dan het IP-adres van de kit uit je router.",
+        "Opent dat adres niet (bijvoorbeeld op Windows zonder Bonjour of op sommige Android-telefoons), gebruik dan het IP-adres van de kit uit je router.",
       "lic.h": "Licenties en broncode",
       "lic.p1":
         "De firmware valt onder de Apache License 2.0 en bevat LGPL-2.1-of-later code uit de Arduino core voor ESP32 (<code>arduino-esp32</code>).",

@@ -3,7 +3,7 @@
 Port of `sm-esp8266` V1.7 to the SmartMeter hardware v3.1.1 with a LOLIN C3 Mini v2.1.0
 (ESP32-C3). The functionality is the same: P1 telegrams are read, published to the research
 MQTT server every 20 s, and offered locally through the web dashboard, the P1 data server
-(port 3141) and mDNS (`diy_smartmeter.local`).
+(port 3141) and mDNS (`p1-meter.local`).
 
 ## What changed
 
@@ -182,7 +182,7 @@ matching HTTP code (400 invalid input, 401 login needed, 403 CSRF/Origin, 429 lo
 - **WiFi change with rollback:** the old and new credentials and `state=trying` go into NVS
   namespace `web` before the kit disconnects. From `loop()` (P1 reading and the TCP server keep
   running) it tries the new network for 20 s. On success the state is cleared and the new IP is
-  logged; reconnect at `http://diy_smartmeter.local` or the new address. On failure it goes back to
+  logged; reconnect at `http://p1-meter.local` or the new address. On failure it goes back to
   the old network (20 s), logs a warning and shows `wifi_change` (`failed` + reason) in
   `/api/status`. If the old network is gone too, the kit restarts and the existing start-up flow
   opens the WiFiManager portal. A reset or power loss during the change leaves `state=trying`: the

@@ -951,13 +951,13 @@ Version :      DMK, Initial code
   Serial.printf("\tP1 Baudrate     : %ld baud%s\n", p1EffectiveBaud(), app_config.p1_baudrate[0] == '\0' ? " (not set)" : "");
 
   // Setup mDNS Service
-  if ( MDNS.begin("diy_smartmeter") ) {
+  if ( MDNS.begin("p1-meter") ) {
     MDNS.addService("http", "tcp", 80);     // Webserver
     MDNS.addService("p1data", "tcp", app_config.tcp_port); // TCP/IP P1 data provider server
     Serial.printf("mDNS\n");
-    Serial.printf("\tmDNS URL        : %s\n", "diy_smartmeter.local");
-    Serial.printf("\tWeb server      : %s\n", "diy_smartmeter.local:80");
-    Serial.printf("\tData server     : diy_smartmeter.local:%u\n", (unsigned) app_config.tcp_port);
+    Serial.printf("\tmDNS URL        : %s\n", "p1-meter.local");
+    Serial.printf("\tWeb server      : %s\n", "p1-meter.local:80");
+    Serial.printf("\tData server     : p1-meter.local:%u\n", (unsigned) app_config.tcp_port);
   } else {
     smLog(SM_LOG_ERROR, "Could not start the mDNS service");
   }
