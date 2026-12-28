@@ -12,6 +12,9 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Changed
+- On the Settings page the network settings are now between the WiFi and the MQTT settings.
+
 ## [2026.12.13b10] - 2026-12-28
 
 ### Fixed
