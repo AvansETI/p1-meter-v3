@@ -12,6 +12,9 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Fixed
+- The Status page shows "paused for update" instead of "connecting" while MQTT is paused for a firmware update.
+
 ## [2026.12.13b9] - 2026-12-28
 
 ### Fixed

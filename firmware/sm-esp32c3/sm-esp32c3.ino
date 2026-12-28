@@ -3007,6 +3007,10 @@ void handleApiStatus() {
     MqttServerState st = mqttFailover.serverState(i);
     srv["state"] = st == MQTTF_CONNECTED ? "connected" : st == MQTTF_CONNECTING ? "connecting" : st == MQTTF_FAILED ? "failed"
                  : st == MQTTF_STANDBY ? "standby" : "not configured";
+    // No client while an update check or download runs: not a connection attempt
+    if( i == activeServer && st == MQTTF_CONNECTING && mqttClient == NULL && !otaIsIdle() ) {
+      srv["state"] = "paused for update";
+    }
     if( i == activeServer && mqttErrorSeen ) {
       srv["lastError"] = String("type ") + mqttErrorType + ", code " + mqttErrorCode;
     } else {
