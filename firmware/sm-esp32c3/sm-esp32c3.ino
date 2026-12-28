@@ -124,6 +124,7 @@
 #include "TxPowerPolicy.h"
 #include "PublishBuffer.h"
 #include "ReverseDns.h"
+#include "NetSettings.h"
 #include <WiFiUdp.h>
 #include "esp_crt_bundle.h"
 #include "mbedtls/ssl.h"
@@ -292,6 +293,11 @@ void initBlinkUpdate();
 #define DNS_DEFAULT_SECONDARY ""
 static char dnsPrimary[16] = DNS_DEFAULT_PRIMARY;
 static char dnsSecondary[16] = DNS_DEFAULT_SECONDARY;
+// DHCP or a fixed address (#160): a change of address is on trial until it is confirmed on the new address
+static NetConfig netConfig;
+static bool netTrial = false;
+static bool netPendingApply = false; // Applied from loop(), after the answer to the browser
+static uint32_t netTrialMs = 0;
 void loadDnsSettings();
 void applyFixedDns(bool logIt);
 
@@ -414,6 +420,9 @@ void mqtt_post(void);
 void mqtt_init(uint8_t server);
 void tcpKeepAlive(WiFiClient &client);
 void tcpClientsMaintain();
+static void netBoot(void);
+static void netLoop(void);
+static void netUseDhcp(void);
 static void tcpNamesLoop(void);
 const char *mqtt_role(uint8_t server);
 const char *mqtt_server_host(uint8_t server);
@@ -494,6 +503,7 @@ notes:
 Version :      DMK, Initial code
 *******************************************************************/
 {
+  netUseDhcp(); // A network chosen in the portal: a fixed address may not fit there
    shouldSaveConfig = true;
 }
 
@@ -559,6 +569,7 @@ notes:         The configuration portal is meant for the first configuration on 
 Version :      V2.0: ESP32-C3 port
 *******************************************************************/
 {
+  WiFi.config(IPAddress((uint32_t) 0), IPAddress((uint32_t) 0), IPAddress((uint32_t) 0)); // The portal always uses DHCP
    esp_wifi_config_11b_rate(WIFI_IF_AP, false);
    WiFi.setTxPower(WIFI_POWER_8_5dBm);
 
@@ -769,6 +780,7 @@ Version :      DMK, Initial code
   WiFi.mode(WIFI_STA);
   WiFi.setTxPower(txWifiPower());
   esp_wifi_config_11b_rate(WIFI_IF_STA, true);
+  netBoot(); // Fixed address before connecting
   wifiManager.setAPCallback(configPortalStarted);
   // A failed connection is retried before the portal opens (a router may still hold the old association
   // after a restart, for instance after an update)
@@ -994,6 +1006,7 @@ Version :      DMK, Initial code
 
   // WiFi change from the web interface (non-blocking)
   wifiChangeLoop();
+  netLoop();
 
   // Event log to MQTT (non-blocking, rate limited)
   remoteLogLoop();
@@ -2211,6 +2224,125 @@ short:      DNS servers from NVS; a missing key is the default, an empty value m
 }
 
 /******************************************************************/
+// DHCP or fixed address (#160). NVS namespace "net": the settings in use, and with prefix "old_" the ones to go
+// back to while a change is on trial ("trial" = 1). A restart during the trial goes back.
+static bool netStore(const NetConfig &c, const char *prefix, bool startTrial)
+{
+  Preferences prefs;
+  if( !prefs.begin("net", false) ) return false;
+  auto key = [prefix](const char *name) { return String(prefix) + name; };
+  bool ok = prefs.putUChar(key("fixed").c_str(), c.fixed ? 1 : 0) == 1;
+  prefs.putString(key("ip").c_str(), c.ip);
+  prefs.putString(key("mask").c_str(), c.mask);
+  prefs.putString(key("gw").c_str(), c.gateway);
+  prefs.putString(key("dns1").c_str(), c.dns1);
+  prefs.putString(key("dns2").c_str(), c.dns2);
+  if( startTrial ) ok = ok && prefs.putUChar("trial", 1) == 1; // Last: only counts with the old settings stored
+  prefs.end();
+  return ok;
+}
+
+static void netRead(NetConfig &c, const char *prefix)
+{
+  Preferences prefs;
+  if( !prefs.begin("net", true) ) return;
+  auto read = [&](const char *name, char *to, const char *fallback) {
+    strlcpy(to, prefs.getString((String(prefix) + name).c_str(), fallback).c_str(), sizeof(c.ip));
+  };
+  c.fixed = prefs.getUChar((String(prefix) + "fixed").c_str(), 0) == 1;
+  read("ip", c.ip, "");
+  read("mask", c.mask, "");
+  read("gw", c.gateway, "");
+  read("dns1", c.dns1, DNS_DEFAULT_PRIMARY);
+  read("dns2", c.dns2, DNS_DEFAULT_SECONDARY);
+  prefs.end();
+}
+
+// Sets the address mode and DNS servers of the station; WiFi must be in station mode
+static void netApply(const NetConfig &c)
+{
+  IPAddress ip, mask, gateway, dns1, dns2;
+  if( c.fixed && ip.fromString(c.ip) && mask.fromString(c.mask) && gateway.fromString(c.gateway) &&
+      dns1.fromString(c.dns1) ) {
+    if( !dns2.fromString(c.dns2) ) dns2 = IPAddress((uint32_t) 0);
+    WiFi.config(ip, gateway, mask, dns1, dns2);
+  } else {
+    WiFi.config(IPAddress((uint32_t) 0), IPAddress((uint32_t) 0), IPAddress((uint32_t) 0));
+  }
+  strlcpy(dnsPrimary, c.dns1, sizeof(dnsPrimary));
+  strlcpy(dnsSecondary, c.dns2, sizeof(dnsSecondary));
+}
+
+static void netGoBack(const char *why)
+{
+  netRead(netConfig, "old_");
+  netStore(netConfig, "", false);
+  Preferences prefs;
+  if( prefs.begin("net", false) ) {
+    prefs.remove("trial");
+    prefs.end();
+  }
+  netTrial = false;
+  netPendingApply = false;
+  smLog(SM_LOG_WARNING, "Network change %s: previous settings restored", why);
+}
+
+static void netBoot(void)
+{
+  Preferences prefs;
+  bool unconfirmed = false;
+  if( prefs.begin("net", true) ) {
+    unconfirmed = prefs.getUChar("trial", 0) == 1;
+    prefs.end();
+  }
+  if( unconfirmed ) netGoBack("not confirmed before a restart");
+  netRead(netConfig, "");
+  if( netConfig.fixed && netCheck(netConfig) != NULL ) netConfig.fixed = false;
+  if( netConfig.fixed ) netApply(netConfig); // DHCP is what the core does by itself
+}
+
+static void netLoop(void)
+{
+  static uint32_t answeredMs = 0;
+  if( netPendingApply ) {
+    if( answeredMs == 0 ) answeredMs = millis() | 1;
+    if( millis() - answeredMs < 1000 ) return; // Let the answer reach the browser
+    answeredMs = 0;
+    netPendingApply = false;
+    netApply(netConfig);
+    WiFi.reconnect();
+  } else if( netTrial && netTrialLeft(netTrialMs, millis()) == 0 ) {
+    netGoBack("not confirmed in time");
+    netApply(netConfig);
+    WiFi.reconnect();
+  }
+}
+
+// A new WiFi network: DHCP, without the DNS servers that belonged to the fixed address
+static void netUseDhcp(void)
+{
+  if( !netConfig.fixed ) return;
+  netConfig.fixed = false;
+  netConfig.dns1[0] = netConfig.dns2[0] = '\0';
+  netStore(netConfig, "", false);
+  netApply(netConfig);
+  smLog(SM_LOG_INFO, "New WiFi network: using DHCP");
+}
+
+// Called by the WiFi change (WifiChange.cpp): the new network is tried with DHCP and kept that way when it works
+void netWifiChangeTrying(void)
+{
+  if( !netConfig.fixed ) return;
+  netApply(NetConfig());
+}
+
+void netWifiChangeDone(bool ok)
+{
+  if( ok ) netUseDhcp();
+  else if( netConfig.fixed ) netApply(netConfig);
+}
+
+/******************************************************************/
 void applyFixedDns(bool logIt)
 /*
 short:      Use the configured DNS servers; nothing is overridden when the primary is empty (DHCP)
@@ -2963,6 +3095,12 @@ void handleApiStatus() {
 
   doc["firmware"] = FW_VERSION;
   doc["uptime_s"] = millis() / 1000;
+  doc["wifi"]["mask"] = WiFi.subnetMask().toString();
+  if( netTrial ) {
+    doc["net_trial"]["left_s"] = netTrialLeft(netTrialMs, millis());
+    doc["net_trial"]["applied"] = !netPendingApply;
+    doc["net_trial"]["ip"] = netConfig.fixed ? (const char *) netConfig.ip : "";
+  }
   doc["heap_free"] = ESP.getFreeHeap();
   doc["heap_block"] = ESP.getMaxAllocHeap(); // Largest free block: a TLS connection needs large ones (#144)
   doc["time"] = serialized(timeSyncJson());
@@ -3054,6 +3192,10 @@ void handleApiSettings() {
   doc["p1"]["baud"] = app_config.p1_baudrate[0] == '\0' ? 0 : p1EffectiveBaud();
   doc["tcp"]["port"] = app_config.tcp_port;
   doc["log"]["level"] = remoteLogLevelName(app_config.log_level);
+  doc["net"]["mode"] = netConfig.fixed ? "fixed" : "dhcp";
+  doc["net"]["ip"] = netConfig.ip;
+  doc["net"]["mask"] = netConfig.mask;
+  doc["net"]["gateway"] = netConfig.gateway;
   doc["dns"]["primary"] = dnsPrimary;
   doc["dns"]["secondary"] = dnsSecondary;
   doc["dns"]["active"] = WiFi.dnsIP(0).toString();
@@ -3255,6 +3397,10 @@ void handleApiSettingsWifi() {
   }
   if( !webValidWifiPassword(password) ) {
     webSendError(400, "the WiFi password needs 8 to 63 characters, or none for an open network");
+    return;
+  }
+  if( netTrial ) {
+    webSendError(409, "confirm the network settings first");
     return;
   }
   if( wifiChangeActive() ) {
@@ -3499,7 +3645,7 @@ void handleApiSettingsTcp() {
   smLog(SM_LOG_INFO, "TCP data port changed from %u to %u", (unsigned) previous.tcp_port, (unsigned) app_config.tcp_port);
 }
 
-void handleApiSettingsDns() {
+void handleApiSettingsNetwork() {
   if( !webCheckPost() || !webRequireAuth() ) {
     return;
   }
@@ -3507,38 +3653,81 @@ void handleApiSettingsDns() {
   if( !webReadBody(body) ) {
     return;
   }
-  String d1 = body["dns1"] | "";
-  String d2 = body["dns2"] | "";
-  d1.trim();
-  d2.trim();
-  if( d1.length() > 15 || d2.length() > 15 ) {
-    webSendError(400, "not an IPv4 address");
+  if( netTrial || wifiChangeActive() ) {
+    webSendError(409, "another network change is waiting to finish");
     return;
   }
-  if( d1.length() == 0 && d2.length() > 0 ) {
-    webSendError(400, "fill in the primary server first");
+  const char *mode = body["mode"] | "";
+  if( strcmp(mode, "dhcp") != 0 && strcmp(mode, "fixed") != 0 ) {
+    webSendError(400, "mode must be dhcp or fixed");
     return;
   }
-  if( ( d1.length() > 0 && !webValidDnsAddress(d1.c_str()) ) || ( d2.length() > 0 && !webValidDnsAddress(d2.c_str()) ) ) {
-    webSendError(400, "DNS servers must be IPv4 addresses such as 8.8.8.8");
+  NetConfig now = netConfig;
+  now.fixed = strcmp(mode, "fixed") == 0;
+  struct { const char *key; char *to; bool used; } fields[] = {
+    { "ip", now.ip, now.fixed }, { "mask", now.mask, now.fixed }, { "gateway", now.gateway, now.fixed },
+    { "dns1", now.dns1, true }, { "dns2", now.dns2, true },
+  };
+  for( auto &field : fields ) {
+    if( !field.used ) continue;
+    String value = body[field.key] | "";
+    value.trim();
+    if( value.length() > 15 ) {
+      webSendError(400, "not an IPv4 address");
+      return;
+    }
+    strlcpy(field.to, value.c_str(), sizeof(now.ip));
+  }
+  const char *wrong = netCheck(now);
+  if( wrong != NULL ) {
+    webSendError(400, wrong);
     return;
   }
-  Preferences prefs;
-  if( !prefs.begin("net", false) ) {
+  bool trial = netNeedsTrial(netConfig, now);
+  if( ( trial && !netStore(netConfig, "old_", true) ) || !netStore(now, "", false) ) {
+    smLog(SM_LOG_ERROR, "Could not save the configuration");
     webSendError(500, "could not save the settings");
     return;
   }
-  prefs.putString("dns1", d1);
-  prefs.putString("dns2", d2);
-  prefs.end();
-  strlcpy(dnsPrimary, d1.c_str(), sizeof(dnsPrimary));
-  strlcpy(dnsSecondary, d2.c_str(), sizeof(dnsSecondary));
-  applyFixedDns(false);
-  if( d1.length() == 0 ) {
-    smLog(SM_LOG_INFO, "DNS servers: using the ones from DHCP (applies at the next reconnect or reboot)");
+  netConfig = now;
+  strlcpy(dnsPrimary, now.dns1, sizeof(dnsPrimary));
+  strlcpy(dnsSecondary, now.dns2, sizeof(dnsSecondary));
+  if( trial ) {
+    netTrial = true;
+    netTrialMs = millis();
+    netPendingApply = true;
+    smLog(SM_LOG_INFO, "Network settings changed to %s, waiting for confirmation", now.fixed ? "a fixed address" : "DHCP");
   } else {
-    smLog(SM_LOG_INFO, "DNS servers changed to %s and %s", dnsPrimary, dnsSecondary[0] ? dnsSecondary : "-");
+    applyFixedDns(false);
+    smLog(SM_LOG_INFO, "DNS servers changed");
   }
+  JsonDocument answer;
+  answer["ok"] = true;
+  answer["trial"] = trial;
+  answer["ip"] = now.fixed ? (const char *) now.ip : "";
+  String json;
+  serializeJson(answer, json);
+  webSendJson(200, json);
+}
+
+void handleApiSettingsNetworkConfirm() {
+  // No login: it only keeps what a logged-in user just set, and on the new address there is no session yet
+  if( !webCheckPost() ) {
+    return;
+  }
+  if( !netTrial || netPendingApply ) {
+    webSendError(409, "there is nothing to confirm");
+    return;
+  }
+  Preferences prefs;
+  if( !prefs.begin("net", false) || !prefs.remove("trial") ) {
+    prefs.end();
+    webSendError(500, "could not save the settings");
+    return;
+  }
+  prefs.end();
+  netTrial = false;
+  smLog(SM_LOG_INFO, "Network settings confirmed");
   webSendOk();
 }
 
@@ -3693,7 +3882,8 @@ void webApiBegin() {
   server.on("/api/settings/p1", HTTP_POST, handleApiSettingsP1);
   server.on("/api/settings/tcp", HTTP_POST, handleApiSettingsTcp);
   server.on("/api/settings/log", HTTP_POST, handleApiSettingsLog);
-  server.on("/api/settings/dns", HTTP_POST, handleApiSettingsDns);
+  server.on("/api/settings/network", HTTP_POST, handleApiSettingsNetwork);
+  server.on("/api/settings/network/confirm", HTTP_POST, handleApiSettingsNetworkConfirm);
   server.on("/api/settings/updates", HTTP_POST, handleApiSettingsUpdates);
   server.on("/api/password", HTTP_POST, handleApiPassword);
 }

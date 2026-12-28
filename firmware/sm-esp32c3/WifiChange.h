@@ -16,6 +16,10 @@ void wifiChangeBegin(WifiChangeLog log);
 bool wifiChangeStart(const char *ssid, const char *password);
 bool wifiChangeActive();
 
+// Implemented by the sketch (#160): the address settings while another network is tried, and afterwards
+void netWifiChangeTrying(void);
+void netWifiChangeDone(bool ok);
+
 // From loop(): non-blocking, reconnects and rolls back
 void wifiChangeLoop();
 

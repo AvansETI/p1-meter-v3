@@ -40,6 +40,9 @@ canvas{width:100%;height:150px;display:block}
 .note{margin-top:6px;font-size:.9em}
 .msg.err{color:var(--bad)}.msg.ok{color:var(--ok)}
 .hide{display:none}
+.pop{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
+.pop.hide{display:none}
+.pop>div{background:Canvas;color:CanvasText;border-radius:8px;padding:8px 20px 20px;max-width:26em}
 .row{display:flex;gap:6px;align-items:center}
 .tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);overflow-x:auto;margin:6px 0}
 .tabs button{margin:0;background:transparent;color:var(--fg);border:0;border-bottom:3px solid transparent;border-radius:0;padding:8px 14px}
@@ -59,6 +62,15 @@ td.lv{white-space:nowrap}
 <div id="warn" class="banner hide"><b>No password set.</b> Anyone on the local network can change the settings and start an update. Set a password under Settings. The traffic is plain HTTP (not encrypted): do not reuse a password you use elsewhere.</div>
 <div id="offline" class="banner hide">No connection to the meter.</div>
 
+<div id="netpop" class="pop hide" role="alertdialog" aria-labelledby="neth"><div>
+<h3 id="neth">Confirm the new network settings</h3>
+<p id="nettext"></p>
+<p><a id="netlink"></a></p>
+<p id="netleft"></p>
+<button id="netkeep" type="button" class="hide">Keep these settings</button>
+<button id="netclose" type="button" class="sec hide">Close</button>
+<div class="msg" id="netmsg"></div>
+</div></div>
 <nav class="tabs" id="tabs" role="tablist">
 <button type="button" data-tab="dashboard" class="on">Dashboard</button>
 <button type="button" data-tab="status">Status</button>
@@ -245,12 +257,18 @@ td.lv{white-space:nowrap}
 <div class="msg"></div>
 </form>
 
-<h3>DNS servers</h3>
-<form id="fDns">
-<label for="dns1">Primary</label><input id="dns1" type="text" maxlength="15" placeholder="from DHCP" autocomplete="off">
-<label for="dns2">Secondary</label><input id="dns2" type="text" maxlength="15" placeholder="from DHCP" autocomplete="off">
-<div class="msg">Empty uses the DNS servers from DHCP (usually your router; a change applies after a reconnect or reboot). Public DNS servers do not know local names.</div>
-<button type="submit">Save DNS</button>
+<h3>Network</h3>
+<form id="fNet">
+<label for="nmode">IP address</label><select id="nmode"><option value="dhcp">DHCP (from the router)</option><option value="fixed">fixed</option></select>
+<div id="nfix" class="hide">
+<label for="nip">IP address</label><input id="nip" type="text" maxlength="15" autocomplete="off">
+<label for="nmask">Subnet mask</label><input id="nmask" type="text" maxlength="15" autocomplete="off">
+<label for="ngw">Gateway</label><input id="ngw" type="text" maxlength="15" autocomplete="off">
+</div>
+<label for="dns1">Primary DNS server</label><input id="dns1" type="text" maxlength="15" placeholder="from DHCP" autocomplete="off">
+<label for="dns2">Secondary DNS server</label><input id="dns2" type="text" maxlength="15" placeholder="from DHCP" autocomplete="off">
+<div class="msg">With DHCP, empty DNS fields use the servers of the router (a change applies after a reconnect or reboot). Public DNS servers do not know local names.</div>
+<button type="submit">Save network</button>
 <div class="msg"></div>
 </form>
 
@@ -287,6 +305,42 @@ $('uch').addEventListener('change',function(){$('betaw').hidden=this.value!='bet
 // Editing a field after a save: the old "Saved." no longer applies (it stays 60 s otherwise)
 ['input','change'].forEach(function(ev){document.addEventListener(ev,function(e){var f=e.target.closest&&e.target.closest('form');if(!f)return;var m=f.querySelector('.msg.ok');if(m)setMsg(m,'',true)})});
 function txt(id,t){$(id).textContent=t}
+// A change of address is undone unless it is confirmed on the new address (#160)
+var lastStatus=null,netEnd=0,netSince=0;
+function netMode(){
+  var fixed=$('nmode').value=='fixed';$('nfix').classList.toggle('hide',!fixed);
+  var w=lastStatus&&lastStatus.wifi;if(!fixed||!w)return;
+  var now={nip:w.ip,nmask:w.mask,ngw:w.gateway,dns1:(w.dns||[])[0],dns2:(w.dns||[])[1]};
+  for(var id in now)if(!$(id).value&&now[id]&&now[id]!='0.0.0.0')$(id).value=now[id];
+}
+function netShow(left,ip,applied){
+  netEnd=Date.now()+left*1000;
+  var url='http://'+(ip||'diy_smartmeter.local')+'/';
+  $('neth').textContent='Confirm the new network settings';
+  $('nettext').textContent=applied?'Click "Keep these settings" within 2 minutes of the change, otherwise the previous settings come back.':
+   'Open the kit on the new address within 2 minutes and click "Keep these settings" there, otherwise the previous settings come back.'+(ip?'':' If the link does not open, look up the address of the kit in your router.');
+  $('netlink').href=url;$('netlink').textContent=applied?'':'Open '+url;
+  $('netkeep').classList.toggle('hide',!applied);$('netclose').classList.add('hide');
+  $('netpop').classList.remove('hide');netTick();
+}
+function netTick(){
+  if(!netEnd)return;
+  var s=Math.max(0,Math.ceil((netEnd-Date.now())/1000));
+  $('netleft').textContent=s?'Time left: '+Math.floor(s/60)+':'+('0'+s%60).slice(-2):'Time is up: the kit goes back to the previous settings.';
+  if(!s){netEnd=0;$('netkeep').classList.add('hide');$('netclose').classList.remove('hide')}
+}
+function netState(s){
+  lastStatus=s;var t=s.net_trial;
+  if(t)netShow(t.left_s,t.ip,t.applied);
+  else if(netEnd&&Date.now()-netSince>3000){netEnd=0;$('netpop').classList.add('hide')}
+}
+setInterval(netTick,1000);
+$('nmode').addEventListener('change',netMode);
+$('netclose').onclick=function(){$('netpop').classList.add('hide')};
+$('netkeep').onclick=function(){
+  api('POST','/api/settings/network/confirm',{}).then(function(r){
+    if(result($('netmsg'),r,'Kept.')){netEnd=0;$('netpop').classList.add('hide')}});
+};
 function tlsLine(m){
   if(!m.tls)return;
   var w=m.tls_warning?' ('+m.tls_warning+')':'',p=', port '+m.port,t;
@@ -345,6 +399,7 @@ function status(){
  fetch('/api/status',{cache:'no-store'}).then(function(r){return r.json()}).then(function(s){
   $('offline').classList.add('hide');
   txt('sig',s.signature);
+  netState(s);
   var w=s.wifi;
   txt('wifi',(w.connected?w.ssid:'not connected')+' ('+w.rssi+' dBm), '+w.ip);
   txt('txp',w.tx_power_dbm+' dBm');
@@ -611,7 +666,7 @@ function result(el,r,okText){
 }
 // dirty:begin
 // Save buttons are only enabled when the form differs from the stored state (#112)
-var DIRTY=['fWifi','fTx','fMqtt','fP1','fLog','fTcp','fDns','fUpd'],base={};
+var DIRTY=['fWifi','fTx','fMqtt','fP1','fLog','fTcp','fNet','fUpd'],base={};
 function snap(f){return [].map.call(f.querySelectorAll('input,select'),function(e){return e.type==='checkbox'?(e.checked?'1':'0'):e.value}).join('\u0001')}
 function isDirty(b,c){return b!==c}
 function subBtn(f){return f.querySelector('button[type=submit]')}
@@ -660,6 +715,7 @@ function loadSettings(){
   $('txa').checked=!s.wifi||s.wifi.tx_adapt!==false;
   $('txl').value=String(s.wifi&&s.wifi.tx_manual_dbm||11);$('txl').disabled=$('txa').checked;
   $('tport').value=s.tcp.port;$('dns1').value=s.dns.primary;$('dns2').value=s.dns.secondary;
+  $('nmode').value=s.net.mode;$('nip').value=s.net.ip;$('nmask').value=s.net.mask;$('ngw').value=s.net.gateway;netMode();
   $('uen').checked=s.updates.enabled;$('uch').value=s.updates.channel;$('betaw').hidden=$('uch').value!='beta';
   rebase();
  }).catch(function(){});
@@ -844,9 +900,10 @@ function init(){
   e.preventDefault();
   post(this,'/api/settings/tcp',{port:parseInt($('tport').value,10)},'Saved. Clients of the old port were disconnected.',status);
  };
- $('fDns').onsubmit=function(e){
+ $('fNet').onsubmit=function(e){
   e.preventDefault();
-  post(this,'/api/settings/dns',{dns1:$('dns1').value,dns2:$('dns2').value},'Saved.',status);
+  post(this,'/api/settings/network',{mode:$('nmode').value,ip:$('nip').value,mask:$('nmask').value,gateway:$('ngw').value,dns1:$('dns1').value,dns2:$('dns2').value},'Saved.',function(r){
+   if(r.trial){netSince=Date.now();netShow(120,r.ip,false)}else status()});
  };
  $('fUpd').onsubmit=function(e){
   e.preventDefault();
