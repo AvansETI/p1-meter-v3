@@ -22,7 +22,7 @@
       "hw.h": "Supported hardware",
       "hw.v311": "SmartMeter hardware <strong>v3.1.1</strong>",
       "hw.p":
-        'It uses the LOLIN C3 Mini. This page installs version <strong>{stable}</strong> (<a href="{releaseUrl}">release page</a>, <a href="firmware/{stable}/release-notes.md">release notes</a>).',
+        'It uses the LOLIN C3 Mini. By default this page installs version <strong>{stable}</strong> (<a href="{releaseUrl}">release page</a>, <a href="firmware/{stable}/release-notes.md">release notes</a>).',
       "browser.h": "Supported browsers",
       "browser.p":
         "Chrome or Edge on a computer, or Chrome on Android (Web Serial is needed). Firefox and Safari do not support it.",
@@ -76,8 +76,8 @@
         '<a href="licenses/THIRD-PARTY-LICENSES.md">THIRD-PARTY-LICENSES.md</a>',
       "lic.l3": '<a href="licenses/LGPL-2.1.txt">LGPL-2.1 text</a>',
       "lic.l4":
-        '<a href="licenses/components.txt">Components and versions of this build</a>',
-      "lic.l5": '<a href="licenses/SOURCE.txt">Source pointer</a>',
+        '<a href="{dir}/components.txt">Components and versions of this build</a>',
+      "lic.l5": '<a href="{dir}/SOURCE.txt">Source pointer</a>',
       "lic.p2":
         'Source of the installed version: <a href="{sourceUrl}">tag <code>{version}</code></a> of this repository, built with the esp32 core <code>{core}</code>, WiFiManager <code>{wifimanager}</code> and ArduinoJson <code>{arduinojson}</code>. With these the firmware can be rebuilt and relinked with a modified core.',
       "lic.p3":
@@ -102,7 +102,7 @@
       "hw.h": "Ondersteunde hardware",
       "hw.v311": "SmartMeter-hardware <strong>v3.1.1</strong>",
       "hw.p":
-        'Deze gebruikt de LOLIN C3 Mini. Deze pagina installeert versie <strong>{stable}</strong> (<a href="{releaseUrl}">releasepagina</a>, <a href="firmware/{stable}/release-notes.md">release notes</a>).',
+        'Deze gebruikt de LOLIN C3 Mini. Deze pagina installeert standaard versie <strong>{stable}</strong> (<a href="{releaseUrl}">releasepagina</a>, <a href="firmware/{stable}/release-notes.md">release notes</a>).',
       "browser.h": "Ondersteunde browsers",
       "browser.p":
         "Chrome of Edge op een computer, of Chrome op Android (Web Serial is nodig). Firefox en Safari ondersteunen dit niet.",
@@ -157,8 +157,8 @@
         '<a href="licenses/THIRD-PARTY-LICENSES.md">THIRD-PARTY-LICENSES.md</a>',
       "lic.l3": '<a href="licenses/LGPL-2.1.txt">Tekst van de LGPL-2.1</a>',
       "lic.l4":
-        '<a href="licenses/components.txt">Componenten en versies van deze build</a>',
-      "lic.l5": '<a href="licenses/SOURCE.txt">Verwijzing naar de broncode</a>',
+        '<a href="{dir}/components.txt">Componenten en versies van deze build</a>',
+      "lic.l5": '<a href="{dir}/SOURCE.txt">Verwijzing naar de broncode</a>',
       "lic.p2":
         'Broncode van de ge&iuml;nstalleerde versie: <a href="{sourceUrl}">tag <code>{version}</code></a> van deze repository, gebouwd met de esp32 core <code>{core}</code>, WiFiManager <code>{wifimanager}</code> en ArduinoJson <code>{arduinojson}</code>. Hiermee kan de firmware opnieuw gebouwd en gelinkt worden met een aangepaste core.',
       "lic.p3":
