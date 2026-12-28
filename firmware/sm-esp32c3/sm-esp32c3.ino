@@ -1494,6 +1494,8 @@ Version :   V2.6 (#76)
 
   if( d.action == MQTTT_RECONNECT ) {
     if( d.mode == MQTTT_PLAIN_FALLBACK && before != MQTTT_PLAIN_FALLBACK ) {
+      smLog(SM_LOG_INFO, "Memory free %lu, largest block %lu bytes", (unsigned long) ESP.getFreeHeap(),
+            (unsigned long) ESP.getMaxAllocHeap());
       smLog(SM_LOG_WARNING, "MQTT %s: plain MQTT on port %s, TLS failed %dx (%s), retried later (%s)", role,
             mqtt_server_plain_port(srv), (int) mqttLastAttempts[srv], mqtt_tls_warning(srv), mqtt_server_host(srv));
     }
@@ -2810,6 +2812,8 @@ void handleApiStatus() {
 
   doc["firmware"] = FW_VERSION;
   doc["uptime_s"] = millis() / 1000;
+  doc["heap_free"] = ESP.getFreeHeap();
+  doc["heap_block"] = ESP.getMaxAllocHeap(); // Largest free block: a TLS connection needs large ones (#144)
   doc["time"] = serialized(timeSyncJson());
   doc["ota"] = serialized(otaStatusJson());
   doc["password_set"] = webAuthPasswordSet();

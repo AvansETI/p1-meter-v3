@@ -82,6 +82,7 @@ td.lv{white-space:nowrap}
 <dt>Emon ID</dt><dd><span id="sig">-</span> <button class="sec" id="copy" type="button">Copy</button></dd>
 <dt>Firmware</dt><dd><span id="fw">-</span> <a id="fwn" href="#" target="_blank" rel="noopener noreferrer" hidden>Release notes</a></dd>
 <dt>Uptime</dt><dd id="up">-</dd>
+<dt>Free memory</dt><dd id="mem">-</dd>
 </dl>
 <button class="sec" id="restart" type="button">Restart</button>
 <div class="msg" id="restartmsg"></div>
@@ -379,6 +380,7 @@ function status(){
   txt('fw',s.firmware);
   var nu=notesUrl(s.firmware,s.ota.channel);$('fwn').hidden=!nu;if(nu)$('fwn').href=nu;
   upBase=s.uptime_s;upAt=Date.now();showUp();
+  txt('mem',s.heap_free===undefined?'-':Math.round(s.heap_free/1024)+' kB, largest block '+Math.round(s.heap_block/1024)+' kB');
   var t=s.time;
   txt('tsync',(t.synced?'synchronised':'not synchronised')+(t.zone?', zone '+t.zone:'')+', last sync '+(t.last_sync?t.last_sync.replace('T',' '):'never')+(t.last_offset_ms===null?'':' (offset '+t.last_offset_ms+' ms)'));
   txt('ota',(s.ota.enabled?'automatic updates on':'automatic updates off')+(/^downloading/.test(s.ota.state)?'':', '+s.ota.state)); // The download progress is shown under the buttons
@@ -721,7 +723,7 @@ function init(){
   api('POST','/update/install').then(function(r){
    if(!r.ok){setMsg(el,r.error||r.message||'Not possible',false);return}
    b.disabled=true;$('chk').disabled=true;
-   var tries=0,seenBusy=false;
+   var tries=0,seenBusy=false,done=false; // done: the download is (almost) complete, a restart follows
    (function poll(){
     fetchT('/api/status',5000).then(function(r){return r.json()}).then(function(s){
      var o=s.ota;
@@ -731,12 +733,13 @@ function init(){
      }
      if(/^failed/.test(o.state)){$('chk').disabled=false;status();setMsg(el,'Update failed: '+o.state.replace(/^failed: ?/,'')+'.',false);return}
      if(o.busy)seenBusy=true;
+     done=/verifying|reboot|downloading (9\d|100)%/.test(o.state);
      setMsg(el,'Updating: '+o.state+'...',true);
      if(++tries>=150){$('chk').disabled=false;setMsg(el,'The update is not finished; see the Logging tab.',false)}
      else setTimeout(poll,2000);
     }).catch(function(){
-     // The kit restarts after the download: keep waiting until it is back
-     setMsg(el,'The kit is restarting...',true);
+     // The kit restarts after the download; before that it can be too busy to answer
+     setMsg(el,done?'The kit is restarting...':'Waiting for the kit...',true);
      if(++tries>=150){$('chk').disabled=false;setMsg(el,'The kit did not come back; check its power and WiFi.',false)}
      else setTimeout(poll,2000);
     });
