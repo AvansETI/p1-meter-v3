@@ -1,8 +1,11 @@
-"""Builds the student build manual (Dutch and English PDF) for SmartMeter v3.1.1.
+"""Builds the build manual and the installation manual (Dutch and English PDFs) for SmartMeter v3.1.1.
 
 Usage:  python3 build_manual.py [output_dir]     (default: the parent of this directory; needs headless Chromium)
+
+Style and logo come from the web flasher (site/); the screenshots of the kit's web page from screens.py.
 """
 
+import base64
 import glob
 import math
 import os
@@ -827,7 +830,7 @@ def phone(x, title, rows):
     s = (
         R(x, 5, 180, 330, "#222", rx=24)
         + R(x + 8, 25, 164, 290, "#fff", rx=8)
-        + R(x + 8, 25, 164, 34, "#17375e")
+        + R(x + 8, 25, 164, 34, "#293d66")
         + T(x + 90, 47, title, 12, "#fff", bold=True)
     )
     y = 70
@@ -949,55 +952,274 @@ def dot(color):
 
 
 # ------------------------------------------------------------------ body
-def body():
+def screen(name, text):
+    """A screenshot of the web page (screens.py) with its explanation next to it."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "screens", name + ".png"), "rb") as f:
+        data = base64.b64encode(f.read()).decode()
+    return f'<div class="scr"><img src="data:image/png;base64,{data}" alt="{name}"><div>{text}</div></div>'
+
+
+def rows(items):
+    """Name and explanation pairs: items is a list of (name, nl, en)."""
+    return "<dl>" + "".join(f"<dt>{name}</dt><dd>{t(nl, en)}</dd>" for name, nl, en in items) + "</dl>"
+
+
+def web_chapter():
     o = []
     o.append(
-        f"<h1>{t('Bouwhandleiding P1-Smartmeter', 'P1 Smart Meter build manual')}</h1>"
-        f'<div class="sub">{t("Bouwpakket SmartMeter v3.1.1 – solderen, flashen, in gebruik nemen en de app", "SmartMeter v3.1.1 kit – soldering, flashing, commissioning and the app")}</div>'
-        f'<div class="sub small">Lectoraat Smart Energy · {t("geen voorkennis van elektronica nodig", "no knowledge of electronics needed")}</div>'
+        f"<p>{t('De kit heeft een eigen webpagina. Zet je telefoon of computer op hetzelfde netwerk en ga naar <b>http://p1-meter.local</b> of naar het IP-adres van de kit (zie je router). De pagina werkt zonder internet en is in het Engels. Bovenaan staan vijf tabbladen; op een smal scherm schuif je de rij opzij om <b>Settings</b> te zien.', 'The kit has its own web page. Connect your phone or computer to the same network and go to <b>http://p1-meter.local</b> or to the IP address of the kit (see your router). The page works without internet. It has five tabs at the top; on a narrow screen, slide the row sideways to see <b>Settings</b>.')}</p>"
+        f"<p class='cap'>{t('De schermafbeeldingen tonen voorbeeldgegevens; een nieuwere firmware kan iets afwijken.', 'The screenshots show example data; newer firmware may look slightly different.')}</p>"
     )
-    o.append(board(ALL, (), "88%"))
     o.append(
         box(
-            "info",
+            "warn",
             t(
-                "De kit leest de <b>P1-poort</b> van je slimme meter uit en stuurt de meetwaarden via wifi naar een server. In de app zie je daarna je stroom- en gasverbruik. Reken op ongeveer <b>2 tot 3 uur</b> bouwen.",
-                "The kit reads the <b>P1 port</b> of your smart meter and sends the readings over WiFi to a server. The app then shows your electricity and gas use. Allow about <b>2 to 3 hours</b> to build it.",
+                "<b>Beveiliging.</b> Zonder wachtwoord kan iedereen op je netwerk de instellingen wijzigen en een update starten; de pagina waarschuwt daar dan voor. Stel er een in bij <b>Settings → Password</b>. Ook mét wachtwoord kan iedereen op je netwerk de tabbladen Dashboard, Status, Data en Logging lezen, inclusief je EMON ID. Het verkeer is gewoon HTTP (niet versleuteld): gebruik dus geen wachtwoord dat je ergens anders gebruikt. Maak de kit nooit bereikbaar vanaf internet (geen port forwarding).",
+                "<b>Security.</b> Without a password anyone on your network can change the settings and start an update; the page then warns about this. Set one under <b>Settings → Password</b>. Even with a password, anyone on your network can read the Dashboard, Status, Data and Logging tabs, including your EMON ID. The traffic is plain HTTP (not encrypted): do not use a password you use elsewhere. Never make the kit reachable from the internet (no port forwarding).",
             ),
         )
     )
-    chapters = t(
-        [
-            "Veiligheid en gereedschap",
-            "De onderdelen herkennen",
-            "Solderen leren",
-            "De print en de regels",
-            "Opbouwen, stap voor stap",
-            "Headers op de LOLIN solderen",
-            "Eindcontrole",
-            "De LOLIN flashen",
-            "Inbedrijfname",
-            "De app (progressive web app)",
-            "Problemen oplossen",
-        ],
-        [
-            "Safety and tools",
-            "Recognising the parts",
-            "Learning to solder",
-            "The board and the rules",
-            "Assembly, step by step",
-            "Soldering the headers on the LOLIN",
-            "Final inspection",
-            "Flashing the LOLIN",
-            "Commissioning",
-            "The app (progressive web app)",
-            "Troubleshooting",
-        ],
-    )
-    o.append('<ol class="toc">' + "".join(f"<li>{c}</li>" for c in chapters) + "</ol>")
-    n = iter(f"{i}. {c}" for i, c in enumerate(chapters, 1))
 
-    # 1
+    o.append("<h3>Dashboard</h3>")
+    o.append(
+        screen(
+            "dashboard",
+            t(
+                "<p>Twee grafieken van de laatste 24 uur:</p>",
+                "<p>Two graphs of the last 24 hours:</p>",
+            )
+            + rows(
+                [
+                    ("Power (kW)", "netto vermogen. Boven de nullijn (blauw) neem je af van het net, eronder (oranje) lever je terug.", "net power. Above zero (blue) you take from the grid, below (orange) you deliver back."),
+                    ("Energy per hour (kWh)", "levering en teruglevering per uur.", "delivery and return delivery per hour."),
+                ]
+            )
+            + t(
+                "<p><b>Let op:</b> de grafieken staan alleen in het geheugen van de kit. Bij de knop <b>Restart</b> en bij een firmware-update blijven ze bewaard; na stroomuitval beginnen ze leeg. Ze vullen zich pas als de kit de tijd weet.</p>",
+                "<p><b>Note:</b> the graphs exist only in the memory of the kit. They survive the <b>Restart</b> button and a firmware update; after a power failure they start empty. They only fill once the kit knows the time.</p>",
+            ),
+        )
+    )
+
+    o.append("<h3>Status</h3>")
+    o.append(
+        screen(
+            "status-device",
+            rows(
+                [
+                    ("Emon ID", "de sleutel voor de app; <b>Copy</b> kopieert hem (lukt dat niet, selecteer de tekst dan zelf).", "the key for the app; <b>Copy</b> copies it (if that fails, select the text yourself)."),
+                    ("Firmware, Uptime, Free memory", "versie (met link naar de wijzigingen), tijd sinds de laatste start en vrij werkgeheugen.", "version (with a link to the changes), time since the last start and free memory."),
+                    ("Restart", "herstart de kit, na een bevestiging. Ongeveer een halve minuut worden geen meetgegevens verstuurd.", "restarts the kit after a confirmation. No meter data is sent for about half a minute."),
+                    ("Network", "wifi-netwerk met signaalsterkte (dBm: -50 is sterk, -80 is zwak), zendvermogen, gateway en DNS. Na een wisseling van netwerk staat hier of dat gelukt is.", "WiFi network with signal strength (dBm: -50 is strong, -80 is weak), transmit power, gateway and DNS. After a change of network it shows whether that worked."),
+                    ("MQTT", "de verbinding met de server: versleuteling, afleveringsgarantie (QoS), tijd tot het volgende bericht, wachtende berichten en per server de toestand. <b>Reconnect</b> verbindt opnieuw.", "the connection with the server: encryption, delivery guarantee (QoS), time to the next message, waiting messages and the state per server. <b>Reconnect</b> connects again."),
+                ]
+            )
+            + t(
+                "<p><b>‘certificate not verified’</b> betekent: wel versleuteld, maar de server is niet gecontroleerd. <b>‘Waiting for time synchronisation’</b>: met TLS verstuurt de kit niets voordat hij de tijd weet.</p>",
+                "<p><b>‘certificate not verified’</b> means: encrypted, but the server is not checked. <b>‘Waiting for time synchronisation’</b>: with TLS the kit sends nothing before it knows the time.</p>",
+            ),
+        )
+    )
+    o.append(
+        screen(
+            "status-meter",
+            rows(
+                [
+                    ("Meter data", "tijd van het laatste telegram, merk en type van de meter, aantal telegrammen, CRC-fouten en DSMR-versie. De knop <b>Check for meter</b> verschijnt alleen als er geen meter gevonden is; hij probeert 115200 en 9600 baud.", "time of the last telegram, make and type of the meter, number of telegrams, CRC errors and DSMR version. The button <b>Check for meter</b> only appears when no meter is found; it tries 115200 and 9600 baud."),
+                    ("TCP Listen Server", "poort en wie er verbonden is (zie Settings → TCP data port).", "port and who is connected (see Settings → TCP data port)."),
+                    ("Time", "tijd van de kit (Nederlandse tijd) en de laatste synchronisatie. <b>Sync time now</b> haalt de tijd opnieuw op.", "time of the kit (Dutch time) and the last synchronisation. <b>Sync time now</b> fetches the time again."),
+                    ("Updates", "zoeken en installeren van firmware. <b>Check for update now</b> kijkt in het gekozen kanaal; <b>Install update</b> wordt pas actief als er een nieuwe versie is. De kit herstart na het downloaden: haal intussen de stroom er niet af.", "searching and installing firmware. <b>Check for update now</b> looks in the chosen channel; <b>Install update</b> only becomes active when there is a new version. The kit restarts after the download: do not remove power meanwhile."),
+                ]
+            )
+            + t(
+                "<p>Een enkele CRC-fout is normaal. Veel fouten wijzen op een slechte kabel of verbinding.</p>",
+                "<p>An occasional CRC error is normal. Many errors point to a bad cable or connection.</p>",
+            ),
+        )
+    )
+
+    o.append(f"<h3>{t('Data en Logging', 'Data and Logging')}</h3>")
+    o.append(
+        screen(
+            "data",
+            t(
+                "<p><b>Data</b> toont de waarden uit het laatste telegram: vermogen en de tellerstanden per tarief. Onderaan staat een link naar dezelfde gegevens als JSON (<code>/data</code>), bijvoorbeeld voor je eigen domotica.</p><p>Een streepje betekent: nog niet ontvangen. Oude meters melden geen DSMR-versie.</p>",
+                "<p><b>Data</b> shows the values of the last telegram: power and the meter readings per tariff. At the bottom is a link to the same data as JSON (<code>/data</code>), for example for your own home automation.</p><p>A dash means: not received yet. Old meters do not report a DSMR version.</p>",
+            ),
+        )
+    )
+    o.append(
+        screen(
+            "logging",
+            t(
+                "<p><b>Logging</b> is het logboek van de kit, nieuwste bovenaan. Kies met de lijst vanaf welk niveau je wilt zien (debug, info, warning, error). <b>Download</b> bewaart wat je ziet als <code>kit-log.json</code>: stuur dat mee als je om hulp vraagt. Er staan geen wachtwoorden in.</p><p><b>Let op:</b> het logboek is klein (20 regels) en is weg na een herstart. Download het dus eerst, en herstart daarna pas.</p>",
+                "<p><b>Logging</b> is the event log of the kit, newest first. Choose in the list from which level you want to see events (debug, info, warning, error). <b>Download</b> saves what you see as <code>kit-log.json</code>: send it along when you ask for help. It contains no passwords.</p><p><b>Note:</b> the log is small (20 lines) and is lost after a restart. So download it first, and restart after that.</p>",
+            ),
+        )
+    )
+
+    o.append("<h3>Settings</h3>")
+    o.append(
+        f"<p>{t('Is er een wachtwoord ingesteld, dan log je hier eerst in (ook nodig voor de knoppen op Status). Na 15 minuten niets doen moet je opnieuw inloggen. Na 5 foute pogingen moet je steeds langer wachten. Elk blok heeft een eigen <b>Save</b>-knop, die pas actief wordt als je iets wijzigt. Wijzigingen gelden direct, zonder herstart.', 'If a password is set, you log in here first (also needed for the buttons on Status). After 15 minutes of inactivity you have to log in again. After 5 wrong attempts you have to wait longer and longer. Each block has its own <b>Save</b> button, which only becomes active when you change something. Changes apply at once, without a restart.')}</p>"
+    )
+    o.append(
+        screen(
+            "set-wifi",
+            "<h4>WiFi</h4>"
+            + rows(
+                [
+                    ("SSID, Scan", "typ de netwerknaam of tik <b>Scan</b> en kies uit de lijst (met signaalsterkte en slotje). Een verborgen netwerk typ je zelf. Tijdens het zoeken kan de verbinding een paar seconden haperen. Alleen 2,4 GHz.", "type the network name or tap <b>Scan</b> and pick from the list (with signal strength and lock). Type a hidden network yourself. During the scan the connection may stall for a few seconds. 2.4 GHz only."),
+                    ("Save WiFi", "de kit probeert het nieuwe netwerk 20 seconden. Lukt het niet, dan gaat hij terug naar het oude. Ga daarna zelf ook naar het nieuwe netwerk en open http://p1-meter.local.", "the kit tries the new network for 20 seconds. If that fails, it goes back to the old one. Then join the new network yourself and open http://p1-meter.local."),
+                    ("Adapt TX power to signal", "aan (standaard): de kit kiest zelf het zendvermogen, weinig bij een sterk signaal, veel bij een zwak signaal (2 tot 20 dBm). De lijst is dan grijs en toont de huidige stand.", "on (default): the kit chooses the transmit power itself, little with a strong signal, much with a weak one (2 to 20 dBm). The list is then grey and shows the current level."),
+                    ("TX power", "bij uit: vast vermogen. Na een mislukte verbinding gebruikt de kit 10 minuten 11 dBm.", "when off: fixed power. After a failed connection the kit uses 11 dBm for 10 minutes."),
+                ]
+            ),
+        )
+    )
+    o.append(
+        box(
+            "warn",
+            t(
+                "<b>Zendvermogen en stroom.</b> De P1-poort levert weinig stroom (DSMR 5: 250 mA, DSMR 4: 100 mA). <b>Vanaf 16,5 dBm: sluit een externe USB-adapter aan.</b> Valt de spanning weg (brown-out), dan verlaagt de kit zijn maximum met één stap (niet onder 8,5 dBm). Dat gebeurt ook als de stroom uitvalt, of je de stekker eruit trekt, binnen 5 minuten nadat hij boven 11 dBm is gegaan. De pagina meldt dan ‘The power is limited to … dBm after a power problem’. Los eerst de voeding op en klik dan <b>Save TX power</b> om de grens op te heffen. Na een brown-out zoekt de kit ook 24 uur niet zelf naar updates.",
+                "<b>Transmit power and supply.</b> The P1 port delivers little current (DSMR 5: 250 mA, DSMR 4: 100 mA). <b>From 16.5 dBm: connect an external USB adapter.</b> When the voltage drops (brown-out), the kit lowers its maximum by one step (not below 8.5 dBm). This also happens when the power fails, or you pull the plug, within 5 minutes after it went above 11 dBm. The page then says ‘The power is limited to … dBm after a power problem’. Fix the supply first, then click <b>Save TX power</b> to lift the limit. After a brown-out the kit also does not look for updates by itself for 24 hours.",
+            ),
+        )
+    )
+    o.append(
+        screen(
+            "set-network",
+            "<h4>Network</h4>"
+            + rows(
+                [
+                    ("Device name", "de naam op je netwerk (standaard p1-meter, dus http://p1-meter.local). Heb je twee kits, geef ze dan verschillende namen.", "the name on your network (default p1-meter, so http://p1-meter.local). With two kits, give them different names."),
+                    ("IP address", "DHCP (standaard, de router kiest) of een vast adres met subnetmasker, gateway en DNS.", "DHCP (default, the router chooses) or a fixed address with subnet mask, gateway and DNS."),
+                    ("DNS servers", "bij DHCP leeg laten. Publieke DNS-servers kennen de namen in je eigen netwerk niet.", "leave empty with DHCP. Public DNS servers do not know the names in your own network."),
+                ]
+            )
+            + t(
+                "<p><b>Bevestigen!</b> Na een ander adres (DHCP/vast, IP, masker of gateway) verschijnt een venster met een aftelklok. Open de kit binnen <b>2 minuten</b> op het nieuwe adres en klik <b>Keep these settings</b>. Doe je niets, of herstart de kit intussen, dan komen de oude instellingen terug. Zo sluit je jezelf niet buiten. Kies een vast adres buiten het DHCP-bereik van je router: een dubbel adres merkt de kit niet altijd.</p>",
+                "<p><b>Confirm!</b> After a change of address (DHCP/fixed, IP, mask or gateway) a pop-up with a countdown appears. Open the kit on the new address within <b>2 minutes</b> and click <b>Keep these settings</b>. If you do nothing, or the kit restarts meanwhile, the old settings come back. This way you cannot lock yourself out. Choose a fixed address outside the DHCP range of your router: the kit cannot always detect a duplicate address.</p>",
+            ),
+        )
+    )
+    o.append(
+        screen(
+            "set-mqtt",
+            "<h4>MQTT</h4>"
+            + t(
+                "<p>De server die je meetgegevens ontvangt. <b>Voor de app hoef je hier niets te wijzigen:</b> verkeerde gegevens betekenen ‘geen recente data’ in de app.</p>",
+                "<p>The server that receives your meter data. <b>For the app you do not need to change anything here:</b> wrong values mean ‘no recent data’ in the app.</p>",
+            )
+            + rows(
+                [
+                    ("Host, Port, User, Password", "adres en login. Een leeg wachtwoordveld laat het bewaarde wachtwoord staan.", "address and login. An empty password field keeps the stored password."),
+                    ("Encrypt (TLS)", "versleutelde verbinding (standaard aan, poort 8883). De kit heeft dan eerst de tijd van internet nodig. Alleen certificaten van Let's Encrypt worden gecontroleerd goedgekeurd.", "encrypted connection (default on, port 8883). The kit then needs the time from the internet first. Only Let's Encrypt certificates pass the check."),
+                    ("Fall back to plain MQTT", "na 3 mislukte pogingen toch onversleuteld, op de <b>Plain port</b> (1883). Je gegevens en wachtwoord zijn dan leesbaar onderweg. Zet uit als je dat niet wilt.", "after 3 failed attempts unencrypted after all, on the <b>Plain port</b> (1883). Your data and password can then be read on the way. Switch off if you do not want that."),
+                    ("Delivery", "<i>At least once</i> bewaart ongeveer 10 minuten telegrammen als de server weg is (niet na stroomuitval). <i>At most once</i> gooit ze weg.", "<i>At least once</i> keeps about 10 minutes of telegrams while the server is away (not through a power failure). <i>At most once</i> drops them."),
+                    ("Secondary server", "optionele reserveserver; <b>Remove secondary</b> haalt hem weg.", "optional backup server; <b>Remove secondary</b> removes it."),
+                ]
+            ),
+        )
+    )
+    o.append(
+        screen(
+            "set-p1",
+            "<h4>P1 port</h4>"
+            + rows(
+                [
+                    ("Baud rate", "<i>Not set</i>: de kit zoekt zelf. 115200 voor DSMR 4 en 5, 9600 voor DSMR 2 en 3.", "<i>Not set</i>: the kit searches itself. 115200 for DSMR 4 and 5, 9600 for DSMR 2 and 3."),
+                ]
+            )
+            + "<h4>Remote log</h4>"
+            + t(
+                "<p>Vanaf welk niveau logregels ook naar de server gaan, voor hulp op afstand. Wachtwoorden, de wifi-naam en IP-adressen gaan niet mee. Zet <i>info</i> of <i>debug</i> alleen tijdelijk aan.</p>",
+                "<p>From which level log lines are also sent to the server, for remote support. Passwords, the WiFi name and IP addresses are not sent. Use <i>info</i> or <i>debug</i> only temporarily.</p>",
+            )
+            + "<h4>TCP data port</h4>"
+            + t(
+                "<p>Programma’s op je netwerk kunnen op deze poort (standaard 3141) elk telegram meelezen, bijvoorbeeld domotica. <b>Let op:</b> dit is het volledige telegram, inclusief de meternummers, zonder wachtwoord. Naar de server gaan die nummers niet; daar gaan ook gemiddelden over 20 seconden van vermogen, spanning en stroom heen.</p>",
+                "<p>Programs on your network can read every telegram on this port (default 3141), for example home automation. <b>Note:</b> this is the full telegram, including the meter identifiers, without a password. The server does not get those identifiers, and it gets 20 second averages of power, voltage and current.</p>",
+            ),
+        )
+    )
+    o.append(
+        screen(
+            "set-update",
+            "<h4>Automatic updates</h4>"
+            + rows(
+                [
+                    ("Automatic updates", "aan (standaard): de kit zoekt bij het starten en daarna ongeveer eens per dag, installeert zelf en herstart. Mislukt de nieuwe versie, dan gaat hij terug naar de vorige.", "on (default): the kit looks at start-up and then about once a day, installs by itself and restarts. If the new version fails, it goes back to the previous one."),
+                    ("Release channel", "<i>stable</i>: geteste versies (aanbevolen). <i>beta</i>: testversies; die kunnen stoppen met werken, waarna je de kit via USB opnieuw moet flashen. Van een beta terug naar stable kan met de knop <b>Go back to …</b> op Status.", "<i>stable</i>: tested versions (recommended). <i>beta</i>: test versions; they may stop working, after which you have to flash the kit again over USB. From a beta you can go back to stable with the button <b>Go back to …</b> on Status."),
+                ]
+            )
+            + "<h4>Password</h4>"
+            + t(
+                "<p>8 tot 64 tekens; hier stel je het in, wijzig je het of haal je het weg. <b>Wachtwoord vergeten?</b> Dan helpt alleen een fabrieksreset.</p>",
+                "<p>8 to 64 characters; set, change or remove it here. <b>Forgot the password?</b> Then only a factory reset helps.</p>",
+            ),
+        )
+    )
+    o.append(f"<h3>{t('Fabrieksreset', 'Factory reset')}</h3>")
+    o.append(
+        box(
+            "warn",
+            t(
+                "Houd <b>terwijl de kit al aan staat</b> de knop <b>9</b> 5 seconden ingedrukt. Alles wordt gewist: wifi, apparaatnaam en vast adres, MQTT, wachtwoord, update-instellingen en zendvermogen. De kit opent daarna weer het netwerk <b>MNEXT EMON Config</b>. Je EMON ID blijft hetzelfde. <b>Houd knop 9 niet ingedrukt terwijl je de stroom aansluit</b>: dan start de kit in de flashstand en doet hij niets. Haal de stroom eraf en sluit hem opnieuw aan.",
+                "Hold button <b>9</b> for 5 seconds <b>while the kit is already running</b>. Everything is erased: WiFi, device name and fixed address, MQTT, password, update settings and transmit power. The kit then opens the network <b>MNEXT EMON Config</b> again. Your EMON ID stays the same. <b>Do not hold button 9 while connecting power</b>: the kit then starts in flashing mode and does nothing. Remove power and connect it again.",
+            ),
+        )
+    )
+    return "".join(o)
+
+
+MANUALS = {
+    # kind: (file name nl, file name en)
+    "build": ("smartmeter-v3.1.1-bouwhandleiding-nl", "smartmeter-v3.1.1-build-manual-en"),
+    "install": ("smartmeter-v3.1.1-installatiehandleiding-nl", "smartmeter-v3.1.1-installation-manual-en"),
+}
+
+
+def title(kind):
+    if kind == "build":
+        return t("Bouwhandleiding P1-Smartmeter", "P1 Smart Meter build manual")
+    return t("Installatiehandleiding P1-Smartmeter", "P1 Smart Meter installation manual")
+
+
+def asset(path, mime):
+    """A file of the web flasher site (logo, font, photo) as a data URI, so both look the same."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../site", path), "rb") as f:
+        return f"data:{mime};base64," + base64.b64encode(f.read()).decode()
+
+
+def cover(kind):
+    sub = (
+        t("Bouwpakket SmartMeter v3.1.1: de onderdelen, solderen en opbouwen", "SmartMeter v3.1.1 kit: the parts, soldering and assembly")
+        if kind == "build"
+        else t("SmartMeter v3.1.1: flashen, instellen, de webpagina van de kit en de app", "SmartMeter v3.1.1: flashing, setting up, the kit's web page and the app")
+    )
+    return (
+        f'<div class="topbar">github.com/AvansETI/p1-meter-v3</div>'
+        f'<div class="brand"><img src="{asset("brand/mnext-logo.svg", "image/svg+xml")}" alt="MNEXT"></div>'
+        f'<div class="hero" style="background-image:url({asset("brand/hero.jpg", "image/jpeg")})"></div>'
+        f'<div class="band"><h1>{title(kind)}</h1><p>{sub}</p></div>'
+    )
+
+
+def closing():
+    return (
+        '<div class="closing"><div class="cols">'
+        f'<img class="logo" src="{asset("brand/mnext-logo.svg", "image/svg+xml")}" alt="MNEXT">'
+        f'<div><b>{t("Bezoekadres Breda", "Visiting address Breda")}</b><br>Lovensdijkstraat 63<br>4818 AJ Breda</div>'
+        f'<div><b>{t("Bezoekadres Middelburg", "Visiting address Middelburg")}</b><br>Het Groene Woud 1-3<br>4331 NB Middelburg</div>'
+        f'<div><b>Contact</b><br>+31885258174<br>info@mnext.nl<br>www.mnext.nl</div></div>'
+        f'<div class="powered"><span>Copyright © 2026 MNEXT</span><span>Powered by</span>'
+        f'<img src="{asset("brand/avans-wit.png", "image/png")}" alt="Avans Hogeschool">'
+        f'<img src="{asset("brand/hz-wit.png", "image/png")}" alt="HZ University of Applied Sciences"></div>'
+        f'<p class="small">{t("Foto: chuttersnap op Unsplash. Lettertype: Nunito (SIL Open Font License 1.1).", "Photo: chuttersnap on Unsplash. Font: Nunito (SIL Open Font License 1.1).")}</p></div>'
+    )
+
+
+def ch_safety(o, n):
     o.append(h1(next(n)))
     o.append(
         box(
@@ -1030,7 +1252,8 @@ def body():
     )
     o.append(fig_tools())
 
-    # 2
+
+def ch_parts(o, n):
     o.append(h1(next(n)))
     o.append(
         f"<p>{t('Leg alle onderdelen op een vel papier en vink ze af. <b>Ref</b> is de naam die ook op de print staat.', 'Put all parts on a sheet of paper and tick them off. <b>Ref</b> is the name that is also printed on the board.')}</p>"
@@ -1167,7 +1390,8 @@ def body():
         )
     )
 
-    # 3
+
+def ch_solder(o, n):
     o.append(h1(next(n)))
     o.append(
         f"<p>{t('Solderen is twee metalen met vloeibaar tin aan elkaar vastmaken. De kunst: <b>verwarm de verbinding, niet het tin</b>.', 'Soldering joins two metals with molten tin. The trick: <b>heat the joint, not the solder</b>.')}</p>"
@@ -1280,7 +1504,8 @@ def body():
         f"<h3>{t('Pootjes afknippen: vlak boven de kegel', 'Cut the legs: just above the cone')}</h3>{fig_cut()}"
     )
 
-    # 4
+
+def ch_rules(o, n):
     o.append(h1(next(n)))
     o.append(
         f"<p>{t('Onderdelen komen aan de <b>bovenkant</b> (waar de witte omtrekken en namen staan). Solderen doe je aan de <b>onderkant</b>. Alleen bij de headers op de LOLIN is het anders. In de tekeningen kijk je op de bovenkant, met de RJ12-bussen boven.', 'Parts go on the <b>top</b> (with the white outlines and names). You solder on the <b>bottom</b>. Only the headers on the LOLIN are different. The drawings look at the top side, with the RJ12 sockets up.')}</p>"
@@ -1308,7 +1533,8 @@ def body():
         f"<h3>{t('Drie onderdelen met een richting', 'Parts with a direction')}</h3>{fig_polarity()}"
     )
 
-    # 5
+
+def ch_assembly(o, n):
     o.append(h1(next(n)))
     o.append(
         f"<p>{t('Het gele streepjeskader geeft aan wat je in die stap plaatst. Vaag getekende onderdelen zitten er al.', 'The yellow dashed frame shows what you place in that step. Faded parts are already mounted.')}</p>"
@@ -1500,7 +1726,8 @@ def body():
         ),
     )
 
-    # 6
+
+def ch_headers(o, n):
     o.append(h1(next(n)))
     o.append(
         f"<p>{t('De LOLIN wordt zonder pinnen geleverd. Gebruik de hoofdprint als mal, dan staan de pinnen vanzelf recht. <b>De kit mag niet aan stroom zitten.</b>', 'The LOLIN comes without pins soldered. Use the main board as a jig, so the pins are straight automatically. <b>The kit must not be powered.</b>')}</p>"
@@ -1532,7 +1759,8 @@ def body():
         f'<div class="center">{svg(270, 190, lolin(18, 6, 1.0), "45%")}<div class="cap">{t("Bovenaanzicht van de LOLIN C3 Mini (vereenvoudigd)", "Top view of the LOLIN C3 Mini (simplified)")}</div></div>'
     )
 
-    # 7
+
+def ch_inspection(o, n):
     o.append(h1(next(n)))
     o.append(
         f"<p>{t('Doe dit <b>zonder LOLIN en zonder stroom</b>, vóór je iets aansluit.', 'Do this <b>without the LOLIN and without power</b>, before you connect anything.')}</p>"
@@ -1609,7 +1837,8 @@ def body():
         )
     )
 
-    # 8
+
+def ch_flashing(o, n):
     o.append(h1(next(n)))
     o.append(
         f"<p>{t('Flashen is het programma (de firmware) op de LOLIN zetten. Dat gaat in de browser; je hoeft niets te installeren. De LOLIN zit hierbij <b>los</b> (niet op de print).', 'Flashing means putting the program (firmware) onto the LOLIN. It works in the browser; nothing needs to be installed. The LOLIN is <b>loose</b> (not on the board) while you do this.')}</p>"
@@ -1617,7 +1846,7 @@ def body():
     s = (
         R(20, 30, 200, 130, "#adb5bd", "#333", 2, 8)
         + R(32, 42, 176, 106, "#fff")
-        + R(32, 42, 176, 22, "#17375e")
+        + R(32, 42, 176, 22, "#293d66")
         + T(120, 58, "Chrome / Edge", 12, "#fff")
         + R(60, 90, 120, 30, "#d9480f", rx=6)
         + T(120, 110, "Install", 14, "#fff", bold=True)
@@ -1669,9 +1898,10 @@ def body():
     o.append(
         f"<h3>{t('De LOLIN op de print zetten', 'Putting the LOLIN on the board')}</h3><p>{t('Haal de USB-kabel los. Zet de LOLIN in de female headers met de <b>USB-C-stekker links</b>, aan de rand van de print. Alle 16 pinnen moeten in een gaatje zitten, niets ernaast. Duw recht omlaag. Je bouwpakket is klaar!', 'Unplug the USB cable. Put the LOLIN into the female headers with the <b>USB-C connector on the left</b>, at the edge of the board. All 16 pins must be in a hole, none beside it. Push straight down. Your kit is finished!')}</p>"
     )
-    o.append(board(ALL, (), "65%", lolin(X(99.1), Y(50.2), 34.3 * S / 240)))
+    o.append(board(ALL, (), "45%", lolin(X(99.1), Y(50.2), 34.3 * S / 240)))
 
-    # 9
+
+def ch_commissioning(o, n):
     o.append(h1(next(n)))
     o.append(
         f"<h3>{t('A. Stroom geven en de led lezen', 'A. Powering up and reading the LED')}</h3>"
@@ -1790,13 +2020,19 @@ def body():
         box(
             "info",
             t(
-                "<b>Opnieuw beginnen (fabrieksinstellingen):</b> houd terwijl de kit aan staat de knop <b>9</b> 5 seconden ingedrukt. Wifi, instellingen en wachtwoord worden gewist. Gebruik een niet-geleidend staafje als de kit in een behuizing zit.",
-                "<b>Start over (factory reset):</b> while the kit is powered, hold button <b>9</b> for 5 seconds. WiFi, settings and password are erased. Use a non-conductive stick if the kit is in an enclosure.",
+                "<b>Opnieuw beginnen (fabrieksinstellingen):</b> houd terwijl de kit aan staat de knop <b>9</b> 5 seconden ingedrukt. Wifi, instellingen en wachtwoord worden gewist (zie het volgende hoofdstuk). Gebruik een niet-geleidend staafje als de kit in een behuizing zit.",
+                "<b>Start over (factory reset):</b> while the kit is powered, hold button <b>9</b> for 5 seconds. WiFi, settings and password are erased (see the next chapter). Use a non-conductive stick if the kit is in an enclosure.",
             ),
         )
     )
 
-    # 10
+
+def ch_web(o, n):
+    o.append(h1(next(n)))
+    o.append(web_chapter())
+
+
+def ch_app(o, n):
     o.append(h1(next(n)))
     o.append(
         f"<p>{t('De app <b>Energiemeter</b> is een <i>progressive web app</i>: een website die je als app kunt installeren. Geen appwinkel en geen account.', 'The <b>Energy meter</b> app is a <i>progressive web app</i>: a website that you can install as an app. No app store and no account.')}</p>"
@@ -1902,12 +2138,9 @@ def body():
         )
     )
 
-    # 11
-    o.append(h1(next(n)))
-    o.append(
-        table(
-            t(["Probleem", "Controleer"], ["Problem", "Check"]),
-            [
+
+def trouble_rows():
+    return [
                 [
                     t("Led blijft uit", "LED stays off"),
                     t(
@@ -1947,44 +2180,132 @@ def body():
                     ),
                 ],
                 [
+                    t("p1-meter.local opent niet", "p1-meter.local does not open"),
+                    t(
+                        "Zelfde netwerk (geen gastnetwerk, mobiele data uit)? Gebruik anders het IP-adres uit je router.",
+                        "Same network (no guest network, mobile data off)? Otherwise use the IP address from your router.",
+                    ),
+                ],
+                [
+                    t("Wachtwoord van de pagina vergeten", "Password of the page forgotten"),
+                    t("Fabrieksreset: knop 9 5 seconden, terwijl de kit aan staat.", "Factory reset: button 9 for 5 seconds while the kit is running."),
+                ],
+                [
+                    t("Zendvermogen ‘limited’", "Transmit power ‘limited’"),
+                    t(
+                        "De voeding was te zwak: sluit een USB-adapter aan en klik <b>Save TX power</b>.",
+                        "The supply was too weak: connect a USB adapter and click <b>Save TX power</b>.",
+                    ),
+                ],
+                [
                     t("App: ‘geen recente data’", "App: ‘no recent data’"),
                     t(
                         "Heeft de kit stroom en wifi? Rode flitsen = geen server. Haal de stroom even los.",
                         "Does the kit have power and WiFi? Red flashes = no server. Unplug it briefly.",
                     ),
                 ],
-            ],
+    ]
+
+
+def ch_trouble(o, n, rows):
+    o.append(h1(next(n)))
+    o.append(table(t(["Probleem", "Controleer"], ["Problem", "Check"]), rows))
+
+
+def body(kind):
+    o = [cover(kind)]
+    rows = trouble_rows()
+    if kind == "build":
+        o.append(
+            box(
+                "info",
+                t(
+                    "De kit leest de <b>P1-poort</b> van je slimme meter uit en stuurt de meetwaarden via wifi naar een server. Reken op ongeveer <b>2 tot 3 uur</b> bouwen; voorkennis van elektronica is niet nodig. Is de kit klaar, ga dan verder met de <b>Installatiehandleiding</b>.",
+                    "The kit reads the <b>P1 port</b> of your smart meter and sends the readings over WiFi to a server. Allow about <b>2 to 3 hours</b> to build it; no knowledge of electronics is needed. When the kit is built, continue with the <b>Installation manual</b>.",
+                ),
+            )
         )
-    )
+        chapters = t(
+            ["Veiligheid en gereedschap", "De onderdelen herkennen", "Solderen leren", "De print en de regels", "Opbouwen, stap voor stap", "Headers op de LOLIN solderen", "Eindcontrole", "Problemen oplossen"],
+            ["Safety and tools", "Recognising the parts", "Learning to solder", "The board and the rules", "Assembly, step by step", "Soldering the headers on the LOLIN", "Final inspection", "Troubleshooting"],
+        )
+        steps = [ch_safety, ch_parts, ch_solder, ch_rules, ch_assembly, ch_headers, ch_inspection]
+        rows = rows[:3]
+    else:
+        o.append(
+            box(
+                "info",
+                t(
+                    "<b>Nodig:</b> de gebouwde kit (zie de Bouwhandleiding), een computer met Chrome of Edge, een USB-C-<b>datakabel</b>, een USB-adapter, een wifi-netwerk van 2,4 GHz en een slimme meter met P1-poort. De kit werkt op 5 volt: <b>open nooit de meterkast of de meter</b>.",
+                    "<b>You need:</b> the built kit (see the Build manual), a computer with Chrome or Edge, a USB-C <b>data</b> cable, a USB adapter, a 2.4 GHz WiFi network and a smart meter with a P1 port. The kit runs on 5 volts: <b>never open the fuse box or the meter</b>.",
+                ),
+            )
+        )
+        chapters = t(
+            ["De LOLIN flashen", "Inbedrijfname", "De webpagina van de kit", "De app (progressive web app)", "Problemen oplossen"],
+            ["Flashing the LOLIN", "Commissioning", "The kit's web page", "The app (progressive web app)", "Troubleshooting"],
+        )
+        steps = [ch_flashing, ch_commissioning, ch_web, ch_app]
+        rows = rows[2:]
+    o.append('<ol class="toc">' + "".join(f"<li>{c}</li>" for c in chapters) + "</ol>")
+    n = iter(f"{i}. {c}" for i, c in enumerate(chapters, 1))
+    for step_ in steps:
+        step_(o, n)
+    if kind == "build":
+        o.append(
+            box(
+                "info",
+                t(
+                    "<b>Klaar met solderen?</b> Ga verder met de <b>Installatiehandleiding</b>. Zet de LOLIN nog niet op de print: eerst flashen.",
+                    "<b>Done soldering?</b> Continue with the <b>Installation manual</b>. Do not put the LOLIN on the board yet: flash it first.",
+                ),
+            )
+        )
+    ch_trouble(o, n, rows)
     o.append(
         f"<p class='small'>{t('Meer techniek (schema, onderdelenlijst, metingen): het hardwaredocument van de SmartMeter v3.1.1 op https://github.com/AvansETI/p1-meter-v3', 'More technical details (schematic, parts list, measurements): the SmartMeter v3.1.1 hardware document at https://github.com/AvansETI/p1-meter-v3')}</p>"
     )
+    o.append(closing())
     return "".join(o)
 
-
 CSS = """
-@page { size: A4; margin: 15mm 14mm; @bottom-right { content: counter(page); font-size: 8pt; color: #777; } }
-body { font-family: 'DejaVu Sans', Arial, sans-serif; font-size: 10pt; line-height: 1.42; color: #1c1c1c; margin: 0; }
-h1 { font-size: 22pt; color: #17375e; margin: 0; } .sub { color: #3d5a80; font-size: 11.5pt; } .small { font-size: 8.5pt; }
-h2.chapter { page-break-before: always; font-size: 15pt; color: #fff; background: #17375e; padding: 5px 10px; border-radius: 4px; }
-h3 { font-size: 11.5pt; color: #17375e; margin: 12px 0 5px; page-break-after: avoid; }
+@font-face { font-family: "Nunito"; src: url(FONT) format("woff2"); font-weight: 200 1000; }
+@page { size: A4; margin: 15mm 14mm; @bottom-left { content: "MNEXT · TITLE"; font: 8pt 'Nunito', sans-serif; color: #047563; } @bottom-right { content: counter(page); font: 8pt 'Nunito', sans-serif; color: #293d66; } }
+body { font-family: 'Nunito', 'DejaVu Sans', sans-serif; font-size: 10.5pt; line-height: 1.45; color: #222c3b; margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.topbar { background: #222c3b; color: #fff; font-size: 9pt; padding: 5px 12px; }
+.brand { padding: 5mm 0 4mm; } .brand img { height: 19mm; display: block; }
+.hero { height: 36mm; background: #293d66 center / cover no-repeat; }
+.band { background: #047563; color: #fff; padding: 7mm 8mm 8mm; margin-bottom: 5mm; }
+.band h1 { font-size: 27pt; font-weight: 300; line-height: 1.15; margin: 0 0 3mm; } .band p { font-size: 13pt; font-weight: 300; margin: 0; }
+.small { font-size: 8.5pt; }
+h2.chapter { page-break-before: always; font-size: 19pt; font-weight: 300; color: #fff; background: #047563; padding: 7px 14px; margin: 0 0 4mm; }
+h3 { font-size: 13pt; font-weight: 700; color: #293d66; margin: 13px 0 5px; page-break-after: avoid; }
+a { color: #047563; }
 svg { display: block; margin: 6px auto; page-break-inside: avoid; }
 ul, ol { padding-left: 20px; } li { margin-bottom: 4px; page-break-inside: avoid; }
-.toc { columns: 2; }
-.box { border-radius: 5px; padding: 7px 11px; margin: 8px 0; page-break-inside: avoid; }
-.info { background: #e7f0fb; border-left: 5px solid #1c63d6; } .warn { background: #fff0e6; border-left: 5px solid #d9480f; }
+.toc { font-size: 12pt; color: #293d66; columns: 2; } .toc li::marker { color: #047563; font-weight: 700; }
+.box { border-radius: 10px; padding: 8px 13px; margin: 8px 0; page-break-inside: avoid; }
+.info { background: #eff3f2; border-left: 5px solid #1cab7d; } .warn { background: #fff3cd; color: #5c4400; border-left: 5px solid #e0a800; }
 .grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
-.card { border: 1px solid #c9d2df; border-radius: 6px; padding: 5px 9px 8px; font-size: 8.8pt; page-break-inside: avoid; }
-.card svg { height: 88px !important; margin: 0 auto 3px; }
-.four { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; page-break-inside: avoid; font-size: 9pt; } .four svg { width: 70% !important; }
-.step { page-break-inside: avoid; border-bottom: 1px solid #c9d2df; margin-bottom: 8px; }
+.card { border: 1px solid #d5dedb; border-radius: 8px; padding: 5px 9px 8px; font-size: 9pt; page-break-inside: avoid; }
+.card svg { height: 76px !important; margin: 0 auto 3px; }
+.four { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; page-break-inside: avoid; font-size: 9.5pt; } .four svg { width: 70% !important; }
+.step { page-break-inside: avoid; border-bottom: 1px solid #d5dedb; margin-bottom: 8px; }
 .check { margin: 4px 0 10px; }
-table { border-collapse: collapse; width: 100%; margin: 6px 0; font-size: 9pt; page-break-inside: avoid; }
-th { background: #e8eef7; text-align: left; } th, td { border: 1px solid #c9d2df; padding: 4px 7px; vertical-align: top; }
+.scr { display: grid; grid-template-columns: 56mm 1fr; gap: 5mm; align-items: start; margin: 8px 0; page-break-inside: avoid; font-size: 9.3pt; }
+.scr img { width: 100%; border: 1px solid #d5dedb; border-radius: 8px; }
+.scr p { margin: 0 0 6px; } h4 { margin: 0 0 3px; font-size: 11pt; color: #047563; }
+dl { margin: 0 0 8px; } dt { font-weight: 700; color: #293d66; } dd { margin: 0 0 4px; }
+table { border-collapse: collapse; width: 100%; margin: 6px 0; font-size: 9.5pt; page-break-inside: avoid; }
+th { background: #eff3f2; color: #293d66; text-align: left; } th, td { border: 1px solid #d5dedb; padding: 4px 7px; vertical-align: top; }
 .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 1px solid #888; margin-right: 6px; }
-.cap { font-size: 8.4pt; color: #555; } .center { text-align: center; }
-.write { font-size: 14pt; border: 2px dashed #17375e; padding: 10px; text-align: center; margin: 8px 0; page-break-inside: avoid; }
-code { white-space: nowrap; font-family: 'DejaVu Sans Mono', monospace; font-size: 8.8pt; background: #f1f3f6; }
+.cap { font-size: 8.6pt; color: #555; } .center { text-align: center; }
+.write { font-size: 14pt; border: 2px dashed #047563; border-radius: 10px; padding: 10px; text-align: center; margin: 8px 0; page-break-inside: avoid; }
+code { white-space: nowrap; font-family: 'DejaVu Sans Mono', monospace; font-size: 8.8pt; background: #eff3f2; }
+.closing { border-top: 1px solid #d5dedb; margin-top: 8mm; padding-top: 5mm; font-size: 9pt; color: #293d66; page-break-inside: avoid; }
+.closing .cols { display: grid; grid-template-columns: 26mm 1fr 1fr 1fr; gap: 4mm; } .closing .logo { width: 24mm; }
+.powered { display: flex; align-items: center; gap: 6mm; border-top: 1px solid #d5dedb; margin-top: 4mm; padding-top: 4mm; }
+.powered img { height: 9mm; filter: invert(1); opacity: .7; }
 """
 
 
@@ -2008,26 +2329,20 @@ if __name__ == "__main__":
     out_dir = os.path.abspath(
         sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, "..")
     )
+    font = asset("fonts/nunito-latin.woff2", "font/woff2")
     with tempfile.TemporaryDirectory() as tmp:
-        for LANG, name in (
-            ("nl", "smartmeter-v3.1.1-handleiding-nl"),
-            ("en", "smartmeter-v3.1.1-manual-en"),
-        ):
-            src = os.path.join(tmp, name + ".html")
-            with open(src, "w", encoding="utf-8") as f:
-                f.write(
-                    f'<!doctype html><html lang="{LANG}"><head><meta charset="utf-8"><title>SmartMeter v3.1.1</title><style>{CSS}</style></head><body>{body()}</body></html>'
+        for kind, names in MANUALS.items():
+            for LANG, name in zip(("nl", "en"), names):
+                src = os.path.join(tmp, name + ".html")
+                css = CSS.replace("FONT", font).replace("TITLE", title(kind))
+                with open(src, "w", encoding="utf-8") as f:
+                    f.write(
+                        f'<!doctype html><html lang="{LANG}"><head><meta charset="utf-8"><title>{title(kind)}</title><style>{css}</style></head><body>{body(kind)}</body></html>'
+                    )
+                out = os.path.join(out_dir, name + ".pdf")
+                subprocess.run(
+                    [chrome(), "--no-sandbox", "--no-pdf-header-footer", f"--print-to-pdf={out}", f"file://{src}"],
+                    check=True,
+                    capture_output=True,
                 )
-            out = os.path.join(out_dir, name + ".pdf")
-            subprocess.run(
-                [
-                    chrome(),
-                    "--no-sandbox",
-                    "--no-pdf-header-footer",
-                    f"--print-to-pdf={out}",
-                    f"file://{src}",
-                ],
-                check=True,
-                capture_output=True,
-            )
-            print("wrote", out)
+                print("wrote", out)
