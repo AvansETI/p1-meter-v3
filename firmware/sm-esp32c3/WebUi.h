@@ -201,6 +201,21 @@ td.lv{white-space:nowrap}
 <div class="msg"></div>
 </form>
 
+<h3>Network</h3>
+<form id="fNet">
+<label for="nmode">IP address</label><select id="nmode"><option value="dhcp">DHCP (from the router)</option><option value="fixed">fixed</option></select>
+<div id="nfix" class="hide">
+<label for="nip">IP address</label><input id="nip" type="text" maxlength="15" autocomplete="off">
+<label for="nmask">Subnet mask</label><input id="nmask" type="text" maxlength="15" autocomplete="off">
+<label for="ngw">Gateway</label><input id="ngw" type="text" maxlength="15" autocomplete="off">
+</div>
+<label for="dns1">Primary DNS server</label><input id="dns1" type="text" maxlength="15" placeholder="from DHCP" autocomplete="off">
+<label for="dns2">Secondary DNS server</label><input id="dns2" type="text" maxlength="15" placeholder="from DHCP" autocomplete="off">
+<div class="msg">With DHCP, empty DNS fields use the servers of the router (a change applies after a reconnect or reboot). Public DNS servers do not know local names.</div>
+<button type="submit">Save network</button>
+<div class="msg"></div>
+</form>
+
 <h3>MQTT</h3>
 <form id="fMqtt">
 <label for="mhost">Host</label><input id="mhost" type="text" maxlength="63" autocomplete="off">
@@ -254,21 +269,6 @@ td.lv{white-space:nowrap}
 <form id="fTcp">
 <label for="tport">Port (1024-65535, not 80)</label><input id="tport" type="number" min="1024" max="65535">
 <button type="submit">Save port</button>
-<div class="msg"></div>
-</form>
-
-<h3>Network</h3>
-<form id="fNet">
-<label for="nmode">IP address</label><select id="nmode"><option value="dhcp">DHCP (from the router)</option><option value="fixed">fixed</option></select>
-<div id="nfix" class="hide">
-<label for="nip">IP address</label><input id="nip" type="text" maxlength="15" autocomplete="off">
-<label for="nmask">Subnet mask</label><input id="nmask" type="text" maxlength="15" autocomplete="off">
-<label for="ngw">Gateway</label><input id="ngw" type="text" maxlength="15" autocomplete="off">
-</div>
-<label for="dns1">Primary DNS server</label><input id="dns1" type="text" maxlength="15" placeholder="from DHCP" autocomplete="off">
-<label for="dns2">Secondary DNS server</label><input id="dns2" type="text" maxlength="15" placeholder="from DHCP" autocomplete="off">
-<div class="msg">With DHCP, empty DNS fields use the servers of the router (a change applies after a reconnect or reboot). Public DNS servers do not know local names.</div>
-<button type="submit">Save network</button>
 <div class="msg"></div>
 </form>
 
