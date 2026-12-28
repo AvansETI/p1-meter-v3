@@ -12,6 +12,9 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Changed
+- About 6 kB more free memory: a smaller MQTT input buffer and one telegram buffer instead of two (#154).
+
 ## [2026.12.13b7] - 2026-12-28
 
 ### Changed

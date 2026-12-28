@@ -172,8 +172,25 @@ static void testBufferLimits()
   CHECK(p1MaskIds(NULL, buf, sizeof(buf)) == 0);
 }
 
+// The firmware masks the averaged telegram in its own buffer
+static void testInPlace()
+{
+  std::string in = withCrc("/ISK5\\2M550T-1012\r\n\r\n0-0:96.1.1(4530303)\r\n1-0:1.8.1(000123.456*kWh)\r\n"
+                           "0-1:96.1.0(4730303)\r\n1-0:2.8.1(000001.000*kWh)\r\n!");
+  char separate[1024], inPlace[1024];
+  size_t n = p1MaskIds(in.c_str(), separate, sizeof(separate));
+  snprintf(inPlace, sizeof(inPlace), "%s", in.c_str());
+  CHECK(n > 0 && n < in.size());
+  CHECK(p1MaskIds(inPlace, inPlace, sizeof(inPlace)) == n);
+  CHECK(strcmp(separate, inPlace) == 0);
+  uint16_t stored;
+  long bang;
+  CHECK(p1CrcValid(inPlace, n, &stored, &bang));
+}
+
 int main()
 {
+  testInPlace();
   testCrcRoutine();
   testDsmr5();
   testDsmr4();
