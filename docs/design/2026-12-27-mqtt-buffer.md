@@ -48,3 +48,10 @@ during an OTA download with a full buffer.
 
 README (QoS behaviour, buffer limit, status fields, consumer settings), CHANGELOG. First as a beta. Built on top of
 #130 (send spacing) and #126 (log size), so those are merged first.
+
+## Change: memory (#144)
+
+The static 48 KB left too little heap for a second TLS connection: update checks failed and MQTT fell back to
+plain. Records now live in blocks of 4 KB that are allocated only while something waits (12 at most), and the buffer
+stops growing below 60 KB free heap. During an update check and download MQTT is paused; before the restart into a
+new version the waiting telegrams are sent (30 s at most).

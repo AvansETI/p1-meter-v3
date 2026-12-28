@@ -34,6 +34,10 @@ void otaBootCheck();
 // a partial telegram. Downloads and reboots only happen when neither is true.
 void otaStep(bool mqttConnected, bool publishBusy, bool p1Partial);
 
+// Provided by the sketch (#144)
+void sketchFreeNetworkMemory();    // Before a check or download: stop MQTT, a second TLS connection needs its memory
+bool sketchFlushBeforeRestart();   // Call until true: send the waiting telegrams, which a restart would lose
+
 // A complete P1 telegram was read
 void otaNotifyTelegram();
 

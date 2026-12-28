@@ -12,6 +12,12 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Fixed
+- Update checks and MQTT over TLS failed for lack of memory: the buffer for telegrams that wait to be sent
+  now only takes memory while it has something to keep (#144).
+- MQTT is paused during an update check and download, and waiting telegrams are sent before the restart into
+  the new version (#144).
+
 ## [2026.12.13b5] - 2026-12-28
 
 ### Added

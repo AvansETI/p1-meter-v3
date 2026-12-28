@@ -203,7 +203,9 @@ matching HTTP code (400 invalid input, 401 login needed, 403 CSRF/Origin, 429 lo
 
 Design: `docs/design/2026-12-27-mqtt-buffer.md`.
 
-- A telegram with a `timestamp` is kept in a 48 KB buffer in RAM until the broker acknowledges it (PUBACK): at least 23
+- During an update check and download MQTT is paused to free memory; telegrams are kept. Before the restart into a
+  new version the kit connects again and sends them (30 s at most).
+- A telegram with a `timestamp` is kept in RAM (up to 48 KB, only in use while something waits; less when little memory is free) until the broker acknowledges it (PUBACK): at least 23
   telegrams of the maximum size, usually about 10 minutes. It is sent oldest first, one at a time, at least 250 ms
   apart, and sent again after a reconnect or 20 s without acknowledgement. When the buffer is full the oldest is dropped.
 - A telegram without a `timestamp` is sent once with QoS 0 and never kept.
