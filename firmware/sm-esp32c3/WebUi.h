@@ -199,7 +199,9 @@ td.lv{white-space:nowrap}
 </form>
 <form id="fTx">
 <label><input id="txa" type="checkbox">Adapt TX power to signal</label>
-<label for="txl">TX power</label><select id="txl"><option value="5">5 dBm</option><option value="8.5">8.5 dBm</option><option value="11">11 dBm</option></select>
+<label for="txl">TX power</label><select id="txl"><option value="2">2 dBm</option><option value="5">5 dBm</option><option value="8.5">8.5 dBm</option><option value="11">11 dBm</option><option value="13">13 dBm</option><option value="15">15 dBm</option><option value="16.5">16.5 dBm</option><option value="18">18 dBm</option><option value="20">20 dBm</option></select>
+<div class="msg err" id="txwarn"></div>
+<div class="msg err hide" id="txlim"></div>
 <div class="cap">The kit sends with less power when the WiFi signal is strong, which lowers the load on the P1 port. Off: the chosen power; after a failed connection 11 dBm for 10 minutes.</div>
 <button type="submit">Save TX power</button>
 <div class="msg"></div>
@@ -308,9 +310,10 @@ var $=function(i){return document.getElementById(i)};
 var csrf='',sess={password_set:false,logged_in:false},clockBase=null,clockAt=0,tzShift=0,nextAt=null,tgAt=null,tgBaudSet=false;
 // Adapting: the disabled list shows the power in use, otherwise the chosen one
 var txMan='11',txNow='';
-function txShow(){var a=$('txa').checked;$('txl').disabled=a;$('txl').value=a&&txNow?txNow:txMan}
+function txShow(){var a=$('txa').checked;$('txl').disabled=a;$('txl').value=a&&txNow?txNow:txMan;
+ $('txwarn').textContent=a?'On a weak signal the kit can go up to 20 dBm. From 16.5 dBm, connect an external USB power supply for reliable operation.':+txMan>=16.5?'Connect an external USB power supply: the P1 port cannot reliably power the kit at this level.':''}
 $('txa').addEventListener('change',txShow);
-$('txl').addEventListener('change',function(){txMan=this.value});
+$('txl').addEventListener('change',function(){txMan=this.value;txShow()});
 $('uch').addEventListener('change',function(){$('betaw').hidden=this.value!='beta'});
 // Editing a field after a save: the old "Saved." no longer applies (it stays 60 s otherwise)
 ['input','change'].forEach(function(ev){document.addEventListener(ev,function(e){var f=e.target.closest&&e.target.closest('form');if(!f)return;var m=f.querySelector('.msg.ok');if(m)setMsg(m,'',true)})});
@@ -428,6 +431,8 @@ function status(){
   netState(s);
   var w=s.wifi;
   txNow=w.tx_power_dbm!=null?String(w.tx_power_dbm):'';if($('txa').checked)txShow();
+  var max=w.tx_max_dbm;$('txlim').classList.toggle('hide',max==null);
+  txt('txlim',max==null?'':'The power is limited to '+max+' dBm after a power problem. Save these settings to allow more.');
   txt('wifi',(w.connected?w.ssid:'not connected')+' ('+w.rssi+' dBm), '+w.ip);
   txt('txp',w.tx_power_dbm+' dBm');
   txt('gw',w.connected&&w.gateway?w.gateway:'-');

@@ -116,8 +116,6 @@ static esp_partition_mmap_handle_t mapHandle = 0;
 static bool mapped = false;
 static uint32_t verifyPos = 0;
 
-static bool txCapped = false;
-static wifi_power_t txSaved = WIFI_POWER_19_5dBm;
 
 // Telegram gap watch
 static uint32_t lastTelegramMs = 0;
@@ -326,23 +324,6 @@ static bool gateOk(bool manual, const char **reason)
   return true;
 }
 
-static void txCap()
-{
-  if( !txCapped ) {
-    txSaved = WiFi.getTxPower();
-    WiFi.setTxPower(WIFI_POWER_11dBm);
-    txCapped = true;
-  }
-}
-
-static void txRestore()
-{
-  if( txCapped ) {
-    WiFi.setTxPower(txSaved);
-    txCapped = false;
-  }
-}
-
 // Memory and signal at the moment of a failed connection or download (#144)
 static void logResources()
 {
@@ -496,7 +477,6 @@ static void checkFailed(const char *reason)
   prefs.putUChar("fail_n", failures);
   setState("failed: %s", reason);
   otaLog(OTA_LOG_ERROR, "OTA failure(%s), backoff %lu min", reason, (unsigned long)(otaBackoffSeconds(failures) / 60));
-  txRestore();
   state = OTA_IDLE;
 }
 
@@ -515,11 +495,9 @@ static void runCheck(uint32_t budgetMs)
   prefs.putUInt("last_check", lastCheckS); // before the request: a reboot loop cannot hammer the server
   scheduleNextCheck();
 
-  txCap();
   String body;
   uint32_t spent = (uint32_t)(uptimeMs() - startMs);
   bool ok = fetchText(url, budgetMs > spent ? budgetMs - spent : 0, OTA_MANIFEST_MAX, body, err, sizeof(err));
-  txRestore();
   lastActivityMs = uptimeMs();
   if( !ok ) {
     checkFailed(err);
@@ -697,7 +675,6 @@ static void downloadCleanup()
     free(dlBuf);
     dlBuf = NULL;
   }
-  txRestore();
   lastActivityMs = uptimeMs();
 }
 
@@ -723,7 +700,6 @@ static void startDownload()
   setState("downloading 0%%");
   sketchFreeNetworkMemory();
   prefs.remove("pending_ver");
-  txCap();
 
   String sig;
   if( !fetchText(manifest.sigUrl, OTA_FETCH_BUDGET_MS, crypto_sign_BYTES, sig, err, sizeof(err)) ) {
@@ -834,7 +810,6 @@ static void downloadStep()
   dlClient = NULL;
   free(dlBuf);
   dlBuf = NULL;
-  txRestore();
 
   if( memcmp(digest, manifest.sha256, 32) != 0 ) {
     downloadFailed("sha256 mismatch");

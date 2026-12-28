@@ -272,7 +272,9 @@ static TxPowerPolicy txPolicy; // WiFi TX power that follows the RSSI (#130)
 static volatile uint32_t txWifiDrops = 0; // Disconnect events, counted in the WiFi event task
 static uint32_t txWifiDropsSeen = 0;
 static volatile bool txInSetup = false;   // Connecting in setup(): a failed attempt goes to 11 dBm at once
-static uint8_t txStored = 255;            // Start level in NVS, 255 = none
+static uint8_t txStored = 255;            // Start level in NVS (txpCode), 255 = none
+static bool txRisk = false;               // NVS "tx_risk": recently above 11 dBm
+static uint8_t txNow = 255;               // NVS "tx_now": level in use (txpCode)
 static uint8_t mqttLastAttempts[2] = {0, 0}; // Failed TLS attempts of the last round, for the fallback log (#127)
 #define MQTT_RECONNECT_REQUEST_MS 10000UL // Between two reconnect requests (#141)
 static bool mqttClientWanted = false; // A new MQTT client is wanted, waiting for the heavy step gate (#127)
@@ -626,32 +628,74 @@ short:         first action of setup(): wait STARTUP_DELAY_MS while the onboard 
 // TX power in use according to the policy (#130); the configuration portal has its own fixed 8.5 dBm
 static wifi_power_t txWifiPower(void)
 {
-  switch( txPolicy.level() ) {
-    case TXP_5DBM:   return WIFI_POWER_5dBm;
-    case TXP_8_5DBM: return WIFI_POWER_8_5dBm;
-    default:         return WIFI_POWER_11dBm;
-  }
+  return (wifi_power_t) txpQuarterDbm(txPolicy.level());
 }
 
 static const char *txDbmText(wifi_power_t power)
 {
-  return power == WIFI_POWER_5dBm ? "5" : ( power == WIFI_POWER_8_5dBm ? "8.5" : "11" );
+  return txpText((int) power);
 }
 
-// Setting and start level, stored next to the other WiFi settings
+// Setting and start level, stored next to the other WiFi settings. Every brown-out lowers the maximum ("tx_max")
+// by one step, until the TX settings are saved again; so does a power loss shortly after going above 11 dBm
+// ("tx_risk"): a supply that collapses does not always count as a brown-out.
 static void txPowerBegin(void)
 {
   Preferences prefs;
   bool adapt = true;
-  uint8_t manual = TXP_11DBM;
-  if( prefs.begin("net", true) ) {
+  uint8_t manual = txpCode(TXP_11DBM);
+  TxLevel ceiling = TXP_20DBM;
+  if( prefs.begin("net", false) ) {
     adapt = prefs.getBool("tx_adapt", true);
-    manual = prefs.getUChar("tx_manual", TXP_11DBM);
+    manual = prefs.getUChar("tx_manual", manual);
     txStored = prefs.getUChar("tx_last", 255);
+    txNow = prefs.getUChar("tx_now", 255);
+    txRisk = prefs.getBool("tx_risk", false);
+    ceiling = txpFromCode(prefs.getUChar("tx_max", 255), TXP_20DBM);
+    esp_reset_reason_t reason = esp_reset_reason();
+    if( reason == ESP_RST_BROWNOUT || ( reason == ESP_RST_POWERON && txRisk ) ) {
+      ceiling = txpStepDown(ceiling, txpFromCode(txNow, TXP_11DBM));
+      prefs.putUChar("tx_max", txpCode(ceiling));
+    }
+    if( txRisk ) {
+      prefs.putBool("tx_risk", false);
+      txRisk = false;
+    }
     prefs.end();
   }
-  txPolicy.manual = manual <= TXP_11DBM ? (TxLevel) manual : TXP_11DBM;
+  txPolicy.ceiling = ceiling;
+  txPolicy.manual = txpFromCode(manual, TXP_11DBM);
   txPolicy.begin(txStored, adapt, millis());
+}
+
+static void txRiskStore(bool risk)
+{
+  if( risk == txRisk ) return;
+  Preferences prefs;
+  if( prefs.begin("net", false) ) {
+    prefs.putBool("tx_risk", risk);
+    prefs.end();
+    txRisk = risk;
+  }
+}
+
+// Every change of the power goes through here: the level (and above 11 dBm the risk mark) is stored before the
+// radio uses it, so a brown-out knows what to step down from
+static void txPowerApply(wifi_power_t power)
+{
+  uint8_t level = 0;
+  while( level < TXP_LEVELS - 1 && txpQuarterDbm((TxLevel) level) < (int) power ) level++;
+  uint8_t code = txpCode((TxLevel) level);
+  if( code != txNow ) {
+    Preferences prefs;
+    if( prefs.begin("net", false) ) {
+      prefs.putUChar("tx_now", code);
+      prefs.end();
+      txNow = code;
+    }
+  }
+  if( (int) power > txpQuarterDbm(TXP_11DBM) && power != WiFi.getTxPower() ) txRiskStore(true);
+  WiFi.setTxPower(power);
 }
 
 // Feeds the policy and sets the power; called from loop()
@@ -673,9 +717,11 @@ static void txPowerLoop(void)
   if( wifiChangeActive() ) txPolicy.fail(now); // A new network is tried at full power
   if( WiFi.status() == WL_CONNECTED ) txPolicy.update(WiFi.RSSI(), now);
 
-  if( !otaIsIdle() ) return; // An update check or download keeps its own power
+  if( !otaIsIdle() ) return; // No change of power during an update check or download
   wifi_power_t wanted = txWifiPower();
-  if( WiFi.getTxPower() != wanted ) WiFi.setTxPower(wanted);
+  if( WiFi.getTxPower() != wanted ) txPowerApply(wanted);
+  // The power held: a later power loss says nothing about it
+  if( txRisk && ( txPolicy.stable(now) || (int) wanted <= txpQuarterDbm(TXP_11DBM) ) ) txRiskStore(false);
   if( wanted != logged ) {
     logged = wanted;
     if( txPolicy.haveRssi() ) {
@@ -685,10 +731,10 @@ static void txPowerLoop(void)
     }
   }
   // Remember a stable level as the start level of the next start-up (only on change, to spare the flash)
-  if( txPolicy.enabled && txPolicy.stable(now) && txStored != (uint8_t) txPolicy.current ) {
+  if( txPolicy.enabled && txPolicy.stable(now) && txStored != txpCode(txPolicy.current) ) {
     Preferences prefs;
     if( prefs.begin("net", false) ) {
-      txStored = (uint8_t) txPolicy.current;
+      txStored = txpCode(txPolicy.current);
       prefs.putUChar("tx_last", txStored);
       prefs.end();
     }
@@ -796,13 +842,13 @@ Version :      DMK, Initial code
     if( info.wifi_sta_disconnected.reason == WIFI_REASON_ASSOC_LEAVE ) return; // Our own disconnect
     txWifiDrops = txWifiDrops + 1;
     // Connecting at start-up failed: the next attempt at full power (not in the portal, which has its own)
-    if( txInSetup && WiFi.getMode() == WIFI_STA ) WiFi.setTxPower(WIFI_POWER_11dBm);
+    if( txInSetup && WiFi.getMode() == WIFI_STA && WiFi.getTxPower() < WIFI_POWER_11dBm && txPolicy.ceiling >= TXP_11DBM ) WiFi.setTxPower(WIFI_POWER_11dBm);
   });
   delay(WIFI_START_DELAY_MS);
   netBoot(); // Device name and fixed address, before connecting
   WiFi.setHostname(deviceName); // Before the station interface exists
   WiFi.mode(WIFI_STA);
-  WiFi.setTxPower(txWifiPower());
+  txPowerApply(txWifiPower());
   esp_wifi_config_11b_rate(WIFI_IF_STA, true);
   if( netConfig.fixed ) netApply(netConfig); // DHCP is what the core does by itself
   wifiManager.setAPCallback(configPortalStarted);
@@ -880,10 +926,10 @@ Version :      DMK, Initial code
   WiFi.setSleep(false);
   txInSetup = false;
   if( txWifiDrops != 0 ) {
-    txPolicy.set(TXP_11DBM, millis()); // An attempt failed: the rest of the set-up at full power
+    if( txPolicy.current < TXP_11DBM ) txPolicy.set(TXP_11DBM, millis()); // An attempt failed: at least 11 dBm
     txWifiDropsSeen = txWifiDrops;
   }
-  WiFi.setTxPower(txWifiPower()); // Also back from the configuration portal power (8.5 dBm)
+  txPowerApply(txWifiPower()); // Also back from the configuration portal power (8.5 dBm)
   esp_wifi_config_11b_rate(WIFI_IF_STA, true);
   heavyGate.reset(millis());
   smLogSsid(SM_LOG_INFO, "WiFi connected to " REMOTE_LOG_SSID_BEGIN "%s" REMOTE_LOG_SSID_END ", IP %s, RSSI %d dBm",
@@ -3029,6 +3075,7 @@ void handleApiStatus() {
   wifi["rssi"] = WiFi.RSSI();
   if( txPolicy.haveRssi() ) wifi["rssi_avg"] = txPolicy.rssiAverage();
   wifi["tx_power_dbm"] = serialized(txDbmText(WiFi.getTxPower()));
+  if( txPolicy.ceiling < TXP_20DBM ) wifi["tx_max_dbm"] = txpQuarterDbm(txPolicy.ceiling) / 4.0; // After brown-outs
   wifi["ip"] = WiFi.localIP().toString();
   wifi["gateway"] = WiFi.gatewayIP().toString();
   JsonArray wifiDns = wifi["dns"].to<JsonArray>(); // DNS servers in use (0.0.0.0 = not set, left out)
@@ -3258,7 +3305,7 @@ void handleApiSettings() {
   doc["updates"]["channel"] = otaChannel();
   doc["wifi"]["ssid"] = WiFi.SSID();
   doc["wifi"]["tx_adapt"] = txPolicy.enabled;
-  doc["wifi"]["tx_manual_dbm"] = txPolicy.manual == TXP_5DBM ? 5.0 : ( txPolicy.manual == TXP_8_5DBM ? 8.5 : 11.0 );
+  doc["wifi"]["tx_manual_dbm"] = txpQuarterDbm(txPolicy.manual) / 4.0;
   doc["wifi"]["password"]["set"] = ( WiFi.psk().length() > 0 );
   String json;
   serializeJson(doc, json);
@@ -3890,29 +3937,31 @@ void handleApiSettingsTxPower() {
   TxLevel manual = txPolicy.manual;
   if( !body["level_dbm"].isNull() ) {
     float dbm = body["level_dbm"].as<float>(); // 0 when it is not a number
-    if( dbm == 5.0f ) manual = TXP_5DBM;
-    else if( dbm == 8.5f ) manual = TXP_8_5DBM;
-    else if( dbm == 11.0f ) manual = TXP_11DBM;
-    else {
-      webSendError(400, "level_dbm must be 5, 8.5 or 11");
+    uint8_t i = 0;
+    while( i < TXP_LEVELS && dbm * 4.0f != (float) txpQuarterDbm((TxLevel) i) ) i++;
+    if( i == TXP_LEVELS ) {
+      webSendError(400, "level_dbm must be 2, 5, 8.5, 11, 13, 15, 16.5, 18 or 20");
       return;
     }
+    manual = (TxLevel) i;
   }
   Preferences prefs;
-  if( !prefs.begin("net", false) || prefs.putBool("tx_adapt", adapt) == 0 || prefs.putUChar("tx_manual", manual) == 0 ) {
+  if( !prefs.begin("net", false) || prefs.putBool("tx_adapt", adapt) == 0 || prefs.putUChar("tx_manual", txpCode(manual)) == 0 ) {
     prefs.end();
     smLog(SM_LOG_ERROR, "Could not save the configuration");
     webSendError(500, "could not save the settings");
     return;
   }
+  prefs.remove("tx_max"); // Saving the settings lifts the limit of brown-outs
   prefs.end();
+  txPolicy.ceiling = TXP_20DBM;
   txPolicy.enabled = adapt;
   txPolicy.manual = manual;
   if( adapt ) {
     smLog(SM_LOG_INFO, "Adapt WiFi TX power to signal: on");
   } else {
     smLog(SM_LOG_INFO, "Adapt WiFi TX power to signal: off, chosen %s dBm",
-          manual == TXP_5DBM ? "5" : ( manual == TXP_8_5DBM ? "8.5" : "11" ));
+          txpText(txpQuarterDbm(manual)));
   }
   webSendOk();
 }

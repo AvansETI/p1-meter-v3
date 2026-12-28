@@ -20,7 +20,7 @@ static uint32_t feed(TxPowerPolicy &p, uint32_t t, int rssi, int n)
 static TxPowerPolicy connected(uint32_t t0, uint8_t stored)
 {
   TxPowerPolicy p;
-  p.begin(stored, true, t0);
+  p.begin(txpCode((TxLevel) stored), true, t0);
   p.onMqttConnected(t0);
   return p;
 }
@@ -31,7 +31,7 @@ static void run(uint32_t t0)
   TxPowerPolicy s;
   s.begin(255, true, t0);
   CHECK(s.level() == TXP_8_5DBM);
-  s.begin(TXP_5DBM, true, t0);
+  s.begin(txpCode(TXP_5DBM), true, t0);
   CHECK(s.level() == TXP_5DBM);
   s.onMqttFailure(t0);
   CHECK(s.level() == TXP_11DBM);
@@ -54,7 +54,7 @@ static void run(uint32_t t0)
   t = feed(p, t, -66, 8);
   CHECK(p.level() == TXP_8_5DBM);
   t = feed(p, t, -80, 8);
-  CHECK(p.level() == TXP_11DBM);
+  CHECK(p.level() == TXP_16_5DBM);
 
   // Middle band: 8.5 dBm, not 5 dBm
   TxPowerPolicy m = connected(t0, TXP_11DBM);
@@ -77,7 +77,7 @@ static void run(uint32_t t0)
   CHECK(q.level() == TXP_11DBM);
   CHECK(!q.stable(t));
   t = feed(q, t, -40, 4);
-  CHECK(q.level() == TXP_5DBM);
+  CHECK(q.level() == TXP_2DBM);
 
   // WiFi loss: one step up, then 11 dBm; held after the reconnect
   TxPowerPolicy r = connected(t0, TXP_5DBM);
@@ -113,6 +113,60 @@ static void run(uint32_t t0)
   CHECK(man.level() == TXP_5DBM);
   man.onWifiDisconnect(m1 + TXP_HOLD_MS + 1000);
   CHECK(man.level() == TXP_11DBM);
+
+  // Above 11 dBm: up at once, down one level at a time with 3 dB to spare
+  TxPowerPolicy hi = connected(t0, TXP_11DBM);
+  t = feed(hi, t0, -80, 8);
+  CHECK(hi.level() == TXP_16_5DBM);
+  t = feed(hi, t, -90, 8);
+  CHECK(hi.level() == TXP_20DBM);
+  t = feed(hi, t, -83, 20);           // Not 3 dB above -85
+  CHECK(hi.level() == TXP_20DBM);
+  TxPowerPolicy dn = connected(t0, TXP_15DBM);
+  t = feed(dn, t0, -40, 3);
+  CHECK(dn.level() == TXP_15DBM);
+  t = feed(dn, t, -40, 1);
+  CHECK(dn.level() == TXP_13DBM);
+  t = feed(dn, t, -40, 4);
+  CHECK(dn.level() == TXP_11DBM);
+  t = feed(dn, t, -40, 4);
+  CHECK(dn.level() == TXP_2DBM);
+  t = feed(dn, t, -54, 8);
+  CHECK(dn.level() == TXP_5DBM);
+
+  // Failures never raise a level above 11 dBm, and never lower a higher one
+  TxPowerPolicy f = connected(t0, TXP_11DBM);
+  for( int i = 0; i < 5; i++ ) f.onWifiDisconnect(t0 + i * 100000UL);
+  f.onMqttFailure(t0 + 600000UL);
+  CHECK(f.level() == TXP_11DBM);
+  TxPowerPolicy f2 = connected(t0, TXP_18DBM);
+  f2.onWifiDisconnect(t0 + 1000);
+  f2.onMqttFailure(t0 + 2000);
+  CHECK(f2.level() == TXP_18DBM);
+
+  // Limited after a brown-out
+  TxPowerPolicy b;
+  b.ceiling = TXP_11DBM;
+  b.begin(txpCode(TXP_20DBM), true, t0);
+  CHECK(b.level() == TXP_11DBM);
+  b.onMqttConnected(t0);
+  feed(b, t0, -90, 8);
+  CHECK(b.level() == TXP_11DBM);
+  b.enabled = false;
+  b.manual = TXP_20DBM;
+  CHECK(b.level() == TXP_11DBM);
+
+  // Each brown-out: one step below the level in use, not below 8.5 dBm
+  CHECK(txpStepDown(TXP_20DBM, TXP_20DBM) == TXP_18DBM);
+  CHECK(txpStepDown(TXP_20DBM, TXP_15DBM) == TXP_13DBM);
+  CHECK(txpStepDown(TXP_13DBM, TXP_18DBM) == TXP_11DBM);
+  CHECK(txpStepDown(TXP_20DBM, TXP_11DBM) == TXP_8_5DBM);
+  CHECK(txpStepDown(TXP_8_5DBM, TXP_5DBM) == TXP_8_5DBM);
+
+  // Stored numbers: the old ones keep their meaning
+  CHECK(txpFromCode(0, TXP_11DBM) == TXP_5DBM && txpFromCode(1, TXP_11DBM) == TXP_8_5DBM);
+  CHECK(txpFromCode(2, TXP_5DBM) == TXP_11DBM && txpFromCode(255, TXP_8_5DBM) == TXP_8_5DBM);
+  for( int i = 0; i < TXP_LEVELS; i++ ) CHECK(txpFromCode(txpCode((TxLevel) i), TXP_5DBM) == (TxLevel) i);
 
   // A reconnect the kit asked for (new network settings) keeps the level
   TxPowerPolicy own = connected(t0, TXP_5DBM);

@@ -12,6 +12,14 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Added
+- TX power levels 2, 13, 15, 16.5, 18 and 20 dBm; "Adapt TX power to signal" uses all of them. From 16.5 dBm an
+  external USB power supply is advised. Every brown-out lowers the maximum by one step, until the TX settings are
+  saved.
+
+### Fixed
+- An update check or download no longer changes the TX power (it went up to 11 dBm when the kit sent with less).
+
 ## [2026.12.13b14] - 2026-12-28
 
 ### Added
