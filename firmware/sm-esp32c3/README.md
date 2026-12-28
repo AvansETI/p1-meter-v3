@@ -170,7 +170,8 @@ Reset reasons in the start-up line (`Start-up, firmware …, reset reason N (nam
 ### Settings and security
 
 Design: `docs/design/2026-12-02-web-interface.md`. The dashboard at `/` is a self-contained page
-(`WebUi.h`, no internet needed) with status, charts and the settings forms; the `/api/` calls
+(`WebUi.h`, compiled in as the gzipped `WebUiGz.h`: run
+`python3 tools/gzip_web_ui.py` from the repo root after a change; no internet needed) with status, charts and the settings forms; the `/api/` calls
 below are what it uses. All answers are `{"ok":true,...}` or `{"ok":false,"error":"..."}` with a
 matching HTTP code (400 invalid input, 401 login needed, 403 CSRF/Origin, 429 login lockout with
 `retry_after`).
@@ -221,7 +222,7 @@ Design: `docs/design/2026-12-27-mqtt-buffer.md`.
 
 Each MQTT server has its own setting **Encrypt (TLS)** (`MQTT_TLS` / `MQTT2_TLS` in `config.json`). A new or reset kit
 connects to `mqtt.sendlab.nl` on port **8883** with TLS on. The certificate chain is checked against the
-certificate bundle of the ESP32 core and the host name is checked too.
+Let's Encrypt roots in `MqttCerts.h` (ISRG Root X1 and X2) and the host name is checked too.
 
 - **Certificate problem = warning.** When the certificate is expired or not yet valid, the host name does not match or
   the server is not trusted, the kit logs a warning with the reason and stays connected: the connection is encrypted
