@@ -13,7 +13,7 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 ## [Unreleased]
 
 ### Changed
-- The Status tab shows the current WiFi transmit power next to the signal strength (#149).
+- The Status tab shows the current WiFi transmit power below the WiFi line (#149).
 - The kit keeps the last 20 events in memory instead of 40, to save memory (#149).
 
 ## [2026.12.13b6] - 2026-12-28

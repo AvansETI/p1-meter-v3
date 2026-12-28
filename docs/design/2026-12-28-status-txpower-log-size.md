@@ -1,6 +1,6 @@
 # Transmit power on the Status page, shorter event log (#149)
 
-Status: proposed.
+Status: approved 2026-12-28, built; not yet tested on a kit.
 
 | Topic | Decision |
 |---|---|

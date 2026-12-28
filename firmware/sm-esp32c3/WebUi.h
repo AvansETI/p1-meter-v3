@@ -89,6 +89,7 @@ td.lv{white-space:nowrap}
 <h3>Network</h3>
 <dl>
 <dt>WiFi</dt><dd id="wifi">-</dd>
+<dt>Transmit power</dt><dd id="txp">-</dd>
 <dt>Gateway</dt><dd id="gw">-</dd>
 <dt>DNS servers</dt><dd id="dnsl">-</dd>
 <dt id="wchgt" class="hide">WiFi change</dt><dd id="wchg" class="hide">-</dd>
@@ -342,7 +343,8 @@ function status(){
   $('offline').classList.add('hide');
   txt('sig',s.signature);
   var w=s.wifi;
-  txt('wifi',(w.connected?w.ssid:'not connected')+' ('+w.rssi+' dBm, TX power '+w.tx_power_dbm+' dBm), '+w.ip);
+  txt('wifi',(w.connected?w.ssid:'not connected')+' ('+w.rssi+' dBm), '+w.ip);
+  txt('txp',w.tx_power_dbm+' dBm');
   txt('gw',w.connected&&w.gateway?w.gateway:'-');
   txt('dnsl',w.connected&&w.dns&&w.dns.length?w.dns.join(', '):'-');
   var c=s.wifi_change;
