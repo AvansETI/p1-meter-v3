@@ -97,6 +97,7 @@ td.lv{white-space:nowrap}
 <h3>MQTT</h3>
 <dl>
 <dt>Encryption</dt><dd id="mtlss">-</dd>
+<dt>QoS</dt><dd id="mqosnow">-</dd>
 <dt>Next publish</dt><dd id="mnext">-</dd>
 <dt>Waiting to be sent</dt><dd id="mqueue">-</dd>
 </dl>
@@ -354,6 +355,7 @@ function status(){
   if(c)txt('wchg',(c.result==='ok'?'succeeded':'failed, back on the old network ('+c.reason+')')+', '+dur(s.uptime_s-c.at_s)+' ago');
   var m=s.mqtt;
   tlsLine(m);
+  txt('mqosnow',m.qos?'1 (at least once)':'0 (at most once)');
   txt('mqueue',(m.queued||0)+' telegrams'+(m.dropped?', '+m.dropped+' dropped since start':''));
   tgAt=s.p1.last_telegram_s===null?null:Date.now()-s.p1.last_telegram_s*1000;tgBaudSet=s.p1.baud_set;
   var mt=$('mtab').tBodies[0];mt.textContent='';

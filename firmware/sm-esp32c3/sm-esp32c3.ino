@@ -2857,6 +2857,7 @@ void handleApiStatus() {
   JsonObject mqtt = doc["mqtt"].to<JsonObject>();
   uint8_t activeServer = mqttFailover.activeServer();
   mqtt["connected"] = (bool) mqttConnected;
+  mqtt["qos"] = app_config.mqtt_qos;
   mqtt["host"] = mqtt_server_host(activeServer);
   mqtt["port"] = mqtt_server_port_in_use(activeServer);
   mqtt["tls"] = mqttTlsPolicy[activeServer].stateName(timeSynced());
