@@ -128,6 +128,7 @@
 #include <WiFiUdp.h>
 #include "MqttCerts.h"
 #include "HistoryKeep.h"
+#include "WifiScanList.h"
 #include "mbedtls/ssl.h"
 #include "WebUiGz.h"
 
@@ -3435,6 +3436,67 @@ void handleApiSettingsMqtt() {
   webSendOk();
 }
 
+// Why a scan is not possible now, NULL when it is
+static const char *wifiScanRefused(void)
+{
+  if( otaIsInstalling() ) return "an update is being installed";
+  if( netTrial ) return "confirm the network settings first";
+  if( wifiChangeActive() ) return "a WiFi change is running";
+  return NULL;
+}
+
+// Starts a scan in the background; the page polls handleApiWifiScanResult()
+void handleApiWifiScan() {
+  if( !webCheckPost() || !webRequireAuth() ) {
+    return;
+  }
+  const char *refused = wifiScanRefused();
+  if( refused != NULL ) {
+    webSendError(409, refused);
+    return;
+  }
+  if( WiFi.scanComplete() != WIFI_SCAN_RUNNING ) {
+    WiFi.scanDelete();
+    if( WiFi.scanNetworks(true) == WIFI_SCAN_FAILED ) {
+      webSendError(500, "the scan could not start");
+      return;
+    }
+  }
+  webSendJson(200, "{\"ok\":true}");
+}
+
+void handleApiWifiScanResult() {
+  if( !webRequireAuth() ) {
+    return;
+  }
+  int found = WiFi.scanComplete();
+  if( found == WIFI_SCAN_RUNNING ) {
+    webSendJson(200, "{\"busy\":true}");
+    return;
+  }
+  if( found < 0 ) {
+    webSendError(409, "the scan failed, try again");
+    return;
+  }
+  WifiScanList list = {};
+  for( int i = 0; i < found; i++ ) {
+    wifiScanAdd(list, WiFi.SSID(i).c_str(), WiFi.RSSI(i), WiFi.encryptionType(i) != WIFI_AUTH_OPEN);
+  }
+  WiFi.scanDelete();
+  JsonDocument doc;
+  doc["busy"] = false;
+  JsonArray networks = doc["networks"].to<JsonArray>();
+  for( uint8_t i = 0; i < list.count; i++ ) {
+    JsonObject n = networks.add<JsonObject>();
+    n["ssid"] = list.net[i].ssid;
+    n["rssi"] = list.net[i].rssi;
+    n["secure"] = list.net[i].secure;
+  }
+  String body;
+  serializeJson(doc, body);
+  webSendJson(200, body);
+}
+
 void handleApiSettingsWifi() {
   if( !webCheckPost() || !webRequireAuth() ) {
     return;
@@ -3959,6 +4021,8 @@ void webApiBegin() {
   server.on("/api/settings/mqtt", HTTP_POST, handleApiSettingsMqtt);
   server.on("/api/mqtt/reconnect", HTTP_POST, handleApiMqttReconnect);
   server.on("/api/settings/wifi", HTTP_POST, handleApiSettingsWifi);
+  server.on("/api/wifi/scan", HTTP_POST, handleApiWifiScan);
+  server.on("/api/wifi/scan", HTTP_GET, handleApiWifiScanResult);
   server.on("/api/settings/txpower", HTTP_POST, handleApiSettingsTxPower);
   server.on("/api/settings/p1", HTTP_POST, handleApiSettingsP1);
   server.on("/api/settings/tcp", HTTP_POST, handleApiSettingsTcp);

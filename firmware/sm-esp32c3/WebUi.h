@@ -35,6 +35,7 @@ button.sec{background:transparent;color:var(--acc)}
 button.bad{background:var(--bad);border-color:var(--bad);color:#fff}
 button:disabled{opacity:.5}
 canvas{width:100%;height:150px;display:block}
+#wlist button{display:flex;justify-content:space-between;width:100%;margin:4px 0 0;text-align:left;white-space:pre}
 .cap{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.85em;color:var(--mut);margin-top:2px}
 .cap i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
 .msg{min-height:1.2em;margin-top:6px;font-size:.9em}
@@ -190,6 +191,8 @@ td.lv{white-space:nowrap}
 <h3>WiFi</h3>
 <form id="fWifi">
 <label for="wssid">SSID</label><input id="wssid" type="text" maxlength="32" autocomplete="off">
+<button class="sec" id="wscan" type="button">Scan</button>
+<div id="wlist"></div>
 <label for="wpw">Password</label><input id="wpw" type="password" maxlength="63" autocomplete="off" placeholder="WiFi password">
 <button type="submit">Save WiFi</button>
 <div class="msg"></div>
@@ -890,9 +893,36 @@ function init(){
  $('logout').onclick=function(){
   api('POST','/api/logout').then(function(){return getSession()});
  };
+ // Names of networks come from outside: textContent only
+ function scanList(nets){
+  var l=$('wlist');l.textContent='';
+  nets.forEach(function(n){
+   var b=document.createElement('button'),name=document.createElement('span'),sig=document.createElement('span');
+   b.type='button';b.className='sec';name.textContent=n.ssid;
+   sig.textContent=(n.secure?'\uD83D\uDD12 ':'')+(n.rssi>=-55?'\u2582\u2584\u2586\u2588':n.rssi>=-67?'\u2582\u2584\u2586':n.rssi>=-75?'\u2582\u2584':'\u2582');
+   sig.title=n.rssi+' dBm';
+   b.appendChild(name);b.appendChild(sig);
+   b.onclick=function(){$('wssid').value=n.ssid;$('wpw').value='';l.textContent='';refreshDirty($('fWifi'));(n.secure?$('wpw'):subBtn($('fWifi'))).focus()};
+   l.appendChild(b);
+  });
+ }
+ $('wscan').onclick=function(){
+  var btn=this,el=msgOf($('fWifi')),tries=0;
+  function end(t,ok){btn.disabled=false;setMsg(el,t,ok)}
+  function lost(){end('No connection to the meter.',false)}
+  function poll(){
+   api('GET','/api/wifi/scan').then(function(r){
+    if(r.networks){scanList(r.networks);end(r.networks.length?'':'No networks found.',!!r.networks.length)}
+    else if(r.busy&&++tries<20)setTimeout(poll,1000);
+    else end(r.error||'The scan took too long.',false);
+   }).catch(function(){if(++tries<20)setTimeout(poll,1000);else lost()});
+  }
+  btn.disabled=true;$('wlist').textContent='';setMsg(el,'Scanning...',true);
+  api('POST','/api/wifi/scan').then(function(r){if(r.ok)setTimeout(poll,1000);else{btn.disabled=false;result(el,r)}}).catch(lost);
+ };
  $('fWifi').onsubmit=function(e){
   e.preventDefault();
-  post(this,'/api/settings/wifi',{ssid:$('wssid').value,password:$('wpw').value},'Applying. The kit tries the new network for up to 20 s and goes back to the old one if that fails. Reconnect at http://diy_smartmeter.local or the new IP address; the result is shown under Status.',function(){$('wpw').value=''});
+  post(this,'/api/settings/wifi',{ssid:$('wssid').value,password:$('wpw').value},'Applying. The kit tries the new network for up to 20 s and goes back to the old one if that fails. Reconnect at http://'+((lastStatus&&lastStatus.name)||'p1-meter')+'.local or the new IP address; the result is shown under Status.',function(){$('wpw').value=''});
  };
  $('mtls').onchange=function(){tlsToggle(this.checked,$('mport'),$('mtlsw'))};
  $('m2tls').onchange=function(){tlsToggle(this.checked,$('m2port'),$('m2tlsw'))};
