@@ -127,6 +127,7 @@
 #include "NetSettings.h"
 #include <WiFiUdp.h>
 #include "MqttCerts.h"
+#include "HistoryKeep.h"
 #include "mbedtls/ssl.h"
 #include "WebUiGz.h"
 
@@ -366,6 +367,9 @@ char DSMRTimestamp[14] = "-";
 uint32_t dataSampleTime[WEBSERVERDATALENGTH];           // Unix time of each sample, 0 = clock not synchronised
 WebHourHistory hourHistory;                       // Delivery and return delivery per hour
 WebPowerHistory powerHistory;                           // Average net power per WEB_PW_STEP_S
+RTC_NOINIT_ATTR static HistoryKeep historyKeep;          // Both histories over a planned restart
+static bool historyKeepOff = false;                     // Factory reset: nothing is kept
+
 uint32_t totalsLastConsWh = 0, totalsLastProdWh = 0;  // Meter totals (tariff 1 + 2) of the last telegram
 bool totalsValid = false;
 float dataActualPowerConsumption[WEBSERVERDATALENGTH];  // Actual power consumption kW
@@ -696,6 +700,12 @@ static void heavyStepWait(void)
   while( !heavyGate.allow(millis()) && (int32_t) (until - millis()) > 0 ) delay(100);
 }
 
+// Runs inside esp_restart(): Restart button, update, rollback
+static void historyKeepOnRestart(void)
+{
+  if( !historyKeepOff ) historyKeepSave(historyKeep, powerHistory, hourHistory);
+}
+
 /******************************************************************/
 void setup()
 /*
@@ -709,6 +719,9 @@ Version :      DMK, Initial code
                V2.0: ESP32-C3 port
 *******************************************************************/
 {
+  if( esp_reset_reason() == ESP_RST_SW ) historyKeepRestore(historyKeep, powerHistory, hourHistory);
+  historyKeep.magic = 0; // Whatever is left belongs to an earlier start
+  esp_register_shutdown_handler(historyKeepOnRestart);
   startupDelayWithLed();
 
   // Debug and configuration output on the USB-C port; never block when no computer is attached
@@ -1315,6 +1328,7 @@ Version :   V2.0: ESP32-C3 port
   }
 
   smLog(SM_LOG_WARNING, "Factory reset");
+  historyKeepOff = true;
   wifiManager.resetSettings();
   deleteAppConfig();
   webAuthWipe();

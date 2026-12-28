@@ -12,6 +12,9 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Added
+- The graphs keep their history over a restart with the Restart button or a firmware update (not without power).
+
 ### Fixed
 - With "Adapt TX power to signal" on, the greyed-out TX power list shows the power in use.
 - A change of the network settings no longer counts as a lost connection, so the TX power does not go up to
