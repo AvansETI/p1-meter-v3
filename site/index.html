@@ -37,10 +37,9 @@
     <section aria-labelledby="hw">
       <h2 id="hw" data-i18n="hw.h">Supported hardware</h2>
       <ul>
-        <li data-i18n="hw.v30">SmartMeter hardware <strong>v3.0</strong></li>
         <li data-i18n="hw.v311">SmartMeter hardware <strong>v3.1.1</strong></li>
       </ul>
-      <p data-i18n="hw.p" data-stable="@STABLE@" data-release-url="@RELEASE_URL@">Both use the LOLIN C3 Mini. This page installs version <strong>@STABLE@</strong>
+      <p data-i18n="hw.p" data-stable="@STABLE@" data-release-url="@RELEASE_URL@">It uses the LOLIN C3 Mini. By default this page installs version <strong>@STABLE@</strong>
          (<a href="@RELEASE_URL@">release page</a>,
          <a href="firmware/@STABLE@/release-notes.md">release notes</a>).</p>
     </section>
@@ -65,7 +64,7 @@
         <li data-i18n="install.s5">Wait until the installation is finished. The whole flash is erased, so earlier WiFi and MQTT settings are lost. Press <strong>RST</strong> afterwards to start the firmware.</li>
       </ol>
       <div id="install">
-        <p id="build-pick" data-stable="@STABLE@" data-beta="@BETA@" hidden>
+        <p id="build-pick" hidden>
           <label for="build" data-i18n="install.version">Version</label>
           <select id="build"></select>
         </p>
@@ -93,24 +92,38 @@
       <script>
         (function () {
           var pick = document.getElementById('build-pick');
-          var stable = pick.dataset.stable, beta = pick.dataset.beta;
-          if (!beta) return;
           var sel = document.getElementById('build');
           var btn = document.getElementById('flash-btn');
-          [['install.stable', 'manifest-stable.json', stable],
-           ['install.beta', 'manifest-beta.json', beta]].forEach(function (o) {
-            var opt = document.createElement('option');
-            opt.value = o[1]; opt.dataset.i18n = o[0]; opt.dataset.v = o[2];
-            sel.appendChild(opt);
-          });
-          pick.hidden = false;
-          if (window.flasherI18n) window.flasherI18n.render();
-          sel.addEventListener('change', function () {
-            document.getElementById('beta-warn').hidden = sel.selectedIndex !== 1;
-            document.getElementById('flash').setAttribute('manifest', sel.value);
-            btn.dataset.v = sel.options[sel.selectedIndex].dataset.v;
-            if (window.flasherI18n) window.flasherI18n.render();
-          });
+          var versions = [];
+          function render() { if (window.flasherI18n) window.flasherI18n.render(); }
+          function select() {
+            var v = versions[sel.selectedIndex];
+            var source = document.getElementById('lic-source');
+            document.getElementById('beta-warn').hidden = !v.beta;
+            document.getElementById('flash').setAttribute('manifest', 'manifest-' + v.version + '.json');
+            btn.dataset.v = v.version;
+            source.dataset.sourceUrl = source.dataset.sourceUrl.replace(/[^/]+$/, v.version);
+            source.dataset.version = v.version;
+            source.dataset.core = v.core;
+            source.dataset.wifimanager = v.wifimanager;
+            source.dataset.arduinojson = v.arduinojson;
+            ['lic-components', 'lic-pointer'].forEach(function (id) {
+              document.getElementById(id).dataset.dir = 'firmware/' + v.version;
+            });
+            render();
+          }
+          fetch('versions.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (list) {
+            versions = list;
+            versions.forEach(function (v) {
+              var opt = document.createElement('option');
+              opt.dataset.i18n = v.beta ? 'install.beta' : 'install.stable';
+              opt.dataset.v = v.version;
+              sel.appendChild(opt);
+            });
+            pick.hidden = false;
+            sel.addEventListener('change', select);
+            select();
+          }).catch(function () { /* without the list the button installs the newest stable release */ });
         })();
       </script>
     </section>
@@ -134,10 +147,10 @@
         <li data-i18n="lic.l1"><a href="licenses/LICENSE.txt">LICENSE</a> (Apache-2.0) and <a href="licenses/NOTICE.txt">NOTICE</a></li>
         <li data-i18n="lic.l2"><a href="licenses/THIRD-PARTY-LICENSES.md">THIRD-PARTY-LICENSES.md</a></li>
         <li data-i18n="lic.l3"><a href="licenses/LGPL-2.1.txt">LGPL-2.1 text</a></li>
-        <li data-i18n="lic.l4"><a href="licenses/components.txt">Components and versions of this build</a></li>
-        <li data-i18n="lic.l5"><a href="licenses/SOURCE.txt">Source pointer</a></li>
+        <li data-i18n="lic.l4" id="lic-components" data-dir="licenses"><a href="licenses/components.txt">Components and versions of this build</a></li>
+        <li data-i18n="lic.l5" id="lic-pointer" data-dir="licenses"><a href="licenses/SOURCE.txt">Source pointer</a></li>
       </ul>
-      <p data-i18n="lic.p2" data-source-url="@SOURCE_URL@" data-version="@VERSION@" data-core="@CORE_VERSION@"
+      <p data-i18n="lic.p2" id="lic-source" data-source-url="@SOURCE_URL@" data-version="@VERSION@" data-core="@CORE_VERSION@"
          data-wifimanager="@WIFIMANAGER_VERSION@" data-arduinojson="@ARDUINOJSON_VERSION@">Source of the installed version: <a href="@SOURCE_URL@">tag <code>@VERSION@</code></a> of this repository,
          built with the esp32 core <code>@CORE_VERSION@</code>, WiFiManager <code>@WIFIMANAGER_VERSION@</code>
          and ArduinoJson <code>@ARDUINOJSON_VERSION@</code>. With these the firmware can be rebuilt and relinked
