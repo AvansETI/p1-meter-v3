@@ -1751,7 +1751,7 @@ def body():
     o.append(fig_wifi())
     o.append(f"<h3>{t('C. Je EMON ID noteren', 'C. Writing down your EMON ID')}</h3>")
     o.append(
-        f"<p>{t('Zet je telefoon of computer op je thuisnetwerk en ga naar <b>http://diy_smartmeter.local</b> (lukt dat niet, gebruik dan het IP-adres van de kit uit je router). Bij <b>Status</b> staat de <b>Emon ID</b>: <code>2026-MNEXT-EMON-V02-XXXXXX-XXXXXX</code>. Je hebt vooral de laatste twee blokjes van 6 tekens nodig.', 'Connect your phone or computer to your home network and go to <b>http://diy_smartmeter.local</b> (if that fails, use the IP address of the kit from your router). Under <b>Status</b> you find the <b>Emon ID</b>: <code>2026-MNEXT-EMON-V02-XXXXXX-XXXXXX</code>. You mainly need the last two blocks of 6 characters.')}</p>"
+        f"<p>{t('Zet je telefoon of computer op je thuisnetwerk en ga naar <b>http://p1-meter.local</b> (oudere firmware: diy_smartmeter.local; lukt dat niet, gebruik dan het IP-adres van de kit uit je router). Bij <b>Status</b> staat de <b>Emon ID</b>: <code>2026-MNEXT-EMON-V02-XXXXXX-XXXXXX</code>. Je hebt vooral de laatste twee blokjes van 6 tekens nodig.', 'Connect your phone or computer to your home network and go to <b>http://p1-meter.local</b> (older firmware: diy_smartmeter.local) (if that fails, use the IP address of the kit from your router). Under <b>Status</b> you find the <b>Emon ID</b>: <code>2026-MNEXT-EMON-V02-XXXXXX-XXXXXX</code>. You mainly need the last two blocks of 6 characters.')}</p>"
     )
     o.append(
         '<div class="write">EMON ID: &nbsp; _ _ _ _ _ _ &nbsp;–&nbsp; _ _ _ _ _ _</div>'

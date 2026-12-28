@@ -316,7 +316,7 @@ function netMode(){
 }
 function netShow(left,ip,applied){
   netEnd=Date.now()+left*1000;
-  var url='http://'+(ip||'diy_smartmeter.local')+'/';
+  var url='http://'+(ip||'p1-meter.local')+'/';
   $('neth').textContent='Confirm the new network settings';
   $('nettext').textContent=applied?'Click "Keep these settings" within 2 minutes of the change, otherwise the previous settings come back.':
    'Open the kit on the new address within 2 minutes and click "Keep these settings" there, otherwise the previous settings come back.'+(ip?'':' If the link does not open, look up the address of the kit in your router.');

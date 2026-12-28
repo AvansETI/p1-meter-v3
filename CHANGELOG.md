@@ -12,6 +12,10 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Changed
+- The mDNS name of the kit is now `p1-meter.local` (was `diy_smartmeter.local`). Update bookmarks and
+  integrations that use the old name.
+
 ## [2026.12.13b11] - 2026-12-28
 
 ### Changed
