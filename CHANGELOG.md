@@ -12,6 +12,8 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.13b8] - 2026-12-28
+
 ### Added
 - Choose DHCP or a fixed IP address in the settings, together with the DNS servers. A change of address is undone after 2 minutes unless it is confirmed on the new address (#160).
 - The Status page shows the MQTT QoS in use.
