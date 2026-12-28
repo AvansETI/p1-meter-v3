@@ -18,7 +18,7 @@ function mkForm(id, fields) {
   forms[id] = f;
   return f;
 }
-const ids = ['fWifi', 'fTx', 'fMqtt', 'fP1', 'fLog', 'fTcp', 'fDns', 'fUpd'];
+const ids = ['fWifi', 'fTx', 'fMqtt', 'fP1', 'fLog', 'fTcp', 'fNet', 'fUpd'];
 ids.forEach((id) => mkForm(id, [field('a'), field(false, 'checkbox'), field('', 'password')]));
 const doc = { addEventListener() {} };
 const api = new Function('$', 'document', m[1] + '; return {DIRTY,base,snap,isDirty,refreshDirty,rebase};')(

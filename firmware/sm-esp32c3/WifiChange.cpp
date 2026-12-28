@@ -110,6 +110,7 @@ static void step()
       if( now - phaseSinceMs >= WC_SETTLE_MS ) {
         phase = webWifiNext(phase, WEB_WIFI_EV_SETTLED);
         say(WC_INFO, "WiFi change: trying %s", newSsid);
+        netWifiChangeTrying();
         connectTo(newSsid, newPw);
       }
       break;
@@ -119,12 +120,14 @@ static void step()
         phase = webWifiNext(phase, WEB_WIFI_EV_CONNECTED);
         clearState();
         radioSettings();
+        netWifiChangeDone(true);
         setResult(true, "");
         say(WC_INFO, "WiFi changed to %s, IP %s", newSsid, WiFi.localIP().toString().c_str());
       } else if( now - phaseSinceMs >= WC_TRY_MS ) {
         phase = webWifiNext(phase, WEB_WIFI_EV_TIMEOUT);
         setResult(false, failReason());
         say(WC_WARNING, "WiFi change to %s failed (%s), back to %s", newSsid, resultReason, oldSsid);
+        netWifiChangeDone(false);
         connectTo(oldSsid, oldPw);
       }
       break;
@@ -173,6 +176,7 @@ void wifiChangeBegin(WifiChangeLog log)
 
   say(WC_WARNING, "Start-up during a WiFi change, trying %s, then %s", newSsid, oldSsid);
   phase = WEB_WIFI_TRYING_NEW;
+  netWifiChangeTrying();
   connectTo(newSsid, newPw);
   while( phase != WEB_WIFI_IDLE ) {
     step();
