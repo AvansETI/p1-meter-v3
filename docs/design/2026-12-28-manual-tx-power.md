@@ -1,6 +1,6 @@
 # Manual WiFi transmit power (#156)
 
-Status: proposed. Extends docs/design/2026-12-26-tx-power-rssi.md (#130).
+Status: approved 2026-12-28, built; not yet tested on a kit. Extends docs/design/2026-12-26-tx-power-rssi.md (#130).
 
 | Topic | Decision |
 |---|---|

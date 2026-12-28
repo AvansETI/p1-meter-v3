@@ -12,6 +12,9 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Added
+- With "Adapt TX power to signal" off, choose 5, 8.5 or 11 dBm as transmit power (#156).
+
 ## [2026.12.13b7] - 2026-12-28
 
 ### Changed

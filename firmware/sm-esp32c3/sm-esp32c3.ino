@@ -614,11 +614,14 @@ static void txPowerBegin(void)
 {
   Preferences prefs;
   bool adapt = true;
+  uint8_t manual = TXP_11DBM;
   if( prefs.begin("net", true) ) {
     adapt = prefs.getBool("tx_adapt", true);
+    manual = prefs.getUChar("tx_manual", TXP_11DBM);
     txStored = prefs.getUChar("tx_last", 255);
     prefs.end();
   }
+  txPolicy.manual = manual <= TXP_11DBM ? (TxLevel) manual : TXP_11DBM;
   txPolicy.begin(txStored, adapt, millis());
 }
 
@@ -2958,6 +2961,7 @@ void handleApiSettings() {
   doc["updates"]["channel"] = otaChannel();
   doc["wifi"]["ssid"] = WiFi.SSID();
   doc["wifi"]["tx_adapt"] = txPolicy.enabled;
+  doc["wifi"]["tx_manual_dbm"] = txPolicy.manual == TXP_5DBM ? 5.0 : ( txPolicy.manual == TXP_8_5DBM ? 8.5 : 11.0 );
   doc["wifi"]["password"]["set"] = ( WiFi.psk().length() > 0 );
   String json;
   serializeJson(doc, json);
@@ -3451,8 +3455,19 @@ void handleApiSettingsTxPower() {
     return;
   }
   bool adapt = body["adapt"].as<bool>();
+  TxLevel manual = txPolicy.manual;
+  if( !body["level_dbm"].isNull() ) {
+    float dbm = body["level_dbm"].as<float>(); // 0 when it is not a number
+    if( dbm == 5.0f ) manual = TXP_5DBM;
+    else if( dbm == 8.5f ) manual = TXP_8_5DBM;
+    else if( dbm == 11.0f ) manual = TXP_11DBM;
+    else {
+      webSendError(400, "level_dbm must be 5, 8.5 or 11");
+      return;
+    }
+  }
   Preferences prefs;
-  if( !prefs.begin("net", false) || prefs.putBool("tx_adapt", adapt) == 0 ) {
+  if( !prefs.begin("net", false) || prefs.putBool("tx_adapt", adapt) == 0 || prefs.putUChar("tx_manual", manual) == 0 ) {
     prefs.end();
     smLog(SM_LOG_ERROR, "Could not save the configuration");
     webSendError(500, "could not save the settings");
@@ -3460,7 +3475,13 @@ void handleApiSettingsTxPower() {
   }
   prefs.end();
   txPolicy.enabled = adapt;
-  smLog(SM_LOG_INFO, "Adapt WiFi TX power to signal: %s", adapt ? "on" : "off");
+  txPolicy.manual = manual;
+  if( adapt ) {
+    smLog(SM_LOG_INFO, "Adapt WiFi TX power to signal: on");
+  } else {
+    smLog(SM_LOG_INFO, "Adapt WiFi TX power to signal: off, chosen %s dBm",
+          manual == TXP_5DBM ? "5" : ( manual == TXP_8_5DBM ? "8.5" : "11" ));
+  }
   webSendOk();
 }
 

@@ -20,7 +20,8 @@
 enum TxLevel : uint8_t { TXP_5DBM = 0, TXP_8_5DBM = 1, TXP_11DBM = 2 };  // 11 dBm is the ceiling
 
 struct TxPowerPolicy {
-  bool enabled = true;           // Off: always 11 dBm
+  bool enabled = true;           // Off: the chosen level, 11 dBm after a failure (#156)
+  TxLevel manual = TXP_11DBM;    // Level while off
 
   TxLevel current = TXP_8_5DBM;
   bool running = false;          // MQTT connected: the level may follow the RSSI
@@ -44,7 +45,11 @@ struct TxPowerPolicy {
     changedAt = nowMs;
   }
 
-  TxLevel level() const { return enabled ? current : TXP_11DBM; }
+  TxLevel level() const
+  {
+    if( enabled ) return current;
+    return holding || wifiLost ? TXP_11DBM : manual;
+  }
 
   void set(TxLevel wanted, uint32_t nowMs)
   {
