@@ -20,12 +20,16 @@ static inline bool p1MaskIsIdLine(const char *line, size_t len)
 }
 
 // Returns the length of the shortened telegram (NUL terminated in out), or 0 when it does not fit in outSize.
+// out may be the same buffer as in: a line only ever moves towards the start.
 static inline size_t p1MaskIds(const char *in, char *out, size_t outSize)
 {
   if( in == NULL || out == NULL || outSize == 0 ) {
     return 0;
   }
   size_t inLen = strlen(in);
+  uint16_t stored;
+  long bang;
+  bool crcValid = p1CrcValid(in, inLen, &stored, &bang); // before writing: out may be in
   size_t o = 0;
   size_t pos = 0;
   while( pos < inLen ) {
@@ -37,16 +41,14 @@ static inline size_t p1MaskIds(const char *in, char *out, size_t outSize)
         out[0] = '\0';
         return 0;
       }
-      memcpy(out + o, in + pos, next - pos);
+      memmove(out + o, in + pos, next - pos);
       o += next - pos;
     }
     pos = next;
   }
   out[o] = '\0';
 
-  uint16_t stored;
-  long bang;
-  if( p1CrcValid(in, inLen, &stored, &bang) ) {
+  if( crcValid ) {
     p1CrcRewrite(out, o);
   }
   return o;

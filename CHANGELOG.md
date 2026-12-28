@@ -15,6 +15,9 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 ### Added
 - With "Adapt TX power to signal" off, choose 5, 8.5 or 11 dBm as transmit power (#156).
 
+### Changed
+- About 6 kB more free memory: a smaller MQTT input buffer and one telegram buffer instead of two (#154).
+
 ## [2026.12.13b7] - 2026-12-28
 
 ### Changed
