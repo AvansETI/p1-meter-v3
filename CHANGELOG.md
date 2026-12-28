@@ -12,6 +12,9 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Fixed
+- "Keep these settings" shows that it is busy, and says so when the kit does not answer (#160).
+
 ## [2026.12.13b8] - 2026-12-28
 
 ### Added

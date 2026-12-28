@@ -306,7 +306,7 @@ $('uch').addEventListener('change',function(){$('betaw').hidden=this.value!='bet
 ['input','change'].forEach(function(ev){document.addEventListener(ev,function(e){var f=e.target.closest&&e.target.closest('form');if(!f)return;var m=f.querySelector('.msg.ok');if(m)setMsg(m,'',true)})});
 function txt(id,t){$(id).textContent=t}
 // A change of address is undone unless it is confirmed on the new address (#160)
-var lastStatus=null,netEnd=0,netSince=0;
+var lastStatus=null,netEnd=0,netSince=0,netKept=0;
 function netMode(){
   var fixed=$('nmode').value=='fixed';$('nfix').classList.toggle('hide',!fixed);
   var w=lastStatus&&lastStatus.wifi;if(!fixed||!w)return;
@@ -331,15 +331,19 @@ function netTick(){
 }
 function netState(s){
   lastStatus=s;var t=s.net_trial;
-  if(t)netShow(t.left_s,t.ip,t.applied);
+  if(t){if(Date.now()-netKept>6000)netShow(t.left_s,t.ip,t.applied)}
   else if(netEnd&&Date.now()-netSince>3000){netEnd=0;$('netpop').classList.add('hide')}
 }
 setInterval(netTick,1000);
 $('nmode').addEventListener('change',netMode);
 $('netclose').onclick=function(){$('netpop').classList.add('hide')};
 $('netkeep').onclick=function(){
+  var m=$('netmsg'),slow=setTimeout(function(){setMsg(m,'Still waiting for the kit, click again.',false)},8000);
+  setMsg(m,'Confirming...',true);
   api('POST','/api/settings/network/confirm',{}).then(function(r){
-    if(result($('netmsg'),r,'Kept.')){netEnd=0;$('netpop').classList.add('hide')}});
+    clearTimeout(slow);
+    if(result(m,r,'Kept.')){netKept=Date.now();netEnd=0;setMsg(m,'',true);$('netpop').classList.add('hide')}
+  }).catch(function(){clearTimeout(slow);setMsg(m,'No answer from the kit, click again.',false)});
 };
 function tlsLine(m){
   if(!m.tls)return;
