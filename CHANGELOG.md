@@ -15,6 +15,7 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 ### Changed
 - On the Settings page the network settings are now between the WiFi and the MQTT settings.
 - The web interface is stored and sent compressed, which saves flash.
+- TLS connections use a 4 KB send buffer instead of 16 KB, which frees about 12 KB of memory per connection.
 - MQTT over TLS trusts only Let's Encrypt instead of the full CA list, which saves flash. A server with a
   certificate from another authority still connects, with the warning "certificate not trusted".
 
