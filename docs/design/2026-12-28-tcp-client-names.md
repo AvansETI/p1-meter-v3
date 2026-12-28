@@ -1,6 +1,6 @@
 # DNS names of TCP clients on the Status page (#158)
 
-Status: proposed.
+Status: approved 2026-12-28, built; not yet tested on a kit.
 
 | Topic | Decision |
 |---|---|
