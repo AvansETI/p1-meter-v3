@@ -599,6 +599,11 @@ bool otaIsIdle()
   return state == OTA_IDLE && !manualPending;
 }
 
+bool otaIsInstalling()
+{
+  return state != OTA_IDLE;
+}
+
 bool otaRequestManualCheck(const char **message)
 {
   if( state != OTA_IDLE || manualPending ) {

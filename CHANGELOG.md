@@ -12,6 +12,9 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Added
+- "Reconnect" button for MQTT on the Status page (`POST /api/mqtt/reconnect`): connects at once, to the primary server and with TLS first; waiting telegrams are kept (#141).
+
 ## [2026.12.13b3] - 2026-12-27
 
 ### Added

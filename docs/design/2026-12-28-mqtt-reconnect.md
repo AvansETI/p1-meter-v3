@@ -1,6 +1,6 @@
 # MQTT reconnect button on the Status page (#141)
 
-Status: proposed.
+Status: approved 2026-12-28, built; not yet tested on a kit.
 
 ## Design
 
