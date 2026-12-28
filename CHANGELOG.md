@@ -12,6 +12,8 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.13b12] - 2026-12-28
+
 ### Added
 - The name of the kit can be changed under Network on the Settings page (mDNS `<name>.local` and the host name
   the router sees).
