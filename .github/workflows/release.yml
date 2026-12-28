@@ -107,6 +107,11 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^[0-9]{4}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)(b[1-9][0-9]*)?$ ]] || { echo "Tag '$TAG' is not YEAR.MONTH.N or YEAR.MONTH.NbM"; exit 1; }
+          # GitHub orders the pre-releases of one day by name as text (b9 above b15), so betas count from b10
+          if [[ "$TAG" == *b* && ! "${TAG##*b}" =~ ^[1-9][0-9]$ ]]; then
+            echo "Tag '$TAG': number the betas of a release from b10 to b99, see docs/releasing.md"
+            exit 1
+          fi
           top=$(sed -n 's/^## \[\([0-9][0-9.]*\(b[0-9][0-9]*\)\{0,1\}\)\].*/\1/p' CHANGELOG.md | head -n 1)
           # A release is tagged on the commit of its approved beta, so the top entry of the CHANGELOG is
           # that beta; a beta (or the first run without a beta) needs its own entry on top.
