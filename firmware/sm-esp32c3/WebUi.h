@@ -371,7 +371,7 @@ function status(){
   nextAt=m.next_publish_s===null||m.next_publish_s===undefined?null:Date.now()+m.next_publish_s*1000;showNext();
   txt('tcp',String(s.tcp.port));
   var ct=$('ctab').tBodies[0];ct.textContent='';
-  (s.tcp.list||[]).forEach(function(ip){var tr=document.createElement('tr'),td=document.createElement('td');td.textContent=ip;tr.appendChild(td);ct.appendChild(tr)});
+  (s.tcp.list||[]).forEach(function(ip,i){var tr=document.createElement('tr'),td=document.createElement('td'),n=(s.tcp.names||[])[i];td.textContent=n?ip+' ('+n+')':ip;tr.appendChild(td);ct.appendChild(tr)});
   if(!(s.tcp.list||[]).length){var tr=document.createElement('tr'),td=document.createElement('td');td.textContent='No client connected';tr.appendChild(td);ct.appendChild(tr)}
   var sc=s.p1.scan;
   $('scan').disabled=sc.active;$('scan').classList.toggle('hide',!!s.p1.connected);
