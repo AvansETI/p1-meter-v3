@@ -12,6 +12,9 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+### Fixed
+- An update check or download no longer raises the TX power to 11 dBm when the kit sends with less.
+
 ## [2026.12.13b14] - 2026-12-28
 
 ### Added

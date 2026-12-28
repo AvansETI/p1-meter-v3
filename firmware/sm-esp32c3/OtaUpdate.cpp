@@ -326,9 +326,10 @@ static bool gateOk(bool manual, const char **reason)
   return true;
 }
 
+// A ceiling for update check and download: a lower level (strong signal) stays as it is
 static void txCap()
 {
-  if( !txCapped ) {
+  if( !txCapped && WiFi.getTxPower() > WIFI_POWER_11dBm ) {
     txSaved = WiFi.getTxPower();
     WiFi.setTxPower(WIFI_POWER_11dBm);
     txCapped = true;
