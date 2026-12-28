@@ -2032,14 +2032,24 @@ def ch_web(o, n):
     o.append(web_chapter())
 
 
+# Keep this chapter in step with the app (AvansETI/p1-meter-app): every change a user can see belongs here.
 def ch_app(o, n):
+    def h3(nl, en):
+        o.append(f"<h3>{t(nl, en)}</h3>")
+
+    def p(nl, en):
+        o.append(f"<p>{t(nl, en)}</p>")
+
+    def items(nl, en):
+        o.append(ul(t(nl, en)))
+
     o.append(h1(next(n)))
-    o.append(
-        f"<p>{t('De app <b>Energiemeter</b> is een <i>progressive web app</i>: een website die je als app kunt installeren. Geen appwinkel en geen account.', 'The <b>Energy meter</b> app is a <i>progressive web app</i>: a website that you can install as an app. No app store and no account.')}</p>"
+    p(
+        "De app <b>Energiemeter</b> is een <i>progressive web app</i>: een website die je als app kunt installeren. Geen appwinkel en geen account. Je ziet er je stroom (afname en teruglevering) en, als je meter dat doorgeeft, je gas.",
+        "The <b>Energy meter</b> app is a <i>progressive web app</i>: a website that you can install as an app. No app store and no account. It shows your electricity (import and feed-in) and, if your meter reports it, your gas.",
     )
-    o.append(
-        f"<h3>{t('Openen en je meter koppelen', 'Opening it and linking your meter')}</h3>"
-    )
+
+    h3("Openen en je meter koppelen", "Opening it and linking your meter")
     o.append(
         "<ol>"
         + "".join(
@@ -2048,13 +2058,13 @@ def ch_app(o, n):
                 [
                     "Ga naar <b>https://p1-meter.sendlab.nl</b>.",
                     "Typ bij <b>EMON ID</b> de 12 tekens (hoofdletters en streepjes maken niet uit) of plak de hele ID.",
-                    "Geef eventueel een naam, bijvoorbeeld ‘Thuis’ (geen gevoelige gegevens), en tik <b>Starten</b>.",
+                    "Geef eventueel een naam, bijvoorbeeld ‘Thuis’, en tik <b>Starten</b>.",
                     "‘Geen gegevens gevonden’? Een nieuwe kit heeft even nodig: wacht een paar minuten en probeer opnieuw. Na te veel foute pogingen moet je een uur wachten.",
                 ],
                 [
                     "Go to <b>https://p1-meter.sendlab.nl</b>.",
                     "Under <b>EMON ID</b>, type the 12 characters (case and dashes do not matter) or paste the whole ID.",
-                    "Optionally give a name, for example ‘Home’ (nothing sensitive), and tap <b>Start</b>.",
+                    "Optionally give a name, for example ‘Home’, and tap <b>Start</b>.",
                     "‘No data found’? A new kit needs a moment: wait a few minutes and try again. After too many wrong attempts you have to wait an hour.",
                 ],
             )
@@ -2062,80 +2072,191 @@ def ch_app(o, n):
         + "</ol>"
     )
     o.append(
+        box(
+            "warn",
+            t(
+                "<b>Je EMON ID is je sleutel.</b> Er is geen wachtwoord: wie het EMON ID kent, kan je verbruik zien en je naam, tarieven en instellingen lezen en wijzigen. Deel het niet en zet niets gevoeligs in de naam.",
+                "<b>Your EMON ID is your key.</b> There is no password: whoever knows the EMON ID can see your usage and read and change your name, tariffs and settings. Do not share it and put nothing sensitive in the name.",
+            ),
+        )
+    )
+    o.append(
         fig_app()
         + f'<div class="cap center">{t("Schematische weergave; de echte schermen kunnen er iets anders uitzien.", "Schematic view; the real screens may look slightly different.")}</div>'
     )
-    o.append(f"<h3>{t('Als app installeren', 'Installing as an app')}</h3>")
+
+    h3("Als app installeren", "Installing as an app")
     o.append(
         table(
             t(["Apparaat", "Zo doe je het"], ["Device", "How"]),
             [
-                [
-                    "iPhone / iPad",
-                    t(
-                        "Tik op <b>Deel</b> → <b>Zet op beginscherm</b> → <b>Voeg toe</b>.",
-                        "Tap <b>Share</b> → <b>Add to Home Screen</b> → <b>Add</b>.",
-                    ),
-                ],
-                [
-                    "Android",
-                    t(
-                        "Tik op <b>Installeren</b> in de melding, of menu ⋮ → <b>App installeren</b>.",
-                        "Tap <b>Install</b> in the banner, or menu ⋮ → <b>Install app</b>.",
-                    ),
-                ],
-                [
-                    t("Computer (Chrome/Edge)", "Computer (Chrome/Edge)"),
-                    t(
-                        "Het installatie-icoon rechts in de adresbalk.",
-                        "The install icon at the right of the address bar.",
-                    ),
-                ],
-                [
-                    "Mac (Safari)",
-                    t(
-                        "<b>Archief</b> → <b>Voeg toe aan Dock</b>.",
-                        "<b>File</b> → <b>Add to Dock</b>.",
-                    ),
-                ],
+                ["iPhone / iPad", t("Tik op <b>Deel</b> → <b>Zet op beginscherm</b> → <b>Voeg toe</b>.", "Tap <b>Share</b> → <b>Add to Home Screen</b> → <b>Add</b>.")],
+                ["Android", t("Tik op <b>Installeren</b> in de melding, of menu ⋮ → <b>App installeren</b>.", "Tap <b>Install</b> in the banner, or menu ⋮ → <b>Install app</b>.")],
+                [t("Computer (Chrome/Edge)", "Computer (Chrome/Edge)"), t("Het installatie-icoon rechts in de adresbalk.", "The install icon at the right of the address bar.")],
+                ["Mac (Safari)", t("<b>Archief</b> → <b>Voeg toe aan Dock</b>.", "<b>File</b> → <b>Add to Dock</b>.")],
             ],
         )
     )
-    o.append(f"<h3>{t('Wat zie je waar?', 'What is where?')}</h3>")
+    p(
+        "Later installeren kan via <b>Instellingen → App → App installeren</b>. De app werkt zichzelf bij; na een update zie je ‘Bijgewerkt naar versie …’.",
+        "You can also install later with <b>Settings → App → Install app</b>. The app updates itself; after an update you see ‘Updated to version …’.",
+    )
+
+    h3("De weg in de app", "Finding your way")
+    p(
+        "Op een telefoon staan onderaan <b>Live</b>, <b>Historie</b>, <b>Analyse</b> en <b>Instellingen</b>. Op een breed scherm staat het menu links, met ook <b>Loggings</b> en <b>Over</b>.",
+        "On a phone, <b>Live</b>, <b>History</b>, <b>Analyse</b> and <b>Settings</b> are at the bottom. On a wide screen the menu is on the left, with <b>Logs</b> and <b>About</b> as well.",
+    )
+
+    h3("Live", "Live")
+    items(
+        [
+            "Wat je nu <b>van het net</b> haalt of <b>terug aan het net</b> levert. ‘Live’ betekent: de laatste meting is jonger dan 5 minuten. Anders staat er ‘geen recente data’ met het tijdstip.",
+            "De totalen van de dag (afname, teruglevering, netto, gas), de grafiek van het vermogen over de laatste 24 uur en het gas per uur. De meter geeft de gasstand één keer per uur door, dus gas verschijnt ongeveer een uur later.",
+            "Met ingevulde tarieven: de <b>kosten van vandaag</b>.",
+            "<b>Terugkijken per dag:</b> de knoppen vorige/volgende dag, de datumkiezer of swipen. Je ziet dan ook de piek van afname en teruglevering en het gemiddelde vermogen. <b>Nu</b> brengt je terug.",
+            "Houd in een grafiek je vinger of muis op een punt om de waarde te zien. Dat werkt in alle grafieken.",
+        ],
+        [
+            "What you draw <b>from the grid</b> or send <b>back to the grid</b> right now. ‘Live’ means the latest reading is less than 5 minutes old. Otherwise it says ‘no recent data’ with the time.",
+            "The totals of the day (import, export, net, gas), the graph of the power over the last 24 hours and the gas per hour. The meter reports the gas reading once an hour, so gas shows up about an hour later.",
+            "With your tariffs filled in: the <b>costs today</b>.",
+            "<b>Looking back per day:</b> the previous/next day buttons, the date picker or a swipe. You then also see the peak import and export and the average power. <b>Now</b> takes you back.",
+            "Hold your finger or mouse on a point in a graph to see its value. This works in all graphs.",
+        ],
+    )
+
+    h3("Historie", "History")
+    items(
+        [
+            "Kies <b>Dag</b>, <b>Week</b>, <b>Maand</b> of <b>Jaar</b>. Blader met de pijlen, kies een datum of swipe over de grafiek; tik op een staaf om in te zoomen.",
+            "Afname, teruglevering, netto en gas, met het verschil met de vorige periode.",
+            "Met tarieven ook de kosten, uitgesplitst onder <b>Details</b>, met een verwachting voor deze maand of dit jaar.",
+            "<b>Geschat</b> betekent dat er meterdata ontbreekt en het verbruik over die periode is verdeeld; <b>onvolledig</b> dat niet alles bekend is.",
+        ],
+        [
+            "Choose <b>Day</b>, <b>Week</b>, <b>Month</b> or <b>Year</b>. Browse with the arrows, pick a date or swipe over the graph; tap a bar to zoom in.",
+            "Import, export, net and gas, with the difference from the previous period.",
+            "With tariffs also the costs, broken down under <b>Details</b>, with an expected amount for this month or year.",
+            "<b>Estimated</b> means meter data is missing and the use is spread over that period; <b>incomplete</b> means not everything is known.",
+        ],
+    )
+
+    h3("Tarieven en kosten", "Tariffs and costs")
+    p("Ga naar <b>Instellingen → Tarieven</b>.", "Go to <b>Settings → Tariffs</b>.")
+    items(
+        [
+            "Vul de tarieven van je contract in: stroom enkel, dubbel of dynamisch; gas vast of dynamisch; en de vaste kosten. De velden volgen je factuur en jaarafrekening.",
+            "Met <b>Presets</b> kies je je leverancier en netbeheerder. Controleer de bedragen altijd met je eigen contract.",
+            "Verandert je tarief, voeg dan een <b>periode</b> toe vanaf de ingangsdatum.",
+            "Met <b>Vergelijken met</b> voeg je een tweede contract toe, bijvoorbeeld dynamisch, en zie je wat je daarmee had betaald.",
+            "Onder <b>Eerdere versies</b> zet je oude tarieven terug of verwijder je ze.",
+        ],
+        [
+            "Enter the tariffs of your contract: electricity single, double or dynamic; gas fixed or dynamic; and the fixed costs. The fields follow your invoice and annual statement.",
+            "With <b>Presets</b> you pick your supplier and grid operator. Always check the amounts against your own contract.",
+            "When your tariff changes, add a <b>period</b> from the start date.",
+            "With <b>Compare with</b> you add a second contract, for example a dynamic one, and see what you would have paid with it.",
+            "Under <b>Earlier versions</b> you restore or delete old tariffs.",
+        ],
+    )
+
+    h3("Analyse", "Analyse")
+    p(
+        "Onder <b>Analyse</b> staan de onderdelen hieronder. Niet nodig? Zet <b>Instellingen → Analyse tonen</b> uit. De uitkomsten zijn berekeningen en schattingen op je eigen meetgegevens; hoe langer de kit meet, hoe meer je ziet.",
+        "<b>Analyse</b> holds the parts below. Do not need it? Turn off <b>Settings → Show Analyse</b>. The results are calculations and estimates based on your own readings; the longer the kit measures, the more you see.",
+    )
+    o.append("<h4>" + t("Energieprofiel huishouden", "Household energy profile") + "</h4>")
+    items(
+        [
+            "Woningtype, woonoppervlak, bouwjaar, bewoners, verwarming en warm water, en de eerste twee cijfers van je postcode (of zelf een weerstation).",
+            "Blokken voor zonnepanelen, elektrische auto en thuisbatterij; zet alleen aan wat je hebt.",
+            "<b>Woningprofiel anoniem delen</b> is nodig om jezelf met vergelijkbare woningen te vergelijken. Uitzetten verwijdert het gedeelde profiel van de server.",
+        ],
+        [
+            "Home type, floor area, construction year, residents, heating and hot water, and the first two digits of your postcode (or a weather station of your choice).",
+            "Blocks for solar panels, electric car and home battery; switch on only what you have.",
+            "<b>Share home profile anonymously</b> is needed to compare yourself with similar homes. Switching it off removes the shared profile from the server.",
+        ],
+    )
+    o.append("<h4>" + t("Elektriciteit", "Electricity") + "</h4>")
+    items(
+        [
+            "Basisverbruik (sluipverbruik ’s nachts), dagprofiel voor werkdag, weekend en feestdag, verloop per maand met verwachting.",
+            "Terugleveren en geschat eigen verbruik, pieken en uren boven een zelfgekozen vermogen, en de kosten per uur (met tarieven).",
+            "Vergelijking met CBS-cijfers en andere huishoudens met een meterkit (vanaf 300 meetdagen en 500 kWh afname).",
+        ],
+        [
+            "Base load (standby use at night), day profile for weekday, weekend and holiday, trend per month with a forecast.",
+            "Feed-in and estimated self-consumption, peaks and hours above a power you choose, and the costs per hour (with tariffs).",
+            "Comparison with CBS figures and other households with a meter kit (from 300 measured days and 500 kWh of import).",
+        ],
+    )
+    o.append("<h4>" + t("Thuisbatterij", "Home battery") + "</h4>")
+    items(
+        [
+            "Simuleert een batterij op je eigen gegevens: vul capaciteit, prijs, vermogen en rendement in (de i-knop legt elk veld uit).",
+            "Vier strategieën (zelfverbruik, handelen, goedkoop inkopen, prijsbewust), met en zonder salderen; opbrengst en terugverdientijd met uitleg, per maand, per jaar en per capaciteit.",
+            "Voor een terugverdientijd zijn minstens 300 dagen met verbruik en prijzen nodig.",
+        ],
+        [
+            "Simulates a battery on your own data: enter capacity, price, power and efficiency (the i button explains each field).",
+            "Four strategies (self-consumption, trading, cheap buying, price-aware), with and without net metering; yield and payback with an explanation, per month, per year and per capacity.",
+            "A payback time needs at least 300 days with usage and prices.",
+        ],
+    )
+    o.append("<h4>" + t("Zonnepanelen", "Solar panels") + "</h4>")
+    items(
+        [
+            "Simuleert geplande panelen: aantal, vermogen, richting, hellingshoek, schaduw en prijs, eventueel met een batterij.",
+            "Rekent met de gemeten zonnestraling van een KNMI-station of een standaardprofiel en toont opwek, eigen verbruik, teruglevering, opbrengst en terugverdientijd.",
+        ],
+        [
+            "Simulates planned panels: number, power, direction, tilt, shading and price, optionally with a battery.",
+            "Uses the measured solar radiation of a KNMI station or a standard profile and shows production, self-consumption, feed-in, yield and payback.",
+        ],
+    )
+    o.append("<h4>" + t("Gas (alleen met gas)", "Gas (only with gas)") + "</h4>")
+    items(
+        [
+            "Verbruik vergeleken met het weer: stooklijn, verbruik per graaddag, basisverbruik, prognose van het jaarverbruik en verbruik over de dag.",
+            "Jaren per kalenderjaar, contractjaar of stookjaar; met je verwachte jaarverbruik een prognose van de eindafrekening.",
+            "Vergelijking met CBS-cijfers en vergelijkbare woningen. Bij stadsverwarming of een volledige warmtepomp is er geen gasvergelijking.",
+        ],
+        [
+            "Use compared with the weather: heating line, use per degree day, base load, forecast of the annual use and use over the day.",
+            "Years by calendar year, contract year or heating season; with your expected annual use a forecast of the settlement.",
+            "Comparison with CBS figures and similar homes. With district heating or a full heat pump there is no gas comparison.",
+        ],
+    )
+
+    h3("Loggings", "Logs")
+    p(
+        "Voor kits die een logboek sturen: de meldingen van je kit, te filteren op niveau en periode (maximaal 30 dagen), live bijgewerkt. Op een telefoon open je ze via <b>Instellingen</b>. Handig als er iets niet werkt.",
+        "For kits that send an event log: the messages of your kit, filtered by level and period (at most 30 days), updating live. On a phone you open them from <b>Settings</b>. Useful when something does not work.",
+    )
+
+    h3("Instellingen", "Settings")
     o.append(
         table(
-            t(["Onderdeel", "Inhoud"], ["Section", "Contents"]),
+            t(["Onderdeel", "Wat je er doet"], ["Section", "What you do there"]),
             [
-                [
-                    "<b>Live</b>",
-                    t(
-                        "Wat je nu van het net haalt of teruglevert, de totalen van vandaag en de laatste 24 uur. ‘Live’ betekent: de laatste meting is jonger dan 5 minuten.",
-                        "What you draw from or feed into the grid right now, today's totals and the last 24 hours. ‘Live’ means the latest reading is less than 5 minutes old.",
-                    ),
-                ],
-                [
-                    t("<b>Historie</b>", "<b>History</b>"),
-                    t(
-                        "Dag, week, maand en jaar. Blader met de pijlen; tik op een staaf om in te zoomen.",
-                        "Day, week, month and year. Browse with the arrows; tap a bar to zoom in.",
-                    ),
-                ],
-                [
-                    t("<b>Gasanalyse</b>", "<b>Gas analysis</b>"),
-                    t(
-                        "Alleen als je gas hebt: verbruik vergeleken met het weer. Gas verschijnt ongeveer een uur later.",
-                        "Only if you have gas: use compared with the weather. Gas shows up about an hour later.",
-                    ),
-                ],
-                [
-                    t("<b>Instellingen</b>", "<b>Settings</b>"),
-                    t(
-                        "Naam, taal, licht/donker, tarieven van je contract (dan zie je ook kosten), nog een meter toevoegen (‘EMON toevoegen’) of verwijderen.",
-                        "Name, language, light/dark, the tariffs of your contract (then you also see costs), add another meter (‘Add EMON’) or remove one.",
-                    ),
-                ],
+                [t("<b>Meter</b>", "<b>Meter</b>"), t("Je EMON ID, de versie van je kit en de naam van je meter; <b>Verwijderen</b> wist het van dit apparaat.", "Your EMON ID, the version of your kit and the name of your meter; <b>Remove</b> clears it from this device.")],
+                [t("<b>Mijn EMON’s</b>", "<b>My EMONs</b>"), t("Met <b>EMON toevoegen</b> voeg je tot 10 meters toe; wissel, hernoem of verwijder ze. Op een breed scherm wissel je ook bovenin.", "With <b>Add EMON</b> you add up to 10 meters; switch, rename or remove them. On a wide screen you can also switch at the top.")],
+                [t("<b>Meterinformatie</b>", "<b>Meter information</b>"), t("Wat je meter meet en wanneer de laatste meting binnenkwam.", "What your meter measures and when the last reading arrived.")],
+                [t("<b>Kosten</b> en <b>Analyse</b>", "<b>Costs</b> and <b>Analyse</b>"), t("Tarieven invullen; Analyse aan- of uitzetten.", "Enter tariffs; switch Analyse on or off.")],
+                [t("<b>Weergave</b>", "<b>Display</b>"), t("Thema (systeem, licht, donker), taal (systeem, Nederlands, Engels) en feestversiering.", "Theme (system, light, dark), language (system, Dutch, English) and holiday decorations.")],
+                [t("<b>Over</b>", "<b>About</b>"), t("Versie, <b>Wat is er nieuw</b>, informatie over de meterkit, licenties en het aantal actieve gebruikers en kits.", "Version, <b>Release notes</b>, information about the meter kit, licences and the number of active users and kits.")],
             ],
         )
+    )
+    p(
+        "Rond feestdagen en bijzondere dagen staat er versiering in de titelbalk; tik erop voor uitleg.",
+        "Around holidays and special days there are decorations in the title bar; tap them for an explanation.",
+    )
+    p(
+        "Naam, tarieven en instellingen van een meter staan op de server en gelden op al je apparaten. Thema, taal en je lijst met EMON’s blijven op het apparaat zelf.",
+        "The name, tariffs and settings of a meter are stored on the server and apply on all your devices. Theme, language and your list of EMONs stay on the device itself.",
     )
 
 
