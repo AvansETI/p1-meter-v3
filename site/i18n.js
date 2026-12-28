@@ -20,10 +20,9 @@
       intro:
         "Flash the newest stable firmware onto a SmartMeter kit with a LOLIN C3 Mini (ESP32-C3) from your browser. Nothing needs to be installed.",
       "hw.h": "Supported hardware",
-      "hw.v30": "SmartMeter hardware <strong>v3.0</strong>",
       "hw.v311": "SmartMeter hardware <strong>v3.1.1</strong>",
       "hw.p":
-        'Both use the LOLIN C3 Mini. This page installs version <strong>{stable}</strong> (<a href="{releaseUrl}">release page</a>, <a href="firmware/{stable}/release-notes.md">release notes</a>).',
+        'It uses the LOLIN C3 Mini. This page installs version <strong>{stable}</strong> (<a href="{releaseUrl}">release page</a>, <a href="firmware/{stable}/release-notes.md">release notes</a>).',
       "browser.h": "Supported browsers",
       "browser.p":
         "Chrome or Edge on a computer, or Chrome on Android (Web Serial is needed). Firefox and Safari do not support it.",
@@ -101,10 +100,9 @@
       intro:
         "Flash de nieuwste stabiele firmware vanuit je browser op een SmartMeter-kit met een LOLIN C3 Mini (ESP32-C3). Er hoeft niets ge&iuml;nstalleerd te worden.",
       "hw.h": "Ondersteunde hardware",
-      "hw.v30": "SmartMeter-hardware <strong>v3.0</strong>",
       "hw.v311": "SmartMeter-hardware <strong>v3.1.1</strong>",
       "hw.p":
-        'Beide gebruiken de LOLIN C3 Mini. Deze pagina installeert versie <strong>{stable}</strong> (<a href="{releaseUrl}">releasepagina</a>, <a href="firmware/{stable}/release-notes.md">release notes</a>).',
+        'Deze gebruikt de LOLIN C3 Mini. Deze pagina installeert versie <strong>{stable}</strong> (<a href="{releaseUrl}">releasepagina</a>, <a href="firmware/{stable}/release-notes.md">release notes</a>).',
       "browser.h": "Ondersteunde browsers",
       "browser.p":
         "Chrome of Edge op een computer, of Chrome op Android (Web Serial is nodig). Firefox en Safari ondersteunen dit niet.",
