@@ -2060,12 +2060,14 @@ def ch_app(o, n):
                     "Typ bij <b>EMON ID</b> de 12 tekens (hoofdletters en streepjes maken niet uit) of plak de hele ID.",
                     "Geef eventueel een naam, bijvoorbeeld ‘Thuis’, en tik <b>Starten</b>.",
                     "‘Geen gegevens gevonden’? Een nieuwe kit heeft even nodig: wacht een paar minuten en probeer opnieuw. Na te veel foute pogingen moet je een uur wachten.",
+                    "‘Je kit is gevonden, maar stuurt nog geen meterdata’? De kit is verbonden, maar krijgt niets van de meter. Controleer of de RJ12-kabel in de P1-poort zit en of de poort van de meter aan staat. Dit telt niet mee als foute poging.",
                 ],
                 [
                     "Go to <b>https://p1-meter.sendlab.nl</b>.",
                     "Under <b>EMON ID</b>, type the 12 characters (case and dashes do not matter) or paste the whole ID.",
                     "Optionally give a name, for example ‘Home’, and tap <b>Start</b>.",
                     "‘No data found’? A new kit needs a moment: wait a few minutes and try again. After too many wrong attempts you have to wait an hour.",
+                    "‘Your kit was found, but it sends no meter data yet’? The kit is connected but receives nothing from the meter. Check that the RJ12 cable is in the P1 port and that the port of the meter is switched on. This does not count as a wrong attempt.",
                 ],
             )
         )
