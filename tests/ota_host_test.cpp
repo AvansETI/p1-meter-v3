@@ -33,6 +33,17 @@ static void testVersions()
   CHECK(cmp("2027.1.0", "2026.12.99") > 0);
 }
 
+static void testSoonestCheck()
+{
+  CHECK(otaSoonestCheckDelayS(1000, 0) == 30);   // never checked
+  CHECK(otaSoonestCheckDelayS(1090, 1000) == 210); // checked 90 s ago
+  CHECK(otaSoonestCheckDelayS(1280, 1000) == 30);  // nearly 5 min ago
+  CHECK(otaSoonestCheckDelayS(5000, 1000) == 30);  // long ago
+  CHECK(otaSoonestCheckDelayS(0, 1000) == 300);    // time not known
+  CHECK(otaSoonestCheckDelayS(0, 0) == 300);
+  CHECK(otaSoonestCheckDelayS(900, 1000) == 300);  // clock went back
+}
+
 static void testBetaVersions()
 {
   OtaVersion v;
@@ -271,6 +282,7 @@ int main()
 {
   testVersions();
   testBetaVersions();
+  testSoonestCheck();
   testBetaManifest();
   testBackFromBeta();
   testBackoff();
