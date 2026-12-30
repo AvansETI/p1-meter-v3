@@ -951,12 +951,12 @@ def web_chapter():
         screen(
             "dashboard",
             t(
-                "<p>Twee grafieken van de laatste 24 uur:</p>",
-                "<p>Two graphs of the last 24 hours:</p>",
+                "<p>Twee grafieken van de laatste 24 uur. Wijs een punt of balk aan met de muis, of tik erop en schuif met je vinger, om de tijd en de waarde te zien:</p>",
+                "<p>Two graphs of the last 24 hours. Point at a value or bar with the mouse, or tap it and slide your finger, to see its time and value:</p>",
             )
             + rows(
                 [
-                    ("Power (kW)", "netto vermogen. Boven de nullijn (blauw) neem je af van het net, eronder (oranje) lever je terug.", "net power. Above zero (blue) you take from the grid, below (orange) you deliver back."),
+                    ("Power (kW)", "netto vermogen. Boven de nullijn (blauw) neem je af van het net, eronder (groen) lever je terug.", "net power. Above zero (blue) you take from the grid, below (green) you deliver back."),
                     ("Energy per hour (kWh)", "levering en teruglevering per uur.", "delivery and return delivery per hour."),
                 ]
             )

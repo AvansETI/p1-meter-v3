@@ -1,6 +1,6 @@
 # Dashboard: tooltips on the charts, green for return delivery (#189)
 
-Status: proposed. Builds on #54 (`2026-12-04-signed-dashboard-charts.md`) and replaces its "no tooltips" note.
+Status: built 2026-12-30, not yet tested on a kit. Builds on #54 (`2026-12-04-signed-dashboard-charts.md`) and replaces its "no tooltips" note.
 
 ## Decisions
 
@@ -32,7 +32,7 @@ Status: proposed. Builds on #54 (`2026-12-04-signed-dashboard-charts.md`) and re
 ## Budget
 
 No libraries. The gzipped page is 16874 bytes now; expected increase about 0.6 KB of flash and no extra RAM on
-the kit. The pull request reports the measured number.
+the kit. Measured: 17934 bytes (+1060).
 
 ## Tests
 

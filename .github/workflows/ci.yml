@@ -42,6 +42,8 @@ jobs:
           persist-credentials: false
       - name: Check the compressed web interface
         run: python3 tools/gzip_web_ui.py --check
+      - name: Test the chart tooltip
+        run: node tests/chart_tooltip_test.js firmware/sm-esp32c3/WebUi.h
       - uses: arduino/setup-arduino-cli@b3cda96fddef6af6c56b4c5efb5c47e2357935db # v2.1.0
         with:
           version: ${{ env.ARDUINO_CLI_VERSION }}

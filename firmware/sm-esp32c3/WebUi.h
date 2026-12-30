@@ -13,8 +13,8 @@ static const char WEB_UI_HTML[] PROGMEM = R"WEBUI(<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SmartMeter DIY</title>
 <style>
-:root{--bg:#f4f5f7;--card:#fff;--fg:#1d2330;--mut:#667085;--line:#d5d9e0;--acc:#0b6bcb;--bad:#b42318;--ok:#067647;--warn:#fff4d6;--warnfg:#6b4b00;--c1:#0b6bcb;--c2:#c4620a;--c3:#067647;--c4:#8a3ffc}
-@media(prefers-color-scheme:dark){:root{--bg:#10141c;--card:#1a202c;--fg:#e6e9ef;--mut:#9aa3b2;--line:#323a4b;--acc:#5aa4ff;--bad:#ff8a80;--ok:#5fd39a;--warn:#3a3000;--warnfg:#ffe08a;--c1:#5aa4ff;--c2:#ffa24d;--c3:#5fd39a;--c4:#c79bff}}
+:root{--bg:#f4f5f7;--card:#fff;--fg:#1d2330;--mut:#667085;--line:#d5d9e0;--acc:#0b6bcb;--bad:#b42318;--ok:#067647;--warn:#fff4d6;--warnfg:#6b4b00;--c1:#0b6bcb;--c2:#067647}
+@media(prefers-color-scheme:dark){:root{--bg:#10141c;--card:#1a202c;--fg:#e6e9ef;--mut:#9aa3b2;--line:#323a4b;--acc:#5aa4ff;--bad:#ff8a80;--ok:#5fd39a;--warn:#3a3000;--warnfg:#ffe08a;--c1:#5aa4ff;--c2:#5fd39a}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,sans-serif}
 main{max-width:760px;margin:0 auto;padding:8px}
@@ -35,6 +35,8 @@ button.sec{background:transparent;color:var(--acc)}
 button.bad{background:var(--bad);border-color:var(--bad);color:#fff}
 button:disabled{opacity:.5}
 canvas{width:100%;height:150px;display:block}
+.ch{position:relative}.ch canvas{touch-action:pan-y}
+.tip{position:absolute;top:0;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-size:.8em;white-space:pre;pointer-events:none}
 #wlist button{display:flex;justify-content:space-between;width:100%;margin:4px 0 0;text-align:left;white-space:pre}
 .cap{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.85em;color:var(--mut);margin-top:2px}
 .cap i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
@@ -514,7 +516,10 @@ function buildCharts(){
  var box=$('charts');
  CH.forEach(function(c){
   var h=document.createElement('h3');h.textContent=c.title;box.appendChild(h);
-  c.cv=document.createElement('canvas');box.appendChild(c.cv);
+  var w=document.createElement('div');w.className='ch';box.appendChild(w);
+  c.cv=document.createElement('canvas');w.appendChild(c.cv);
+  c.tip=document.createElement('div');c.tip.className='tip hide';w.appendChild(c.tip);
+  c.sel=null;watch(c);
   var cap=document.createElement('div');cap.className='cap';c.vb=[];
   CAP.forEach(function(k,i){
    var sp=document.createElement('span'),e=document.createElement('i');
@@ -526,7 +531,42 @@ function buildCharts(){
   if(!c.bars){var sp=document.createElement('span'),b=document.createElement('b');sp.appendChild(document.createTextNode('now '));sp.appendChild(b);cap.appendChild(sp);c.vb.push(b)}
   box.appendChild(cap);
  });
+ document.addEventListener('pointerdown',function(e){CH.forEach(function(c){if(e.target!==c.cv)unpick(c)})});
 }
+var PADL=46,PADR=6;
+function unpick(c){if(c.sel===null)return;c.sel=null;draw(c,lastData)}
+function select(c,e){
+ var d=lastData;if(!d)return;
+ var r=c.cv.getBoundingClientRect(),f=Math.min(1,Math.max(0,(e.clientX-r.left-PADL)/(r.width-PADL-PADR)));
+ CH.forEach(function(o){if(o!==c)unpick(o)});
+ c.sel=Math.min(d.end-1,d.end-86400+f*86400);draw(c,d);
+}
+// A mouse hovers; a finger or pen taps and slides, and the tooltip stays until a tap elsewhere or a page scroll
+function watch(c){
+ var on=function(k,f){c.cv.addEventListener(k,f)},move=function(e){select(c,e)};
+ on('pointerdown',move);on('pointermove',move);
+ on('pointerleave',function(e){if(e.pointerType==='mouse')unpick(c)});
+ on('pointercancel',function(){unpick(c)});
+}
+// tip:begin
+// The slot (power point or hour) that holds time t; null outside the 24 hours on screen. Missing values are null.
+function pick(c,d,t){
+ var src=c.bars?d.hours:d.power;if(!src)return null;
+ var step=c.bars?3600:src.step,i=Math.floor((t-src.start)/step),a=src.start+i*step;
+ if(a+step<=d.end-86400||a>=d.end)return null;
+ return {t0:a,t1:a+step,v:c.s.map(function(s){var v=(d[s[0]]||[])[i];return v===undefined?null:v})};
+}
+function tipText(c,d,s){
+ var none=s.v.every(function(v){return v===null});
+ if(!c.bars){
+  var v=s.v[0];
+  return hhmm((s.t0+s.t1)/2)+'\n'+(none?'no data':sg(v,2)+' kW'+(v>0?' delivery':v<0?' return delivery':''));
+ }
+ var head=hhmm(s.t0)+'-'+(s.t1>d.end?'now':hhmm(s.t1));
+ if(none)return head+'\nno data';
+ return head+['delivery','return delivery'].map(function(k,i){var v=s.v[i];return '\n'+(v===null?'-':sg(v,3)+' kWh')+' '+k}).join('');
+}
+// tip:end
 function hhmm(u){var t=new Date((u+tzShift*60)*1000);return ('0'+t.getUTCHours()).slice(-2)+':'+('0'+t.getUTCMinutes()).slice(-2)}
 function prep(d){
  var a=d.power_consumption||[],b=d.power_production||[],l=a.length-1;
@@ -542,6 +582,7 @@ function prep(d){
 }
 function draw(c,d){
  var cv=c.cv,dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;
+ c.tip.classList.add('hide');
  cv.width=w*dpr;cv.height=h*dpr;
  var g=cv.getContext('2d'),cs=getComputedStyle(document.body);
  g.scale(dpr,dpr);g.clearRect(0,0,w,h);
@@ -558,7 +599,7 @@ function draw(c,d){
  g.font='11px system-ui,sans-serif';g.textBaseline='middle';
  if(!any){g.fillStyle=C('--mut');g.fillText(c.bars?'No complete hour yet':'No data yet',8,h/2);return}
  if(hi===lo)hi=1;
- var padL=46,padR=6,padT=8,padB=22,pw=w-padL-padR,ph=h-padT-padB;
+ var padL=PADL,padR=PADR,padT=8,padB=22,pw=w-padL-padR,ph=h-padT-padB;
  var ys=function(v){return padT+ph*(1-(v-lo)/(hi-lo))},y0=ys(0),dp=hi-lo<10?2:0;
  g.strokeStyle=C('--line');g.fillStyle=C('--mut');g.lineWidth=1;g.textAlign='left';
  [hi,lo].forEach(function(v){
@@ -580,6 +621,19 @@ function draw(c,d){
   g.beginPath();g.moveTo(x,padT+ph);g.lineTo(x,padT+ph+3);g.stroke();
  }
  g.textAlign='left';
+ // Selected slot: a band behind the bars, or a line through the power point
+ var sel=c.sel===null?null:pick(c,d,c.sel),mx=0;
+ if(!sel)c.sel=null;
+ else{
+  mx=xs((sel.t0+sel.t1)/2);
+  g.globalAlpha=c.bars?0.25:1;g.fillStyle=g.strokeStyle=C('--mut');
+  if(c.bars)g.fillRect(xs(sel.t0),padT,xs(sel.t1)-xs(sel.t0),ph);
+  else{g.beginPath();g.moveTo(mx,padT);g.lineTo(mx,padT+ph);g.stroke()}
+  g.globalAlpha=1;
+  var tip=c.tip;tip.textContent=tipText(c,d,sel);tip.classList.remove('hide');
+  var tw=tip.offsetWidth,left=mx+10+tw>w?mx-10-tw:mx+10;
+  tip.style.left=Math.max(0,Math.min(w-tw,left))+'px';
+ }
  if(c.bars){
   var gap=pw/24*0.1;
   c.s.forEach(function(s){
@@ -607,6 +661,7 @@ function draw(c,d){
    seg(x1,y1,xc,y0,p>0);seg(xc,y0,x2,y2,v>0);
   }else seg(x1,y1,x2,y2,(v||p)>0||(!v&&!p));
  });
+ if(sel&&sel.v[0]!==null){g.fillStyle=C(sel.v[0]<0?'--c2':'--c1');g.beginPath();g.arc(mx,ys(sel.v[0]),4,0,2*Math.PI);g.fill()}
 }
 var lastData=null;
 var DT=[['power_consumption','Delivery power','kW'],['power_production','Return delivery power','kW'],
