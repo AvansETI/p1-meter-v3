@@ -12,6 +12,8 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.14b10] - 2026-12-30
+
 ### Added
 - Dashboard: a tooltip with time and value on both charts, with the mouse or a finger.
 
