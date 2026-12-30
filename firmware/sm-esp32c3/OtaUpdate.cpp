@@ -896,8 +896,9 @@ static void pendingVerifyStep(bool mqttConnected)
     otaLog(OTA_LOG_INFO, "OTA valid, firmware %s kept", FW_VERSION);
     if( checkAfterVerify ) { // Otherwise a kit that just updated would look for the next version only after 24 h
       checkAfterVerify = false;
-      nextCheckMs = uptimeMs() + OTA_AFTER_VERIFY_DELAY_MS;
-      otaLog(OTA_LOG_INFO, "OTA check planned in %lu s", (unsigned long) ( OTA_AFTER_VERIFY_DELAY_MS / 1000UL ));
+      uint32_t delayS = otaSoonestCheckDelayS(unixNow(), lastCheckS); // The check before the update counts
+      nextCheckMs = uptimeMs() + (uint64_t) delayS * 1000ULL;
+      otaLog(OTA_LOG_INFO, "OTA check planned in %lu s", (unsigned long) delayS);
     }
     return;
   }
@@ -940,7 +941,13 @@ void otaStep(bool mqttConnected, bool publishBusy, bool p1Partial)
       if( !gateOk(manual, &reason) ) {
         otaLog(OTA_LOG_INFO, "OTA check skip(%s)", reason);
         setState("skipped: %s", reason);
-        scheduleNextCheck();
+        // Too soon or no time yet: try again when allowed, not a day later
+        uint32_t t = unixNow();
+        if( !isDevBuild() && ( t == 0 || ( lastCheckS != 0 && t >= lastCheckS && t - lastCheckS < OTA_MIN_CHECK_INTERVAL_S ) ) ) {
+          nextCheckMs = now + (uint64_t) otaSoonestCheckDelayS(t, lastCheckS) * 1000ULL;
+        } else {
+          scheduleNextCheck();
+        }
         return;
       }
       heavyGate.start(millis());

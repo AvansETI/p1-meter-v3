@@ -160,6 +160,16 @@ inline OtaGate otaGate(bool enabled, bool pending_verify, uint32_t now_s, uint32
   return OTA_GATE_OK;
 }
 
+// Delay until a check may run again: at least OTA_AFTER_VERIFY_DELAY_MS, and not within the minimum
+// interval of the last check. Without a known time (now_s = 0) the gate cannot tell, so wait the full interval.
+inline uint32_t otaSoonestCheckDelayS(uint32_t now_s, uint32_t last_check_s)
+{
+  const uint32_t soonest = OTA_AFTER_VERIFY_DELAY_MS / 1000UL;
+  if( now_s == 0 || now_s < last_check_s ) return OTA_MIN_CHECK_INTERVAL_S;
+  if( last_check_s == 0 || now_s - last_check_s + soonest >= OTA_MIN_CHECK_INTERVAL_S ) return soonest;
+  return OTA_MIN_CHECK_INTERVAL_S - ( now_s - last_check_s );
+}
+
 // Power-on reset shortly after a brown-out (supply still unstable): the brown-out block is renewed.
 // Both times are Unix seconds.
 inline bool otaBrownoutPowerOnRepeat(uint32_t now_s, uint32_t brownout_s)
