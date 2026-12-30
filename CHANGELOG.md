@@ -12,6 +12,8 @@ New versions always go out as a beta first; see `docs/releasing.md`.
 
 ## [Unreleased]
 
+## [2026.12.14b11] - 2026-12-30
+
 ### Fixed
 - The update check after an update is no longer skipped and postponed by 24 hours.
 
